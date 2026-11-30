@@ -266,6 +266,7 @@ export type ProfessionalProfileTab =
   | 'pricing'
   | 'privacy'
   | 'google'
+  | 'reviews'
   | 'account';
 
 export type ProfileEditorParamList = {

@@ -14,7 +14,7 @@ interface ProfileDisclosureSectionProps {
   iconName?: React.ComponentProps<typeof Ionicons>['name'];
   summary?: string;
   testID?: string;
-  variant?: 'card' | 'row' | 'surface';
+  variant?: 'card' | 'row' | 'surface' | 'section';
   showDivider?: boolean;
   editorial?: boolean;
 }
@@ -35,7 +35,8 @@ export const ProfileDisclosureSection: React.FC<ProfileDisclosureSectionProps> =
   const [expanded, setExpanded] = useState(defaultExpanded);
   const hasContent = React.Children.count(children) > 0;
   const rowVariant = variant === 'row';
-  const surfaceVariant = variant === 'surface';
+  const sectionVariant = variant === 'section';
+  const surfaceVariant = variant === 'surface' || sectionVariant;
 
   useEffect(() => {
     setExpanded(defaultExpanded);
@@ -61,6 +62,7 @@ export const ProfileDisclosureSection: React.FC<ProfileDisclosureSectionProps> =
           styles.header,
           rowVariant && styles.headerRow,
           surfaceVariant && styles.headerSurface,
+          sectionVariant && styles.headerSection,
         ]}
         onPress={handleToggle}
         hoverLift={false}
@@ -79,7 +81,8 @@ export const ProfileDisclosureSection: React.FC<ProfileDisclosureSectionProps> =
           ) : null}
 
           <View style={styles.copy}>
-            <Text style={[styles.title, editorial && { fontFamily: theme.fontSansSemiBold, fontWeight: '400' }]}>{title}</Text>
+            <Text accessibilityRole={sectionVariant ? 'header' : undefined} aria-level={sectionVariant ? 2 : undefined}
+              style={[styles.title, editorial && { fontFamily: theme.fontSansSemiBold, fontWeight: '400' }, sectionVariant && styles.sectionTitle]}>{title}</Text>
             {summary ? <Text style={[styles.summary, editorial && { fontFamily: theme.fontSans }]}>{summary}</Text> : null}
           </View>
         </View>
@@ -150,6 +153,8 @@ const createStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
   },
+  headerSection: { minHeight: 60, paddingHorizontal: 0, paddingVertical: spacing.md },
+  sectionTitle: { fontFamily: theme.fontDisplay, fontSize: 26, lineHeight: 34, fontWeight: '400' },
   headerMain: {
     flex: 1,
     minWidth: 0,

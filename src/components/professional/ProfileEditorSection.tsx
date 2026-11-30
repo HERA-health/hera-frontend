@@ -5,7 +5,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 
 type Props = {
   title: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof Ionicons.glyphMap | React.ReactElement;
   wide: boolean;
   description?: string;
   notice?: React.ReactNode;
@@ -25,8 +25,8 @@ export function ProfileEditorSection({ title, icon, wide, description, notice, l
       }]}>
       <View style={[styles.leadGroup, wide && styles.column]}>
         <View style={styles.lead}>
-          <View style={[styles.icon, { backgroundColor: theme.navigationActive }]}>
-            <Ionicons name={icon} color={theme.textPrimary} size={20} />
+          <View style={[styles.icon, typeof icon === 'string' && { backgroundColor: theme.navigationActive }]}>
+            {typeof icon === 'string' ? <Ionicons name={icon} color={theme.textPrimary} size={20} /> : icon}
           </View>
           <View style={styles.copy}>
             <View style={styles.titleLine}>

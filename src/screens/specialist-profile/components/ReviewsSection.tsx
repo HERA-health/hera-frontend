@@ -14,6 +14,7 @@ import {
 } from '../../../services/reviewsService';
 import ReviewModal from '../../sessions/components/ReviewModal';
 import { ProfileDisclosureSection } from './ProfileDisclosureSection';
+import { GoogleReviewsBlock } from '../../../components/reviews/GoogleReviewsBlock';
 
 const STRINGS = {
   title: 'Reseñas de clientes',
@@ -42,6 +43,7 @@ const getDirectReviewBlockedMessage = (
 
 export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
   editorial = false,
+  googleReviewSource,
   specialistId,
   specialistName = 'tu especialista',
   specialistAvatar,
@@ -65,7 +67,8 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
   const [directReviewMessage, setDirectReviewMessage] = useState<string | null>(null);
 
   const hasReviews = reviewCount > 0 && reviews.length > 0;
-  const displayedReviews = reviews.slice(0, 3);
+  const [expandedList, setExpandedList] = useState(false);
+  const displayedReviews = expandedList ? reviews : reviews.slice(0, 3);
   const hasMoreReviews = reviews.length > 3;
   const reviewCountLabel = reviewCount === 1 ? 'reseña' : STRINGS.reviews;
   const disclosureSummary = reviewCount > 0
@@ -147,117 +150,130 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
     }
   };
 
+  const googleBlock = specialistId && googleReviewSource ? (
+    <View key={googleReviewSource.placeId} style={editorial ? styles.googleColumn : styles.googleInline}>
+      <GoogleReviewsBlock specialistId={specialistId} source={googleReviewSource} />
+    </View>
+  ) : null;
+  const withColumns = editorial && Boolean(googleBlock);
+
   return (
-    <View style={styles.container}>
+    <View style={editorial ? styles.editorialContainer : styles.container}>
       <ProfileDisclosureSection
         editorial={editorial}
         title={editorial ? 'Opiniones' : STRINGS.title}
-        iconName="star-outline"
-        summary={disclosureSummary}
-        defaultExpanded={!editorial || hasReviews}
+        iconName={editorial ? undefined : 'star-outline'}
+        summary={googleReviewSource ? (editorial ? undefined : 'Sesiones en HERA y opiniones en Google') : disclosureSummary}
+        defaultExpanded={!editorial || hasReviews || Boolean(googleReviewSource)}
         testID="reviews-disclosure"
-        variant="surface"
+        variant={editorial ? 'section' : 'surface'}
       >
-        <View style={styles.body}>
-          <View style={styles.trustRow}>
-          <View style={styles.trustBadge}>
-            <Ionicons name="shield-checkmark-outline" size={15} color={theme.success} />
-            <Text style={styles.trustBadgeText}>Sesiones HERA verificadas</Text>
-          </View>
-
-          {showAddReviewCta ? (
-            <AnimatedPressable
-              style={styles.addButton}
-              onPress={handleAddReviewPress}
-              disabled={directReviewLoading}
-              hoverLift={false}
-              pressScale={0.98}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: directReviewLoading }}
-            >
-              {directReviewLoading ? (
-                <ActivityIndicator size="small" color={theme.primary} />
-              ) : (
-                <Ionicons name="add-circle-outline" size={17} color={theme.primary} />
-              )}
-              <Text style={styles.addButtonText}>Añadir tu opinión</Text>
-            </AnimatedPressable>
-          ) : null}
-        </View>
-
-        {directReviewMessage ? (
-          <View style={styles.directReviewMessage}>
-            <Ionicons name="information-circle-outline" size={18} color={theme.primary} />
-            <Text style={styles.directReviewMessageText}>{directReviewMessage}</Text>
-          </View>
-        ) : null}
-
-        {requestOpen && specialistId && !canUseDirectReview ? (
-          <View style={styles.requestBox}>
-            {requestSent ? (
-              <View style={styles.requestConfirmation}>
-                <Ionicons name="mail-outline" size={20} color={theme.primary} />
-                <Text style={styles.requestConfirmationText}>
-                  Revisa tu correo. Si este email está asociado a una sesión HERA completada con este especialista, recibirás un enlace para dejar o editar tu opinión.
-                </Text>
+        <View style={[editorial ? styles.editorialBody : styles.body, withColumns && styles.columns]}>
+          {!hasReviews && googleBlock}
+          <View style={withColumns ? styles.nativeColumn : undefined}>
+            <View style={styles.trustRow}>
+              <View style={editorial ? styles.sourceLabel : styles.trustBadge}>
+                <Ionicons name={hasReviews || !editorial ? 'shield-checkmark-outline' : 'chatbubble-outline'} size={editorial ? 20 : 15} color={theme.success} />
+                <Text style={editorial ? styles.sourceLabelText : styles.trustBadgeText}>{googleReviewSource && reviewCount > 0
+                  ? (reviewCount === 1 ? '1 opinión de sesión HERA verificada' : `${reviewCount} opiniones de sesiones HERA verificadas`)
+                  : editorial && !hasReviews ? 'Sesiones en HERA' : 'Sesiones HERA verificadas'}</Text>
               </View>
-            ) : (
-              <>
-                <Text style={styles.requestLabel}>Recibe tu enlace verificado</Text>
-                <View style={styles.requestControls}>
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder="tu@email.com"
-                    placeholderTextColor={theme.textMuted}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!requesting}
-                    style={styles.emailInput}
-                  />
-                  <Button
-                    variant="primary"
-                    size="medium"
-                    onPress={() => void handleRequestLink()}
-                    disabled={requesting}
-                    loading={requesting}
-                    icon={<Ionicons name="mail-outline" size={16} color={theme.actionPrimaryText} />}
-                  >
-                    Enviar enlace
-                  </Button>
-                </View>
-                {requestError ? (
-                  <Text style={styles.requestError}>{requestError}</Text>
-                ) : (
-                  <Text style={styles.requestHelp}>
-                    Solo se enviará si este email corresponde a una sesión privada HERA completada con este especialista.
-                  </Text>
-                )}
-              </>
-            )}
-          </View>
-        ) : null}
 
-        {hasReviews ? (
-          <>
-            <View style={styles.reviewsList}>
-              {displayedReviews.map((review) => <ReviewCard key={review.id} review={review} />)}
+              {showAddReviewCta ? (
+                <AnimatedPressable
+                  style={editorial ? styles.editorialAddButton : styles.addButton}
+                  onPress={handleAddReviewPress}
+                  disabled={directReviewLoading}
+                  hoverLift={false}
+                  pressScale={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel="Añadir tu opinión"
+                  accessibilityState={{ disabled: directReviewLoading }}
+                >
+                  {directReviewLoading ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Ionicons name="add-circle-outline" size={17} color={theme.primary} />
+                  )}
+                  <Text style={styles.addButtonText}>Añadir tu opinión</Text>
+                </AnimatedPressable>
+              ) : null}
             </View>
 
-            {hasMoreReviews && onSeeAllPress ? (
-              <AnimatedPressable style={styles.seeAllButton} onPress={onSeeAllPress} hoverLift={false} pressScale={0.98}>
-                <Text style={styles.seeAllText}>{STRINGS.seeAll}</Text>
-                <Ionicons name="arrow-forward" size={16} color={theme.primary} />
-              </AnimatedPressable>
+            {directReviewMessage ? (
+              <View style={styles.directReviewMessage}>
+                <Ionicons name="information-circle-outline" size={18} color={theme.primary} />
+                <Text style={styles.directReviewMessageText}>{directReviewMessage}</Text>
+              </View>
             ) : null}
-          </>
-        ) : (
-          <Text style={styles.emptyText}>
-            Los pacientes ya pueden añadir opiniones verificadas después de completar su sesión.
-          </Text>
-        )}
 
+            {requestOpen && specialistId && !canUseDirectReview ? (
+              <View style={styles.requestBox}>
+                {requestSent ? (
+                  <View style={styles.requestConfirmation}>
+                    <Ionicons name="mail-outline" size={20} color={theme.primary} />
+                    <Text style={styles.requestConfirmationText}>
+                      Revisa tu correo. Si este email está asociado a una sesión HERA completada con este especialista, recibirás un enlace para dejar o editar tu opinión.
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.requestLabel}>Recibe tu enlace verificado</Text>
+                    <View style={styles.requestControls}>
+                      <TextInput
+                        value={email}
+                        onChangeText={setEmail}
+                        placeholder="tu@email.com"
+                        placeholderTextColor={theme.textMuted}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        editable={!requesting}
+                        style={styles.emailInput}
+                      />
+                      <Button
+                        variant="primary"
+                        size="medium"
+                        onPress={() => void handleRequestLink()}
+                        disabled={requesting}
+                        loading={requesting}
+                        icon={<Ionicons name="mail-outline" size={16} color={theme.actionPrimaryText} />}
+                      >
+                        Enviar enlace
+                      </Button>
+                    </View>
+                    {requestError ? (
+                      <Text style={styles.requestError}>{requestError}</Text>
+                    ) : (
+                      <Text style={styles.requestHelp}>
+                        Solo se enviará si este email corresponde a una sesión privada HERA completada con este especialista.
+                      </Text>
+                    )}
+                  </>
+                )}
+              </View>
+            ) : null}
+
+            {hasReviews ? (
+              <>
+                <View style={styles.reviewsList}>
+                  {displayedReviews.map((review) => <ReviewCard key={review.id} review={review} />)}
+                </View>
+
+                {hasMoreReviews ? (
+                  <AnimatedPressable accessibilityRole="button" style={styles.seeAllButton} onPress={onSeeAllPress ?? (() => setExpandedList(!expandedList))} hoverLift={false} pressScale={0.98}>
+                    <Text style={styles.seeAllText}>{expandedList ? 'Ver menos opiniones HERA' : STRINGS.seeAll}</Text>
+                    <Ionicons name="arrow-forward" size={16} color={theme.primary} />
+                  </AnimatedPressable>
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.emptyText}>
+                {googleReviewSource ? 'Aún no hay opiniones de sesiones en HERA.' : 'Los pacientes ya pueden añadir opiniones verificadas después de completar su sesión.'}
+              </Text>
+            )}
+          </View>
+          {hasReviews && googleBlock}
         </View>
       </ProfileDisclosureSection>
 
@@ -284,6 +300,15 @@ const createStyles = (theme: Theme) => StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xl,
   },
+  editorialContainer: { borderTopWidth: 1, borderTopColor: theme.borderLight },
+  editorialBody: { paddingBottom: spacing.sm },
+  columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 28, rowGap: 16 },
+  googleColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, maxWidth: '100%' },
+  googleInline: { marginVertical: spacing.md },
+  nativeColumn: { flexGrow: 1.15, flexShrink: 1, flexBasis: 338, minWidth: 0, maxWidth: '100%' },
+  sourceLabel: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: spacing.sm },
+  sourceLabelText: { flexShrink: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 16, lineHeight: 22 },
+  editorialAddButton: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: spacing.xs },
   sectionHeader: {
     marginBottom: spacing.lg,
   },

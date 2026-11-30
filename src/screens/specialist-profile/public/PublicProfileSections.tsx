@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import React, { useContext, useEffect, useState } from 'react';
+import { NavigationContext } from '@react-navigation/native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useProfileOptions } from '../../../hooks/useProfileOptions';
 import { optionLabel } from '../../../utils/profileOptions';
@@ -40,10 +41,14 @@ export function PublicProfilePractice({ specialist, onLayout }: { specialist: Sp
 export function PublicProfileLocation({ specialist }: { specialist: Specialist }) {
   const { theme } = useTheme();
   const [error, setError] = useState(false);
+  const [mapRequested, setMapRequested] = useState(false);
+  const navigation = useContext(NavigationContext);
+  useEffect(() => navigation?.addListener('blur', () => setMapRequested(false)), [navigation]);
   const address = specialist.offersInPerson ? specialist.address : undefined;
   if (!address) return null;
   const latitude = address.latitude;
   const longitude = address.longitude;
+  const deferMap = Platform.OS === 'web' && Boolean(specialist.googleReviewSource) && !mapRequested;
   const directions = async () => {
     setError(false);
     const destination = latitude != null && longitude != null ? `${latitude},${longitude}` : `${address.street}, ${address.city}`;
@@ -52,9 +57,11 @@ export function PublicProfileLocation({ specialist }: { specialist: Specialist }
   };
   return <View testID="public-profile-location" style={{ gap: 12 }}>
     <Text accessibilityRole="header" aria-level={2} style={{ color: theme.textPrimary, fontFamily: theme.fontDisplay, fontSize: 26, lineHeight: 34 }}>La consulta</Text>
-    {latitude != null && longitude != null ? <LocationMapPreview lat={latitude} lng={longitude} address={address.street} city={address.city} showDirectionsButton={false} width="100%" height={180} /> :
+    {latitude != null && longitude != null && !deferMap ? <LocationMapPreview lat={latitude} lng={longitude} address={address.street} city={address.city} showDirectionsButton={false} width="100%" height={180} /> :
       <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 22 }}>{[address.street, address.city].filter(Boolean).join(' · ')}</Text>}
     <Button variant="outline" size="small" onPress={() => void directions()} style={{ alignSelf: 'flex-start' }}>Cómo llegar</Button>
+    {deferMap && latitude != null && longitude != null && <Button variant="ghost" size="small" onPress={() => setMapRequested(true)}
+      style={{ alignSelf: 'flex-start' }}>Mostrar el mapa de Google</Button>}
     {error ? <Text accessibilityRole="alert" style={{ color: theme.textSecondary, fontFamily: theme.fontSans }}>No hemos podido abrir las indicaciones. Inténtalo de nuevo.</Text> : null}
   </View>;
 }

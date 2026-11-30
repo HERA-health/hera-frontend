@@ -49,6 +49,29 @@ describe('ReviewsSection', () => {
     jest.clearAllMocks();
   });
 
+  it('keeps native sessions identified and expands their list alongside a linked place', () => {
+    const reviews = Array.from({ length: 4 }, (_, index) => ({
+      id: String(index), rating: 5, text: 'Opinión local ' + index, date: '2026-11-01', authorName: 'Paciente',
+    }));
+    render(<ReviewsSection editorial specialistId="spec" rating={5} reviewCount={4} reviews={reviews}
+      googleReviewSource={{ provider: 'GOOGLE', placeId: 'fixture', widgetEnabled: false }} />);
+    expect(screen.getByText('4 opiniones de sesiones HERA verificadas')).toBeTruthy();
+    expect(screen.getByText('Ver todas en Google')).toBeTruthy();
+    expect(screen.queryByText('Opinión local 3')).toBeNull();
+    fireEvent.press(screen.getByText('Ver todas las reseñas'));
+    expect(screen.getByText('Opinión local 3')).toBeTruthy();
+    expect(screen.getByText('Añadir tu opinión')).toBeTruthy();
+  });
+
+  it('offers Maps for a linked place with no native reviews even when the widget is unavailable', () => {
+    render(<ReviewsSection editorial specialistId="spec" rating={0} reviewCount={0} reviews={[]}
+      googleReviewSource={{ provider: 'GOOGLE', placeId: 'fixture', widgetEnabled: false }} />);
+    expect(screen.getByText('Opiniones en Google')).toBeTruthy();
+    expect(screen.getByText('Ver todas en Google')).toBeTruthy();
+    expect(screen.queryByText('Sin reseñas todavía')).toBeNull();
+    expect(screen.queryByText(/0 valoraciones/)).toBeNull();
+  });
+
   it('renders verified reviews inside a collapsible modern surface', () => {
     render(
       <ReviewsSection

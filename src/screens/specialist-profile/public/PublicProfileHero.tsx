@@ -71,7 +71,7 @@ export function PublicProfileHero({ specialist, onPractice, onReviews, reviewsVi
       <Ionicons name={specialist.reviewCount > 0 ? 'star' : 'star-outline'} size={15} color={specialist.reviewCount > 0 ? theme.starRating : theme.textSecondary} />
       <Text style={[styles.small, { flexShrink: 1 }, specialist.reviewCount > 0 ? strong : body]}>{specialist.reviewCount > 0
         ? `${specialist.rating.toFixed(1).replace('.', ',')} · ${specialist.reviewCount} ${specialist.reviewCount === 1 ? 'opinión' : 'opiniones'}`
-        : 'Aún sin reseñas'}</Text>
+        : specialist.googleReviewSource ? 'Opiniones' : 'Aún sin reseñas'}</Text>
     </Pressable> : null}
     {years != null && years > 0 ? <Text style={[styles.small, body]}>{years} {years === 1 ? 'año' : 'años'} de experiencia</Text> : null}
   </View>;

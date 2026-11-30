@@ -83,7 +83,7 @@ export const SpecialistProfileContent: React.FC<SpecialistDetailScreenProps & { 
       if (refreshing && !accessLost) {
         setRefreshError(true);
         // Optional sensitive declarations must not survive a failed revalidation.
-        setSpecialist(current => current ? { ...current, religionCode: null, religionOtherText: null } : null);
+        setSpecialist(current => current ? { ...current, googleReviewSource: null, religionCode: null, religionOtherText: null } : null);
       } else {
         loadedSpecialistId.current = null;
         setSpecialist(null);

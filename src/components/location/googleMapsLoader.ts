@@ -88,6 +88,7 @@ export const loadGoogleMaps = async (): Promise<typeof google.maps> => {
 
       settled = true;
       googleMapsLoadPromise = null;
+      if (!window.google?.maps) document.getElementById(GOOGLE_MAPS_SCRIPT_ID)?.remove();
       reject(error);
     };
 
@@ -167,6 +168,7 @@ export const loadGoogleMaps = async (): Promise<typeof google.maps> => {
     script.id = GOOGLE_MAPS_SCRIPT_ID;
     script.src = `${GOOGLE_MAPS_SCRIPT_BASE_URL}?${params.toString()}`;
     script.async = true;
+    script.referrerPolicy = 'origin';
     script.defer = true;
     script.onerror = () => {
       settleWithError(new Error('Failed to load Google Maps SDK'));

@@ -8,6 +8,7 @@ import { PrivacyPreferencesButton } from '../../components/common/PrivacyPrefere
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
 import { useFocusedRateLimitRecovery } from '../../hooks/useGeneralRateLimit';
 import { GoogleCalendarCard } from '../../components/professional/GoogleCalendarCard';
+import { GoogleReviewsEditor } from '../../components/professional/GoogleReviewsEditor';
 import { VideoCallSetupPrompt } from '../../components/professional/VideoCallSetupPrompt';
 import { ClinicalPinManager } from '../../components/professional/ClinicalPinManager';
 import { ProfileEditorSection } from '../../components/professional/ProfileEditorSection';
@@ -97,6 +98,7 @@ const subtitles: Record<ProfileTab, string> = {
   pricing: 'Consulta tus datos de facturación y accede a su configuración.',
   privacy: 'Decide cómo pueden encontrar tu perfil.',
   google: 'Preferencias de calendario y videollamadas.',
+  reviews: 'Muestra en tu perfil las opiniones que ya tienes en Google.',
   account: 'Tus datos de acceso, contacto y seguridad clínica.',
   'mi-espacio': '',
 };
@@ -1610,6 +1612,7 @@ export function SpecialistProfileScreen() {
     },
     { id: 'privacy', label: 'Privacidad', icon: 'eye-outline' },
     { id: 'google', label: 'Google', icon: 'logo-google' },
+    { id: 'reviews', label: 'Reseñas', icon: 'star-outline' },
     { id: 'account', label: 'Cuenta', icon: 'settings-outline', pendingHint: needsContactPhone ? 'Teléfono recomendado pendiente' : undefined },
   ];
 
@@ -1645,7 +1648,7 @@ export function SpecialistProfileScreen() {
       </Pressable>
     );
   });
-  const title = tabs.find(tab => tab.id === activeTab)?.label;
+  const title = activeTab === 'reviews' ? 'Reseñas externas' : tabs.find(tab => tab.id === activeTab)?.label;
   const intro = subtitles[activeTab];
   const buttonIcon = (name: IconName) => <Ionicons name={name} size={17} color={theme.textPrimary} />;
   const saveAction = <Button size="small" disabled={isSaving || isUploadingInsurance || deletingInsurance || !hasChanges}
@@ -2985,6 +2988,7 @@ export function SpecialistProfileScreen() {
             <ProfileEditorSection wide={isDesktop} title="Estadísticas de uso" icon="stats-chart-outline"><PrivacyPreferencesButton /></ProfileEditorSection></>}
           {activeTab === 'account' && renderAccountTab()}
           {activeTab === 'google' && renderGoogleTab()}
+          {activeTab === 'reviews' && <GoogleReviewsEditor key={specialistId} wide={isDesktop} />}
           </>}
         </View>
       </ScrollView>

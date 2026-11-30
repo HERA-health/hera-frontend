@@ -24,6 +24,7 @@ interface CacheEntry<T> {
 }
 
 export interface SpecialistData {
+  googleReviewSource?: import('./googleReviewSourceService').GoogleReviewSource | null;
   matchedOptionId?: string | null;
   matchingReasons?: Array<{ kind: 'direct' | 'related' | 'approach'; answer: string; evidence: string; label: string }>;
   partialMatch?: boolean;
@@ -101,6 +102,7 @@ export interface SpecialistFilters {
 }
 
 export interface PublicSpecialistProfileData {
+  googleReviewSource?: import('./googleReviewSourceService').GoogleReviewSource | null;
   subscriptionBadge?: 'HORIZONTE' | null;
   publicOptions?: PublicPriceOption[]; offersPhone?: boolean;
   id: string;
@@ -404,6 +406,7 @@ export function mapSpecialistToProfile(data: Omit<SpecialistData, 'userId'>): Sp
     professionalTypeLabel: data.professionalTypeLabel,
     avatar: resolveSpecialistAvatar(data) ?? undefined,
     bio: normalizeSpecialistDescription(data.description),
+    googleReviewSource: data.googleReviewSource ?? null,
     rating: data.rating,
     reviewCount: data.reviewCount,
     pricePerSession: data.pricePerSession,
@@ -469,6 +472,7 @@ export const mapPublicSpecialistToProfile = (data: PublicSpecialistProfileData):
       collegiateNumber: data.collegiateNumber ?? undefined,
     }),
     isPubliclyListed: data.isPubliclyListed,
+    googleReviewSource: data.reviewCount != null ? data.googleReviewSource ?? null : null,
     subscriptionBadge: data.subscriptionBadge,
   });
 

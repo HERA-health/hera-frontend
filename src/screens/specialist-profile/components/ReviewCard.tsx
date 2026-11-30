@@ -82,15 +82,15 @@ const createStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     fontFamily: theme.fontSansSemiBold,
   },
   reviewText: {
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 24,
     color: theme.textPrimary,
-    fontStyle: 'italic',
+    fontFamily: theme.fontSans,
     marginBottom: spacing.sm,
   },
   author: {
     fontSize: 13,
-    color: theme.textMuted,
+    color: theme.textSecondary,
     fontFamily: theme.fontSans,
   },
 });

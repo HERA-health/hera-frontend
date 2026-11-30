@@ -118,9 +118,10 @@ function ProfileContent({ specialist, reviews, reviewsVisible, canBook, isAuthen
   const showBar = !desktop && canBook && !packagesOpen && !obstructed && !ctaVisible;
   const jumpTo = (y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, contentTop + columnsY + y - headerOcclusion - 18), animated: false });
   const section = styles.section;
-  const hasPublishedReviews = reviewsVisible && specialist.reviewCount > 0 && reviews.length > 0;
+  const hasPublishedReviews = reviewsVisible && (Boolean(specialist.googleReviewSource) || (specialist.reviewCount > 0 && reviews.length > 0));
   const reviewSection = reviewsVisible ? <View key="reviews" style={section} onLayout={event => { reviewsY.current = event.nativeEvent.layout.y; }}>
-    <ReviewsSection editorial specialistId={specialist.id} specialistName={specialist.name} specialistAvatar={specialist.avatar}
+    <ReviewsSection key={specialist.id} editorial specialistId={specialist.id} specialistName={specialist.name} specialistAvatar={specialist.avatar}
+      googleReviewSource={specialist.googleReviewSource}
       reviews={reviews} rating={specialist.rating} reviewCount={specialist.reviewCount} isAuthenticated={isAuthenticated} isClient={isClient} onReviewSubmitted={onReviewSubmitted} />
   </View> : null;
   const summary = <PublicBookingSummary specialist={specialist} option={option} selectedSlot={selectedSlot} canBook={canBook}
