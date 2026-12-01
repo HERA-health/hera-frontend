@@ -2,10 +2,12 @@ import { useCallback } from 'react';
 import { Platform } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
-import { webPageSchema } from '../seo/webPageSchema';
+import { patientPageSchema, webPageSchema } from '../seo/webPageSchema';
 
 interface WebPageMetadata {
   structuredWebPage?: boolean;
+  profileName?: string;
+  jobTitle?: string;
   title: string;
   description: string;
   canonicalPath: string;
@@ -62,6 +64,8 @@ const setCanonical = (url: string): void => {
 export const useWebPageMetadata = ({
   title,
   structuredWebPage = false,
+  profileName,
+  jobTitle,
   description,
   canonicalPath,
   indexable = true,
@@ -88,11 +92,14 @@ export const useWebPageMetadata = ({
       setPropertyMeta('og:url', canonicalUrl);
       setPropertyMeta('og:type', openGraphType);
       setCanonical(canonicalUrl);
-      if (structuredWebPage) {
+      const schema = indexable && (structuredWebPage
+        ? webPageSchema(title, description, canonicalUrl)
+        : patientPageSchema(normalizedPath, profileName, jobTitle));
+      if (schema) {
         const script = document.getElementById('hera-page-schema') ?? document.createElement('script');
         script.id = 'hera-page-schema';
         script.setAttribute('type', 'application/ld+json');
-        script.textContent = JSON.stringify(webPageSchema(title, description, canonicalUrl));
+        script.textContent = JSON.stringify(schema);
         if (!script.isConnected) document.head.appendChild(script);
       } else {
         document.getElementById('hera-page-schema')?.remove();
@@ -118,6 +125,6 @@ export const useWebPageMetadata = ({
         setPropertyMeta('og:url', 'https://www.health-hera.com');
         setPropertyMeta('og:type', 'website');
       };
-    }, [canonicalPath, description, indexable, followLinks, openGraphType, structuredWebPage, title])
+    }, [canonicalPath, description, indexable, followLinks, openGraphType, structuredWebPage, profileName, jobTitle, title])
   );
 };

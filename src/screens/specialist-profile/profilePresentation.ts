@@ -1,5 +1,12 @@
 import type { Specialist } from './types';
 
+const priceFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
+export const publicProfilePrice = (price: number) =>
+  price === 0 ? 'Sin coste' : `${priceFormat.format(price)}\u00a0€`;
+
+export const publicModalityLabel = (modality: string) =>
+  modality === 'VIDEO_CALL' ? 'Videollamada' : modality === 'IN_PERSON' ? 'Presencial' : modality === 'PHONE_CALL' ? 'Teléfono' : modality;
+
 const CLOUDINARY_UPLOAD_MARKER = '/upload/';
 const CLOUDINARY_TRANSFORM_PATTERN = /^[a-z]{1,4}_[^/]+(?:,[^/]+)*$/i;
 
@@ -27,6 +34,37 @@ const LANGUAGE_LABELS: Record<string, string> = {
   it: 'Italiano',
   italian: 'Italiano',
   italiano: 'Italiano',
+  'galician': 'Gallego',
+  'basque': 'Euskera',
+  'aranese': 'Aranés',
+  'arabic': 'Árabe',
+  'amazigh': 'Amazigh',
+  'romanian': 'Rumano',
+  'ukrainian': 'Ucraniano',
+  'russian': 'Ruso',
+  'polish': 'Polaco',
+  'dutch': 'Neerlandés',
+  'swedish': 'Sueco',
+  'norwegian': 'Noruego',
+  'danish': 'Danés',
+  'finnish': 'Finés',
+  'greek': 'Griego',
+  'turkish': 'Turco',
+  'hebrew': 'Hebreo',
+  'persian': 'Persa',
+  'urdu': 'Urdu',
+  'hindi': 'Hindi',
+  'bengali': 'Bengalí',
+  'punjabi': 'Panyabí',
+  'mandarin': 'Mandarín',
+  'cantonese': 'Cantonés',
+  'japanese': 'Japonés',
+  'korean': 'Coreano',
+  'vietnamese': 'Vietnamita',
+  'tagalog': 'Tagalo',
+  'swahili': 'Suajili',
+  'spanish-sign': 'Lengua de signos española',
+  'catalan-sign': 'Lengua de signos catalana',
 };
 
 export type ProfileLanguageFlag =
@@ -56,10 +94,13 @@ export interface ProfileLanguageItem {
 
 const normalizeLanguage = (value: string): string => {
   const trimmed = value.trim();
-  return LANGUAGE_LABELS[trimmed.toLocaleLowerCase('es-ES')] ?? trimmed;
+  const key = trimmed.toLocaleLowerCase('es-ES');
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_LABELS, key) ? LANGUAGE_LABELS[key] : trimmed;
 };
 
-export const getProfileLanguageItems = (specialist: Specialist): ProfileLanguageItem[] => {
+type ProfileLanguages = Pick<Specialist, 'languagesSpoken' | 'languages'>;
+
+export const getProfileLanguageItems = (specialist: ProfileLanguages): ProfileLanguageItem[] => {
   const unique = new Map<string, string>();
   const values = [
     ...(specialist.languagesSpoken ?? []),
@@ -79,7 +120,7 @@ export const getProfileLanguageItems = (specialist: Specialist): ProfileLanguage
   }));
 };
 
-export const getProfileLanguages = (specialist: Specialist): string[] =>
+export const getProfileLanguages = (specialist: ProfileLanguages): string[] =>
   getProfileLanguageItems(specialist).map(({ label }) => label);
 
 export const getCloudinaryProfileImageUrl = (

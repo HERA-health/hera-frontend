@@ -500,12 +500,14 @@ describe('LandingPage', () => {
     expect(navigate).toHaveBeenCalledWith('Welcome');
   });
 
-  it('opens the anxiety page from its specialty link', () => {
+  it.each([
+    ['Ansiedad y estrés', 'ansiedad'], ['Depresión', 'depresion'], ['Duelo', 'duelo'], ['Trauma', 'trauma'],
+  ])('opens the specialty page for %s', (label, topic) => {
     render(<LandingPage />);
 
-    fireEvent.press(screen.getByText('Ansiedad y estrés'));
+    fireEvent.press(screen.getByText(label));
 
-    expect(navigate).toHaveBeenCalledWith('PsychologyTopic', { topic: 'ansiedad' });
+    expect(navigate).toHaveBeenCalledWith('PsychologyTopic', { topic });
   });
 
   it.each([

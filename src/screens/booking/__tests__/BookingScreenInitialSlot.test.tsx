@@ -164,6 +164,11 @@ const routeWithoutInitialSlot = {
   },
 };
 
+async function pressReadyBookingAction(name: string) {
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+  fireEvent.press(screen.getByRole('button', { name }));
+}
+
 describe('BookingScreen initial slot preselection', () => {
   beforeEach(() => {
     jest.mocked(packageService.loadPatientPackages).mockResolvedValue([]);
@@ -656,7 +661,9 @@ describe('BookingScreen initial slot preselection', () => {
       />
     );
 
+    await waitFor(() => expect(mockedSessionsService.getAvailableSlots).toHaveBeenCalledTimes(1));
     fireEvent.press(await screen.findByText('select-second-date'));
+    await waitFor(() => expect(mockedSessionsService.getAvailableSlots).toHaveBeenCalledTimes(2));
     resolveSecondRequest([
       { startTime: '12:00', endTime: '13:00', available: true },
     ]);
@@ -801,7 +808,7 @@ describe('BookingScreen initial slot preselection', () => {
     fireEvent.changeText(screen.getByLabelText('Apellidos'), 'García');
     fireEvent.changeText(screen.getByLabelText('Correo electrónico'), 'maria@example.com');
     fireEvent.press(screen.getByLabelText('Autorizar el uso de datos para gestionar la cita'));
-    fireEvent.press(await screen.findByText('Continuar con mi reserva'));
+    await pressReadyBookingAction('Continuar con mi reserva');
     const code = await screen.findByLabelText('Código de verificación del correo');
     const confirmation = within(screen.getByTestId('booking-contact-confirmation'));
     expect(confirmation.getByLabelText('Código de verificación del correo')).toBeTruthy();
@@ -811,12 +818,12 @@ describe('BookingScreen initial slot preselection', () => {
     expect(mockedSessionsService.verifyPublicBooking).not.toHaveBeenCalled();
     expect(mockedSessionsService.createPublicSession).not.toHaveBeenCalled();
     fireEvent.changeText(code, '123456');
-    fireEvent.press(screen.getByText('Verificar y revisar precio'));
+    await pressReadyBookingAction('Verificar y revisar precio');
     await waitFor(() => expect(mockedSessionsService.verifyPublicBookingQuote).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockedShowAppAlert).toHaveBeenCalledWith(expect.anything(), expect.any(String), 'Código incorrecto'));
     expect(screen.getByDisplayValue('123456')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Verificar y revisar precio' })).toBeEnabled());
-    fireEvent.press(screen.getByText('Verificar y revisar precio'));
+    await pressReadyBookingAction('Verificar y revisar precio');
     await screen.findByText('Confirmar cita');
     expect(mockedSessionsService.verifyPublicBooking).not.toHaveBeenCalled();
     await waitFor(() => expect(mockedSessionsService.getAvailableSlots).toHaveBeenLastCalledWith('specialist-1', route.params.initialDate, 'VIDEO_CALL', undefined, true));
@@ -846,9 +853,9 @@ describe('BookingScreen initial slot preselection', () => {
       fireEvent.changeText(screen.getByLabelText('Apellidos'), 'García');
       fireEvent.changeText(screen.getByLabelText('Correo electrónico'), 'fixture@example.invalid');
       fireEvent.press(screen.getByLabelText('Autorizar el uso de datos para gestionar la cita'));
-      fireEvent.press(await screen.findByText('Continuar con mi reserva'));
+      await pressReadyBookingAction('Continuar con mi reserva');
       fireEvent.changeText(await screen.findByLabelText('Código de verificación del correo'), '123456');
-      fireEvent.press(screen.getByText('Verificar y revisar precio'));
+      await pressReadyBookingAction('Verificar y revisar precio');
       await screen.findByText('Confirmar cita');
       await act(async () => { jest.advanceTimersByTime(600_000); });
       expect(await screen.findByText('Verificar y revisar precio')).toBeTruthy();
@@ -877,9 +884,9 @@ describe('BookingScreen initial slot preselection', () => {
     fireEvent.changeText(screen.getByLabelText('Apellidos'), 'García');
     fireEvent.changeText(screen.getByLabelText('Correo electrónico'), 'fixture@example.invalid');
     fireEvent.press(screen.getByLabelText('Autorizar el uso de datos para gestionar la cita'));
-    fireEvent.press(await screen.findByText('Continuar con mi reserva'));
+    await pressReadyBookingAction('Continuar con mi reserva');
     fireEvent.changeText(await screen.findByLabelText('Código de verificación del correo'), '123456');
-    fireEvent.press(screen.getByText('Verificar y revisar precio'));
+    await pressReadyBookingAction('Verificar y revisar precio');
     fireEvent.press(await screen.findByText('Confirmar cita'));
     await waitFor(() => expect(mockedShowAppAlert).toHaveBeenCalledWith(expect.anything(), expect.any(String), message));
     expect(screen.queryByText('Solicitud enviada')).toBeNull();
@@ -887,9 +894,9 @@ describe('BookingScreen initial slot preselection', () => {
     fireEvent.press(screen.getByText('select-second-date'));
     await waitFor(() => expect(screen.queryByLabelText('Código de verificación del correo')).toBeNull());
     fireEvent.press(await screen.findByText('select-slot'));
-    fireEvent.press(screen.getByText('Continuar con mi reserva'));
+    await pressReadyBookingAction('Continuar con mi reserva');
     fireEvent.changeText(await screen.findByLabelText('Código de verificación del correo'), '654321');
-    fireEvent.press(screen.getByText('Verificar y revisar precio'));
+    await pressReadyBookingAction('Verificar y revisar precio');
     fireEvent.press(await screen.findByText('Confirmar cita'));
     await screen.findByText('Solicitud enviada');
     expect(mockedSessionsService.requestPublicBooking).toHaveBeenCalledTimes(2);

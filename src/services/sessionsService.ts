@@ -5,6 +5,7 @@ import { api } from './api';
 import { getErrorCode, getErrorMessage } from '../constants/errors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { durableCommandKey } from './heraCommissionService';
+import { externalCalendarVerificationSchema, type ExternalCalendarVerification } from './externalCalendarContracts';
 
 /**
  * Time slot from available slots API
@@ -19,6 +20,12 @@ export interface TimeSlot {
 interface AvailableSlotsResponse {
   slots?: TimeSlot[];
   slotOptions?: TimeSlot[];
+  externalCalendarVerification?: unknown;
+}
+
+export interface AvailableSlotDay {
+  slots: TimeSlot[];
+  verification?: ExternalCalendarVerification;
 }
 
 /**
@@ -146,22 +153,26 @@ export interface BookingQuote {
 /**
  * Get available time slots for a specialist on a specific date
  */
-export const getAvailableSlots = async (
+export const getAvailableSlotDay = async (
   specialistId: string,
   date: string, // YYYY-MM-DD format
   optionId?: string,
   patientPackageId?: string,
   firstVisit?: boolean
-): Promise<TimeSlot[]> => {
+): Promise<AvailableSlotDay> => {
   try {
     const url = patientPackageId ? `/patient-packages/${encodeURIComponent(patientPackageId)}/available-slots?date=${date}` : `/specialists/${specialistId}/available-slots?date=${date}`;
-    const response = await api.get(url, { params: { optionId, firstVisit: firstVisit || undefined } });
-    const data = response.data.data as AvailableSlotsResponse | undefined;
-    return data?.slotOptions ?? data?.slots ?? [];
+    const response = await api.get<{ data?: AvailableSlotsResponse }>(url, { params: { optionId, firstVisit: firstVisit || undefined } });
+    const data = response.data.data;
+    const verification = externalCalendarVerificationSchema.safeParse(data?.externalCalendarVerification);
+    return { slots: data?.slotOptions ?? data?.slots ?? [], verification: verification.success ? verification.data : undefined };
   } catch (error: unknown) {
     throw new Error(getErrorMessage(error, 'No se pudieron cargar los horarios disponibles'));
   }
 };
+
+export const getAvailableSlots = async (...args: Parameters<typeof getAvailableSlotDay>): Promise<TimeSlot[]> =>
+  (await getAvailableSlotDay(...args)).slots;
 
 /**
  * Create a new session booking

@@ -5,6 +5,7 @@ import { AnimatedPressable } from '../../../components/common/AnimatedPressable'
 import { MotionView } from '../../../components/common/MotionView';
 import { useTheme } from '../../../contexts/ThemeContext';
 import type { ProfessionalSpecialtyValue } from '../../../constants/professionalMatchingOptions';
+import { psychologyPages, topicForSpecialty } from '../../../seo/publicContent';
 
 interface SpecializationsSectionProps {
   onSpecializationPress: (specializationId: ProfessionalSpecialtyValue) => void;
@@ -73,43 +74,46 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
         </MotionView>
 
         <View style={[styles.grid, isTablet && styles.gridWide]}>
-          {SPECIALIZATIONS.map((specialization, index) => (
-            <MotionView
-              key={specialization.id}
-              entering="fadeIn"
-              delay={50 + index * 35}
-              style={isTablet ? styles.itemMotion : undefined}
-            >
-              <AnimatedPressable
-                href={specialization.id === 'anxiety' ? '/psicologos/ansiedad' : specialization.id === 'self-esteem' ? '/psicologos/autoestima' : `/especialistas?specialty=${specialization.id}`}
-                onPress={() => onSpecializationPress(specialization.id)}
-                pressScale={0.98}
-                hoverLift={false}
-                accessibilityRole="link"
-                accessibilityLabel={`Ver especialistas en ${specialization.label}`}
-                style={[
-                  styles.item,
-                  {
-                    backgroundColor: 'transparent',
-                    borderColor: theme.border,
-                  },
-                ]}
+          {SPECIALIZATIONS.map((specialization, index) => {
+            const topic = topicForSpecialty(specialization.id);
+            return (
+              <MotionView
+                key={specialization.id}
+                entering="fadeIn"
+                delay={50 + index * 35}
+                style={isTablet ? styles.itemMotion : undefined}
               >
-                <View style={[styles.icon, { backgroundColor: 'transparent' }]}>
-                  <Ionicons name={specialization.icon} size={22} color={theme.primary} />
-                </View>
-                <Text
+                <AnimatedPressable
+                  href={topic ? psychologyPages[topic].path : `/especialistas?specialty=${specialization.id}`}
+                  onPress={() => onSpecializationPress(specialization.id)}
+                  pressScale={0.98}
+                  hoverLift={false}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Ver especialistas en ${specialization.label}`}
                   style={[
-                    styles.itemLabel,
-                    { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold },
+                    styles.item,
+                    {
+                      backgroundColor: 'transparent',
+                      borderColor: theme.border,
+                    },
                   ]}
                 >
-                  {specialization.label}
-                </Text>
-                <Ionicons name="arrow-forward" size={17} color={theme.textMuted} />
-              </AnimatedPressable>
-            </MotionView>
-          ))}
+                  <View style={[styles.icon, { backgroundColor: 'transparent' }]}>
+                    <Ionicons name={specialization.icon} size={22} color={theme.primary} />
+                  </View>
+                  <Text
+                    style={[
+                      styles.itemLabel,
+                      { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold },
+                    ]}
+                  >
+                    {specialization.label}
+                  </Text>
+                  <Ionicons name="arrow-forward" size={17} color={theme.textMuted} />
+                </AnimatedPressable>
+              </MotionView>
+            );
+          })}
         </View>
       </View>
     </View>

@@ -75,13 +75,29 @@ function staticPaths() {
   return [...routes.values()].flat().concat(['clinic-consent/:requestId', 'clinical-consent/guest/:requestId']);
 }
 function compilePublicHtml() {
-  for (const file of ['config/api', 'seo/initialPricingCatalog', 'seo/webPageSchema', 'seo/publicNavigation', 'seo/publicBar', 'seo/publicFooter', 'constants/publicFooter', 'seo/professionalContent', 'seo/professionalPresentation', 'seo/subscriptionCatalog', 'screens/landing/pricingContent', 'seo/publicContent', 'seo/publicData', 'seo/publicHtml', 'seo/landingProfessionalMenu', 'seo/landingInitialHtml', 'seo/directoryInitialHtml', 'seo/directoryIcons', 'screens/specialist-profile/profilePresentation', 'constants/professionalMatchingOptions', 'seo/landingIcons', 'seo/psychologyPresentation', 'constants/themeIconPaths', 'constants/theme', 'constants/colors', 'constants/publicAudienceTheme', 'constants/publicHeaderLinks', 'constants/professionalNavigation', 'constants/professionalMatchingCatalog']) {
+  for (const file of ['config/api', 'seo/initialPricingCatalog', 'seo/webPageSchema', 'seo/publicNavigation', 'seo/publicBar', 'seo/publicFooter', 'constants/publicFooter', 'seo/professionalContent', 'seo/professionalPresentation', 'seo/subscriptionCatalog', 'screens/landing/pricingContent', 'seo/publicContent', 'seo/publicData', 'seo/publicHtml', 'seo/landingProfessionalMenu', 'seo/landingInitialHtml', 'seo/directoryInitialHtml', 'seo/profileInitialHtml', 'screens/specialist-profile/public/publicProfilePresentation', 'utils/madridTime', 'constants/professionalTypes', 'constants/languageFlags', 'seo/directoryIcons', 'screens/specialist-profile/profilePresentation', 'constants/professionalMatchingOptions', 'seo/landingIcons', 'seo/psychologyPresentation', 'constants/themeIconPaths', 'constants/theme', 'constants/colors', 'constants/publicAudienceTheme', 'constants/publicHeaderLinks', 'constants/professionalNavigation', 'constants/professionalMatchingCatalog']) {
     const source = fs.readFileSync('src/' + file + '.ts', 'utf8');
     const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
     const destination = '.seo-build/' + file + '.js';
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, result.outputText);
   }
+}
+// A single cacheable stylesheet gives the first profile paint the actual font
+// metrics. A separate font request with font-display:swap can rewrap long names.
+async function writeProfileFonts() {
+  const subsetFont = require('subset-font');
+  const characters = Array.from({ length: 0x250 - 0x20 }, (_, i) => String.fromCharCode(i + 0x20)).join('') + '‐‑–—‘’“”…€';
+  const families = [
+    ['HeraDisplay', 'Lustria-Regular.ttf'],
+    ['HeraSans', 'GlacialIndifference-Regular.otf'],
+    ['HeraSans-Bold', 'GlacialIndifference-Bold.otf'],
+  ];
+  const faces = await Promise.all(families.map(async ([family, filename]) => {
+    const font = await subsetFont(fs.readFileSync(path.join('assets/fonts', filename)), characters, { targetFormat: 'woff2' });
+    return '@font-face{font-family:"' + family + '";src:url(data:font/woff2;base64,' + font.toString('base64') + ') format("woff2");unicode-range:U+0020-024F,U+2010-2011,U+2013-2014,U+2018-2019,U+201C-201D,U+2026,U+20AC}';
+  }));
+  fs.writeFileSync('dist/assets/profile-header-fonts.css', faces.join('\n'));
 }
 async function prepare() {
   // Use the same public API origin as the Expo production export, including .env files.
@@ -110,6 +126,12 @@ async function prepare() {
   };
   const brandStyle = ':root{--hera-public-logo:url("/assets/assets/' + logo + '");--hera-public-logo-dark:url("' + brandAsset('Logo-Hera-beige-oscuro') + '");--hera-public-mark:url("' + brandAsset('Isotipo-Hera-Azul-oscuro-original') + '");--hera-public-mark-dark:url("' + brandAsset('Isotipo-Hera-beige-claro') + '")}';
   const icons = await require('./public-icon-font.cjs')();
+  await writeProfileFonts();
+  const flagDirectory = 'dist/assets/language-flags';
+  fs.mkdirSync(flagDirectory, { recursive: true });
+  for (const [code, svg] of Object.entries(require('../src/assets/language-flags/flags.json'))) {
+    fs.writeFileSync(path.join(flagDirectory, code + '.svg'), svg);
+  }
   const shell = fs.readFileSync('dist/index.html', 'utf8').replace('</head>',
     '<style id="expo-generated-fonts">' + fonts + icons + '</style><style>' + brandStyle + '</style></head>');
   const appShell = shell.replace(/(<meta name="robots" content=")[^"]*/, '$1noindex, follow');
@@ -130,6 +152,8 @@ async function prepare() {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     let page = renderMetadata(shell, metadata).replace('</head>', preloadFonts + '</head>');
     if (metadata.canonicalPath === '/') {
+      const { patientPageSchema, schemaScript } = require('../.seo-build/seo/webPageSchema');
+      page = page.replace('</head>', () => schemaScript(patientPageSchema('/')) + '</head>');
       const { publicFooterHtml } = require('../.seo-build/seo/publicFooter');
       const { injectPublicHtml } = require('../.seo-build/seo/publicHtml');
       const { landingInitialCss, landingInitialHtml } = require('../.seo-build/seo/landingInitialHtml');

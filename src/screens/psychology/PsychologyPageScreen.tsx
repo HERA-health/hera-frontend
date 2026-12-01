@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { AppRouteProp, RootStackParamList } from '../../constants/types';
 import { useTheme } from '../../contexts/ThemeContext';
-import { psychologyPages } from '../../seo/publicContent';
+import { psychologyPageForTopic } from '../../seo/publicContent';
 import { usePublicDirectory } from '../specialists/usePublicDirectory';
 import { Button } from '../../components/common/Button';
 import { PublicSpecialistCard } from '../../components/features/PublicSpecialistCard';
@@ -13,7 +13,7 @@ export function PsychologyPageScreen() {
   const route = useRoute<AppRouteProp<'PsychologyTopic' | 'PsychologyOnline'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const topic = route.name === 'PsychologyOnline' ? 'online' : route.params?.topic;
-  const page = psychologyPages[topic === 'ansiedad' || topic === 'autoestima' || topic === 'barcelona' || topic === 'cataluna' ? topic : 'online'];
+  const page = psychologyPageForTopic(topic);
   const { theme } = useTheme();
   const { data, loading, error, retry } = usePublicDirectory(page.filters);
   const text = { color: theme.textPrimary, fontFamily: theme.fontSans, fontSize: 17, lineHeight: 26 };

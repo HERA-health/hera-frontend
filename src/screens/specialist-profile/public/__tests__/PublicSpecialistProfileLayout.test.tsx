@@ -15,7 +15,7 @@ jest.mock('../../../../contexts/ThemeContext', () => ({
 }));
 jest.mock('../../../../hooks/useProfileOptions', () => ({ useProfileOptions: jest.fn() }));
 jest.mock('../../../../hooks/useDiscoveryRevalidation', () => ({ useDiscoveryRevalidation: jest.fn() }));
-jest.mock('../../../../services/sessionsService', () => ({ getAvailableSlots: jest.fn() }));
+jest.mock('../../../../services/sessionsService', () => ({ getAvailableSlotDay: jest.fn() }));
 jest.mock('../../useSpecialistProfileActions', () => ({ useSpecialistProfileActions: () => ({
   shareProfile: jest.fn(), toggleFavorite: jest.fn(), isFavorite: false, favoriteLoading: false,
 }) }));
@@ -86,7 +86,7 @@ it('uses the assisted action in both CTAs and suppresses time selection and pack
     renderPackageAction={() => <Text>Comprar bono de sesiones</Text>} />);
   expect(screen.queryByText('Disponibilidad')).toBeNull();
   expect(screen.queryByText('Comprar bono de sesiones')).toBeNull();
-  expect(sessions.getAvailableSlots).not.toHaveBeenCalled();
+  expect(sessions.getAvailableSlotDay).not.toHaveBeenCalled();
   fireEvent.press(within(screen.getByTestId('public-profile-booking-bar')).getByText('Pedir ayuda para la primera cita'));
   expect(props.onBookSession).toHaveBeenCalledWith(undefined, 'video');
   fireEvent.press(summary().getByText('Pedir ayuda para la primera cita'));
@@ -103,7 +103,7 @@ it('shows declared experience and does not restore legacy years after removal', 
 });
 const reserve = () => fireEvent.press(summary().getByText('Reservar'));
 
-beforeEach(() => { jest.clearAllMocks(); jest.mocked(useProfileOptions).mockReturnValue({ options: null, error: false, retry: jest.fn() }); jest.mocked(sessions.getAvailableSlots).mockResolvedValue([slot]); });
+beforeEach(() => { jest.clearAllMocks(); jest.mocked(useProfileOptions).mockReturnValue({ options: null, error: false, retry: jest.fn() }); jest.mocked(sessions.getAvailableSlotDay).mockResolvedValue({ slots: [slot] }); });
 
 it('places package access inside the booking summary and hides the mobile booking bar while it is open', async () => {
   render(<PublicSpecialistProfileLayout {...props} renderPackageAction={onVisibility =>
@@ -120,15 +120,15 @@ it('shows availability immediately and blocks a selected time while revalidating
   render(<PublicSpecialistProfileLayout {...props} initialOptionId="phone" />);
   expect(summary().getByText('General · Teléfono')).toBeTruthy();
   fireEvent.press(await screen.findByText('11:05'));
-  expect(sessions.getAvailableSlots).toHaveBeenLastCalledWith('one', '2099-07-29', 'phone', undefined, false);
+  expect(sessions.getAvailableSlotDay).toHaveBeenLastCalledWith('one', '2099-07-29', 'phone', undefined, false);
   expect(jest.mocked(useDiscoveryRevalidation).mock.calls.at(-1)?.[1]).toBe(true);
-  let resolveSlots: (slots: sessions.TimeSlot[]) => void = () => { throw new Error('Request not started'); };
-  jest.mocked(sessions.getAvailableSlots).mockImplementationOnce(() => new Promise(resolve => { resolveSlots = resolve; }));
+  let resolveSlots: (day: sessions.AvailableSlotDay) => void = () => { throw new Error('Request not started'); };
+  jest.mocked(sessions.getAvailableSlotDay).mockImplementationOnce(() => new Promise(resolve => { resolveSlots = resolve; }));
   await act(async () => { await jest.mocked(useDiscoveryRevalidation).mock.calls.at(-1)![0](); });
   expect(summary().getByRole('button', { name: 'Reservar' }).props.accessibilityState.disabled).toBe(true);
   reserve();
   expect(props.onBookSession).not.toHaveBeenCalled();
-  await act(async () => resolveSlots([]));
+  await act(async () => resolveSlots({ slots: [] }));
   expect(await screen.findByText('Ese horario ya no está disponible. Elige otra hora para continuar.')).toBeTruthy();
   expect(screen.queryByLabelText('Quitar 11:05')).toBeNull();
   await act(async () => {});
@@ -149,7 +149,7 @@ it('reserves directly without a time, or carries the selected option, date and t
 
 it('carries the displayed schedule to the calendar and reserves after switching back to cached hours', async () => {
   const firstSlot = { ...slot, endTime: '11:30' };
-  jest.mocked(sessions.getAvailableSlots).mockImplementation(async (_id, _date, _option, _package, first) => [first ? firstSlot : slot]);
+  jest.mocked(sessions.getAvailableSlotDay).mockImplementation(async (_id, _date, _option, _package, first) => ({ slots: [first ? firstSlot : slot] }));
   render(<PublicSpecialistProfileLayout {...props} specialist={{ ...specialist, nextAvailable: null, firstVisitFree: true, firstVisitDurationMinutes: 25 }} />);
   await screen.findByText('11:05');
   fireEvent.press(screen.getByText('Consulta habitual · 50 min'));
@@ -170,7 +170,7 @@ it('clears the time when changing option and falls back to the first public opti
   fireEvent.press(screen.getByRole('radio', { name: /General · Teléfono · 30 min/ }));
   expect(screen.getByRole('radio', { name: /General · Teléfono · 30 min/ }).props.accessibilityState.checked).toBe(true);
   expect(screen.getByRole('radio', { name: /General · Videollamada · 50 min/ }).props.accessibilityState.checked).toBe(false);
-  await waitFor(() => expect(sessions.getAvailableSlots).toHaveBeenLastCalledWith('one', '2099-07-29', 'phone', undefined, false));
+  await waitFor(() => expect(sessions.getAvailableSlotDay).toHaveBeenLastCalledWith('one', '2099-07-29', 'phone', undefined, false));
   expect(screen.getByText('Ver calendario completo →')).toBeTruthy();
   fireEvent.press(screen.getByText('Ver calendario completo →'));
   expect(props.onBookSession).toHaveBeenCalledWith(undefined, 'phone');
@@ -189,7 +189,7 @@ it('resets selection on another professional and does not offer availability whe
 });
 
 it('distinguishes a slot request failure and permits a retry', async () => {
-  jest.mocked(sessions.getAvailableSlots).mockRejectedValueOnce(new Error('Network'));
+  jest.mocked(sessions.getAvailableSlotDay).mockRejectedValueOnce(new Error('Network'));
   render(<PublicSpecialistProfileLayout {...props} />);
   fireEvent.press(await screen.findByText('Reintentar'));
   expect(await screen.findByText('11:05')).toBeTruthy();
@@ -282,7 +282,7 @@ it('exposes alternate services inline and updates the summary and availability',
   render(<PublicSpecialistProfileLayout {...props} specialist={{ ...specialist, publicOptions: alternatives }} />);
   expect(screen.getByText('Servicios')).toBeTruthy();
   fireEvent.press(screen.getByText('Pareja y familia'));
-  await waitFor(() => expect(sessions.getAvailableSlots).toHaveBeenLastCalledWith('one', '2099-07-29', 'couples', undefined, false));
+  await waitFor(() => expect(sessions.getAvailableSlotDay).toHaveBeenLastCalledWith('one', '2099-07-29', 'couples', undefined, false));
   expect(summary().getByText('Pareja y familia · Videollamada')).toBeTruthy();
   await act(async () => {});
 });

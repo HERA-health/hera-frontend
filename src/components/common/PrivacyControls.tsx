@@ -95,7 +95,7 @@ export function PrivacyControls({ children }: { children?: React.ReactNode }) {
       <View style={[styles.card, { backgroundColor: theme.bgCard, borderColor: theme.border, shadowColor: theme.shadowStrong }]}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.heading}>
-            <Text accessibilityRole="header" style={[styles.title, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]}>Tu privacidad</Text>
+            <Text accessibilityRole="header" aria-level={2} style={[styles.title, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]}>Tu privacidad</Text>
             <AnimatedPressable accessibilityRole="button" accessibilityLabel="Cerrar aviso de privacidad" disabled={busy}
               onPress={() => setOpen(false)} hoverLift={false} style={styles.close}>
               <Ionicons name="close-outline" size={20} color={theme.textSecondary} />

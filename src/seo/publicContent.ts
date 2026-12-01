@@ -2,7 +2,7 @@ import { PROFESSIONAL_SPECIALTY_OPTIONS } from '../constants/professionalMatchin
 import type { PublicSpecialistDirectoryFilters } from '../services/specialistsService';
 
 export const psychologyTypes = ['PSYCHOLOGIST_HEALTH', 'PSYCHOLOGIST_CLINICAL'] as const;
-export type PsychologyTopic = 'online' | 'ansiedad' | 'autoestima' | 'barcelona' | 'cataluna';
+export type PsychologyTopic = 'online' | 'ansiedad' | 'autoestima' | 'depresion' | 'duelo' | 'trauma' | 'barcelona' | 'cataluna';
 export interface PsychologyPage {
   label: string; linkLabel: string;
   path: string; title: string; heading: string; description: string; introduction: string;
@@ -16,7 +16,7 @@ export const psychologyPages: Record<PsychologyTopic, PsychologyPage> = {
     path: '/psicologos-online', title: 'Psicólogos y psicólogas online y terapia online · HERA',
     heading: 'Encuentra un/a psicólogo/a online con quien dar el primer paso',
     description: 'Conoce psicólogos y psicólogas que ofrecen terapia online. Consulta su experiencia, áreas de trabajo y precios para elegir con información clara en HERA.',
-    introduction: 'La terapia online te permite hablar con un/a psicólogo/a por videollamada. Conoce su forma de trabajar y consulta sus precios antes de elegir con quién empezar.',
+    introduction: 'Compara psicólogos y psicólogas que atienden por videollamada. En cada perfil puedes consultar la colegiación revisada por HERA, los servicios y sus tarifas, y ver los horarios para tu primera cita.',
     filters: { professionalTypes: [...psychologyTypes], modality: 'ONLINE' },
     guidance: [
       { title: 'Prepara un espacio para ti', text: 'Para una sesión por videollamada necesitas conexión a internet y un lugar tranquilo donde puedas hablar con privacidad. Consulta con el/la psicólogo/a cómo será la primera sesión.' },
@@ -62,6 +62,57 @@ export const psychologyPages: Record<PsychologyTopic, PsychologyPage> = {
       { question: '¿Cómo elijo un/a psicólogo/a para trabajar la autoestima?', answer: 'Consulta las áreas que trabaja, su formación y su enfoque. Revisa también modalidad y precio, y plantea las dudas que necesites antes de decidir.' },
     ],
   },
+  depresion: {
+    label: 'Depresión', linkLabel: 'Psicólogos/as para la depresión',
+    path: '/psicologos/depresion', title: 'Psicólogos y psicólogas para la depresión · HERA',
+    heading: 'Encuentra apoyo psicológico para la depresión',
+    description: 'Compara psicólogos y psicólogas que trabajan con depresión. Consulta su experiencia, precios y horarios para elegir con quién hablar en HERA.',
+    introduction: 'Si últimamente te cuesta hacer cosas que antes disfrutabas, quizá quieras hablarlo con alguien. Aquí puedes conocer a profesionales que trabajan con depresión y ver cómo sería pedir una primera cita.',
+    filters: { professionalTypes: [...psychologyTypes], specialties: ['depression'] },
+    guidance: [
+      { title: 'Cuenta cómo es un día para ti', text: 'Una mañana que te costó empezar o un plan que dejaste de hacer pueden servir para abrir la conversación. Puedes empezar por el cambio que más te preocupa.' },
+      { title: 'Elige una cita que puedas sostener', text: 'Revisa el horario, la modalidad y el precio en la ficha. Si desplazarte te resulta difícil, comprueba qué profesionales ofrecen videollamada.' },
+    ],
+    questions: [
+      { question: '¿Puedo pedir cita si tengo dudas sobre lo que me pasa?', answer: 'Sí. Puedes contar que te sientes sin ánimo o que has notado cambios en tu rutina. El profesional puede explorar contigo qué está pasando y qué apoyo buscas.' },
+      { question: '¿Cómo puedo explicar lo que siento si me cuesta hablar?', answer: 'Puedes llevar una nota con algo que te gustaría recuperar, como disfrutar de una afición o volver a quedar con alguien. También puedes empezar diciendo que te cuesta encontrar las palabras.' },
+      { question: '¿Dónde puedo ver el coste de las sesiones?', answer: 'Cada perfil muestra los servicios y tarifas que publica el profesional. Abre la ficha para consultar el precio y la duración de la opción que te interesa.' },
+    ],
+  },
+  duelo: {
+    label: 'Duelo', linkLabel: 'Psicólogos/as para el duelo',
+    path: '/psicologos/duelo', title: 'Psicólogos y psicólogas para el duelo · HERA',
+    heading: 'Encuentra acompañamiento psicológico en el duelo',
+    description: 'Conoce a psicólogos y psicólogas que acompañan procesos de duelo. Explora sus perfiles, modalidades de consulta y tarifas en HERA.',
+    introduction: 'Después de una pérdida, puede que eches de menos un lugar donde hablar de esa persona o de cómo ha cambiado tu vida. Aquí puedes elegir con quién tener esa conversación.',
+    filters: { professionalTypes: [...psychologyTypes], specialties: ['grief'] },
+    guidance: [
+      { title: 'Deja espacio para lo que echas de menos', text: 'Un recuerdo, una fecha señalada o algo cotidiano que ahora haces a solas pueden ser un punto de partida. Tú decides qué parte de la pérdida quieres compartir.' },
+      { title: 'Pregunta por su experiencia en duelo', text: 'Puedes leer la presentación de cada profesional y preguntarle si ha acompañado pérdidas parecidas a la tuya. También puedes explicar qué tipo de apoyo te gustaría recibir.' },
+    ],
+    questions: [
+      { question: '¿Puedo consultar por una pérdida que ocurrió hace años?', answer: 'Sí. Puedes pedir una cita para hablar de cómo vives esa pérdida hoy, también si ha cobrado importancia de nuevo con un aniversario o un cambio familiar.' },
+      { question: '¿Y si lo que más necesito es hablar de la persona que he perdido?', answer: 'Puedes decirlo al empezar. Quizá quieras compartir un recuerdo, hablar de vuestro vínculo o explicar qué te gustaría que otras personas entendieran de tu duelo.' },
+      { question: '¿Cómo encuentro acompañamiento en duelo por videollamada?', answer: 'Busca la modalidad online en los perfiles de esta selección. En la ficha puedes consultar el servicio y sus horarios antes de reservar.' },
+    ],
+  },
+  trauma: {
+    label: 'Trauma', linkLabel: 'Psicólogos/as para el trauma',
+    path: '/psicologos/trauma', title: 'Psicólogos y psicólogas para el trauma · HERA',
+    heading: 'Encuentra apoyo psicológico para trabajar el trauma',
+    description: 'Encuentra psicólogos y psicólogas que trabajan con trauma. Consulta su formación, su forma de trabajar y las opciones de cita disponibles en HERA.',
+    introduction: 'Si una experiencia difícil sigue pesando en tu día a día, puedes buscar a alguien con quien hablar a tu ritmo. Explora la formación y el enfoque de cada profesional antes de elegir.',
+    filters: { professionalTypes: [...psychologyTypes], specialties: ['trauma'] },
+    guidance: [
+      { title: 'Pregunta cómo será la primera conversación', text: 'Quizá quieras saber qué te preguntará el profesional, cómo acordaréis los objetivos o qué puedes hacer si necesitas una pausa. Puedes plantear esas dudas al empezar.' },
+      { title: 'Consulta su formación y su enfoque', text: 'En la ficha puedes leer la presentación y la formación que comparte cada profesional. Si menciona una técnica que desconoces, puedes preguntarle en qué consiste y por qué la propondría en tu situación.' },
+    ],
+    questions: [
+      { question: '¿Tengo que contar lo que ocurrió en la primera cita?', answer: 'Puedes empezar por cómo te encuentras hoy y decir qué prefieres dejar para otro momento. También puedes dedicar parte de la cita a conocer al profesional y su forma de trabajar.' },
+      { question: '¿Puedo buscar ayuda aunque me cueste llamar trauma a lo que viví?', answer: 'Sí. Puedes describir con tus propias palabras aquello que te preocupa o que te gustaría cambiar. La primera conversación te permite plantear esas dudas.' },
+      { question: '¿Cómo preparo una primera sesión online sobre una experiencia difícil?', answer: 'Elige un lugar donde tengas intimidad. Al empezar, puedes acordar con el profesional cómo pedir una pausa y cómo retomar la conversación si se corta la conexión.' },
+    ],
+  },
   barcelona: {
     label: 'Barcelona', linkLabel: 'Psicólogos/as en Barcelona',
     path: '/psicologos/barcelona', title: 'Psicólogos y psicólogas en Barcelona · HERA',
@@ -99,13 +150,19 @@ export const psychologyPages: Record<PsychologyTopic, PsychologyPage> = {
 };
 export const topicForPath = (path: string): PsychologyTopic | undefined =>
   (Object.keys(psychologyPages) as PsychologyTopic[]).find(key => psychologyPages[key].path === path);
+export const psychologyPageForTopic = (topic?: PsychologyTopic): PsychologyPage =>
+  topic && Object.prototype.hasOwnProperty.call(psychologyPages, topic) ? psychologyPages[topic] : psychologyPages.online;
+
+export const topicForSpecialty = (specialty: string) =>
+  (Object.keys(psychologyPages) as PsychologyTopic[]).find((key): key is Exclude<PsychologyTopic, 'online'> =>
+    key !== 'online' && Boolean(psychologyPages[key].filters.specialties?.some(value => value === specialty)));
 export function directoryHref(filters: PublicSpecialistDirectoryFilters = {}): string {
   const params = buildPublicDirectoryQueryParams(filters);
   return `/especialistas${params.size ? `?${params}` : ''}`;
 }
 export const directoryMetadata = {
-  title: 'Hera | Psicólogos, psicólogas y salud mental',
-  description: 'Encuentra psicólogos, psicólogas y otros profesionales de salud mental. Compara perfiles verificados, precios y modalidades de consulta antes de reservar en HERA.',
+  title: 'Directorio de psicólogos y especialistas en salud mental · HERA',
+  description: 'Compara profesionales verificados por especialidad, modalidad y precio. Consulta su formación y sus servicios para elegir con quién reservar tu primera cita.',
   canonicalPath: '/especialistas',
 };
 export function profileMetadata(profile: {

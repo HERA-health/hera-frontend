@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { AppNavigationProp, AppRouteProp } from '../../constants/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { psychologyPages } from '../../seo/publicContent';
+import { psychologyPageForTopic } from '../../seo/publicContent';
 import { psychologyBodyHtml } from '../../seo/publicHtml';
 import { psychologyPageCss, psychologyThemeStyle } from '../../seo/psychologyPresentation';
 import { usePublicDirectory } from '../specialists/usePublicDirectory';
@@ -22,7 +22,7 @@ export function PsychologyPageScreen() {
   const bodyRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const topic = route.name === 'PsychologyOnline' ? 'online' : route.params?.topic;
-  const page = psychologyPages[topic === 'ansiedad' || topic === 'autoestima' || topic === 'barcelona' || topic === 'cataluna' ? topic : 'online'];
+  const page = psychologyPageForTopic(topic);
   const { data, loading, error, retry } = usePublicDirectory(page.filters);
   const html = useMemo(() => psychologyBodyHtml(page, data ?? undefined, loading), [page, data, loading]);
   // Keep the DOM (open FAQs, scroll position and carousel controls) across theme

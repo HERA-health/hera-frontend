@@ -1,8 +1,7 @@
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import flags from '../../assets/language-flags/flags.json';
+import { DeferredFlagImage } from '../common/DeferredFlagImage';
 import type { Theme } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Button as SharedButton } from '../common/Button';
@@ -27,14 +26,13 @@ export const paymentScreenStyles = (theme: Theme, width: number) => StyleSheet.c
 const countries = [['ES', 'España'], ['DE', 'Alemania'], ['AT', 'Austria'], ['BE', 'Bélgica'], ['BG', 'Bulgaria'], ['CY', 'Chipre'],
   ['HR', 'Croacia'], ['SK', 'Eslovaquia'], ['SI', 'Eslovenia'], ['EE', 'Estonia'], ['FI', 'Finlandia'], ['FR', 'Francia'], ['GR', 'Grecia'],
   ['IE', 'Irlanda'], ['IT', 'Italia'], ['LV', 'Letonia'], ['LT', 'Lituania'], ['LU', 'Luxemburgo'], ['MT', 'Malta'], ['NL', 'Países Bajos'], ['PT', 'Portugal']];
-const countryFlags: Record<string, string> = flags;
 export function PaymentCountrySelect({ country, onChange, disabled = false }: { country: string; onChange: (value: string) => void; disabled?: boolean }) {
   const { theme } = useTheme();
   const body = paymentScreenStyles(theme, 600).body;
   return <View style={{ width: '100%', maxWidth: 440, gap: 8 }}>
     {disabled ? <Text style={body}>País de residencia: {countries.find(([code]) => code === country)?.[1] ?? 'Sin seleccionar'}</Text>
       : <SearchableProfileSelect label="País de residencia" emptyLabel="Seleccionar país" options={countries.map(([value, label]) => ({ value, label, aliases: [] })).sort((a, b) => a.value === 'ES' ? -1 : b.value === 'ES' ? 1 : a.label.localeCompare(b.label, 'es'))}
-        renderIcon={code => <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 24, height: 18, borderRadius: 3, overflow: 'hidden', flexShrink: 0 }}><SvgXml xml={countryFlags[code.toLowerCase()]} width={24} height={18} /></View>}
+        renderIcon={code => <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 24, height: 18, borderRadius: 3, overflow: 'hidden', flexShrink: 0 }}><DeferredFlagImage code={code.toLowerCase()} /></View>}
         values={country ? [country] : []} onChange={values => onChange(values[0] ?? '')} />}
     <Text style={[body, { fontSize: 13, lineHeight: 20 }]}>Disponible en los países de la zona euro indicados.</Text>
   </View>;

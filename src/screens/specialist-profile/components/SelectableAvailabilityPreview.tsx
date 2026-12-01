@@ -6,7 +6,8 @@ import { CompactTimeSlotPicker } from '../../../components/common/CompactTimeSlo
 import { borderRadius, spacing } from '../../../constants/colors';
 import { useTheme } from '../../../contexts/ThemeContext';
 import * as sessionsService from '../../../services/sessionsService';
-import type { TimeSlot } from '../../../services/sessionsService';
+import type { AvailableSlotDay } from '../../../services/sessionsService';
+import { calendarVerificationNeedsAttention, PATIENT_CALENDAR_WARNING } from '../../../services/externalCalendarContracts';
 import { formatMadridDateKey, getMadridDateKey } from '../../../utils/madridTime';
 import { useDiscoveryRevalidation } from '../../../hooks/useDiscoveryRevalidation';
 import type { SelectedProfileSlot } from '../types';
@@ -86,7 +87,7 @@ export const SelectableAvailabilityPreview: React.FC<SelectableAvailabilityPrevi
   const previousAvailabilityContextRef = useRef({ specialistId, startDate, optionId });
   const [selectedDate, setSelectedDate] = useState(selectedSlot?.date ?? dates[0]);
   const [firstVisibleDate, setFirstVisibleDate] = useState(0);
-  const [slotCache, setSlotCache] = useState<Record<string, TimeSlot[]>>({});
+  const [slotCache, setSlotCache] = useState<Record<string, AvailableSlotDay>>({});
   const [loadingDate, setLoadingDate] = useState<string | null>(null);
   const [errorDate, setErrorDate] = useState<string | null>(null);
   const activeSlotRequest = useRef<{ cacheKey: string } | null>(null);
@@ -143,13 +144,13 @@ export const SelectableAvailabilityPreview: React.FC<SelectableAvailabilityPrevi
       setErrorDate(null);
       responseHandlers.current.onValidationChange?.(false);
       try {
-        const slots = await sessionsService.getAvailableSlots(specialistId, selectedDate, optionId, undefined, firstVisit);
+        const day = await sessionsService.getAvailableSlotDay(specialistId, selectedDate, optionId, undefined, firstVisit);
         if (!active) return;
-        const availableSlots = slots.filter((slot) => slot.available !== false);
+        const availableSlots = day.slots.filter((slot) => slot.available !== false);
         const { selectedSlot, onSlotChange, onSelectionInvalidated, onValidationChange } = responseHandlers.current;
         setSlotCache((current) => ({
           ...current,
-          [cacheKey]: availableSlots,
+          [cacheKey]: { slots: availableSlots, verification: day.verification },
         }));
         if (selectedSlot?.date === selectedDate && !availableSlots.some(slot =>
           slot.startTime === selectedSlot.slot.startTime && slot.endTime === selectedSlot.slot.endTime
@@ -174,7 +175,8 @@ export const SelectableAvailabilityPreview: React.FC<SelectableAvailabilityPrevi
 
   if (!canBook) return null;
 
-  const selectedSlots = slotCache[cacheKey] ?? [];
+  const day = slotCache[cacheKey];
+  const selectedSlots = day?.slots ?? [];
   const loading = loadingDate === selectedDate;
   const hasError = errorDate === selectedDate;
   const maximumDateScroll = Math.max(
@@ -299,6 +301,9 @@ export const SelectableAvailabilityPreview: React.FC<SelectableAvailabilityPrevi
       </View>
 
       <View style={styles.slotsArea}>
+        {selectedSlots.length > 0 && calendarVerificationNeedsAttention(day?.verification) && (
+          <Text accessibilityRole="alert" style={styles.stateText}>{PATIENT_CALENDAR_WARNING}</Text>
+        )}
         {loading ? (
           <View style={styles.stateBox}>
             <ActivityIndicator size="small" color={theme.primary} />

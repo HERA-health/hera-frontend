@@ -14,6 +14,7 @@ const common = {
   specialization: text, professionalType: professionalTypeSchema.nullable(), professionalTypeLabel: text,
   pricePerSession: z.number(), offersOnline: z.boolean(), offersInPerson: z.boolean(), offersPhone: z.boolean().optional(),
   rating: z.number().nullable(), reviewCount: z.number().nullable(), publicOptions: z.array(priceOption).optional(),
+  subscriptionBadge: z.literal('HORIZONTE').nullish(),
 };
 export const directoryCardSchema = z.object({
   ...common, name: text, yearsInPractice: z.number().nullable(), gradientId: text.nullable(),
@@ -27,6 +28,8 @@ export const directoryPageSchema = z.object({
 });
 export const publicProfileSchema = z.object({
   ...common, isPubliclyListed: z.boolean(), description: text, firstVisitFree: z.boolean(),
+  firstVisitDurationMinutes: z.number().int().positive().nullish(),
+  googleReviewSource: z.object({ provider: z.literal('GOOGLE'), placeId: text, widgetEnabled: z.boolean() }).nullish(),
   user: z.object({ name: text, avatar: optionalText }),
   matchingProfile: z.object({ specialties: strings.optional(), customSpecialties: strings.optional(), therapeuticApproach: z.union([text, strings]).optional(), customTherapeuticApproaches: strings.optional(), language: z.union([text, strings]).optional(), experienceYears: z.number().optional() }),
   officeAddress: optionalText, officeCity: optionalText, officePostalCode: optionalText,
@@ -38,7 +41,7 @@ export const publicProfileSchema = z.object({
   presentationVideoUrl: optionalText, yearsInPractice: z.number().nullish(), age: z.number().nullish(), languagesSpoken: strings.optional(),
   slotDuration: z.number().nullish(), nextAvailable: optionalText,
   reviews: z.array(z.object({ id: text, rating: z.number(), text, authorName: text, date: text })),
-});
+}).transform(profile => profile.reviewCount === null ? { ...profile, googleReviewSource: null, reviews: [] } : profile);
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
 export type DirectoryPage = z.infer<typeof directoryPageSchema>;
 export function takePublicBootstrap<T>(key: string, schema: z.ZodType<T>): T | undefined {

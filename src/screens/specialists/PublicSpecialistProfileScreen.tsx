@@ -75,6 +75,8 @@ export const PublicSpecialistProfileScreen: React.FC = () => {
     indexable: shouldIndexProfilePage,
     followLinks: true,
     openGraphType: 'profile',
+    profileName: hasIndexableProfile ? specialist?.name : undefined,
+    jobTitle: specialist?.professionalTypeLabel,
   });
 
   const loadSpecialistDetails = useCallback(async () => {

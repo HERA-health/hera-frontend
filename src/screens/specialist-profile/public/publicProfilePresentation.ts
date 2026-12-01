@@ -1,13 +1,7 @@
 import type { Specialist } from '../types';
 import { formatMadridDateKey, getMadridDateKey } from '../../../utils/madridTime';
 
-const priceFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-
-export const publicProfilePrice = (price: number) =>
-  price === 0 ? 'Sin coste' : `${priceFormat.format(price)}\u00a0€`;
-
-export const publicModalityLabel = (modality: string) =>
-  modality === 'VIDEO_CALL' ? 'Videollamada' : modality === 'IN_PERSON' ? 'Presencial' : modality === 'PHONE_CALL' ? 'Teléfono' : modality;
+export { publicProfilePrice, publicModalityLabel } from '../profilePresentation';
 
 export function publicProfileExcerpt(bio: string, limit = 220): string {
   const text = bio.replace(/\s+/gu, ' ').trim();

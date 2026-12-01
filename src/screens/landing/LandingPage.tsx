@@ -33,6 +33,7 @@ import { useWebPageMetadata } from '../../hooks/useWebPageMetadata';
 import * as analyticsService from '../../services/analyticsService';
 import { trackProfessionalShowcaseEvent } from '../../services/professionalShowcaseAnalytics';
 import type { ProfessionalSpecialtyValue } from '../../constants/professionalMatchingOptions';
+import { topicForSpecialty } from '../../seo/publicContent';
 import {
   LANDING_SECTION_NATIVE_IDS,
   LANDING_SCROLL_CONTENT_TOP_PADDING,
@@ -393,7 +394,8 @@ export const LandingPage: React.FC = () => {
 
   const handleSpecializationPress = useCallback(
     (specializationId: ProfessionalSpecialtyValue) => {
-      if (specializationId === 'anxiety' || specializationId === 'self-esteem') navigation.navigate('PsychologyTopic', { topic: specializationId === 'anxiety' ? 'ansiedad' : 'autoestima' });
+      const topic = topicForSpecialty(specializationId);
+      if (topic) navigation.navigate('PsychologyTopic', { topic });
       else navigation.navigate('PublicSpecialists', { specialty: specializationId });
     },
     [navigation]

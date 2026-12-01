@@ -2,12 +2,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { psychologyPages, topicForPath, directoryHref, directoryMetadata } = require('../.seo-build/seo/publicContent');
 const { publicProfileSchema, directoryPageSchema } = require('../.seo-build/seo/publicData');
-const { injectPublicHtml, psychologyHtml, profileHtml, profilePageMetadata, pageFrame, escapeHtml } = require('../.seo-build/seo/publicHtml');
+const { injectPublicHtml, psychologyHtml, profilePageMetadata, pageFrame, escapeHtml } = require('../.seo-build/seo/publicHtml');
 const { renderPublicMetadata: renderMetadata } = require('../.seo-build/seo/publicHtml');
 
+const { profileHtml, profileInitialCss } = require('../.seo-build/seo/profileInitialHtml');
 const { directoryInitialHtml, directoryInitialCss } = require('../.seo-build/seo/directoryInitialHtml');
 
 const { publicThemeBoot } = require('../.seo-build/seo/publicNavigation');
+const { patientPageSchema, schemaScript } = require('../.seo-build/seo/webPageSchema');
 let shell;
 const getShell = () => shell || (shell = fs.readFileSync(path.join(process.cwd(), 'dist/app-shell.html'), 'utf8'));
 const origin = 'https://www.health-hera.com';
@@ -31,9 +33,18 @@ async function handler(req, res) {
     res.statusCode = status;
     // Error documents stay useful independently of app/API recovery.
     const template = status >= 400 ? getShell().replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '') : getShell();
-    let html = renderMetadata(template, metadata).replace('</head>', publicThemeBoot + '</head>');
+    const schema = metadata.indexable !== false
+      ? patientPageSchema(metadata.canonicalPath, data?.user?.name, data?.professionalTypeLabel)
+      : undefined;
+    let html = renderMetadata(template, metadata).replace('</head>', () => publicThemeBoot + schemaScript(schema) + '</head>');
     if (initialCss) {
       html = html.replace('</head>', '<style>' + initialCss + '</style></head>');
+    }
+    if (profile && status === 200) {
+      // Start decoding the embedded faces before the browser lays out the name.
+      const profileFonts = '<link rel="stylesheet" href="/assets/profile-header-fonts.css">' +
+        '<script>if(document.fonts){for(const family of ["HeraDisplay","HeraSans","HeraSans-Bold"])document.fonts.load("16px "+family).catch(()=>{})}</script>';
+      html = html.replace('</head>', profileFonts + '</head>');
     }
     return res.end(req.method === 'HEAD' ? undefined : injectPublicHtml(html, body, key, data));
   };
@@ -74,7 +85,11 @@ async function handler(req, res) {
       }
       const indexable = data.isPubliclyListed && !!(data.avatar || data.user.avatar) && data.pricePerSession > 0;
       if (!indexable) res.setHeader('X-Robots-Tag', 'noindex, follow');
-      return send(200, { ...profilePageMetadata(data), canonicalPath, indexable }, profileHtml(data), apiPath, data);
+      // Links with private booking context are handled by the existing app flow.
+      const optionId = url.searchParams.get('optionId');
+      const bookingHref = url.searchParams.has('intentToken') ? undefined
+        : `/reservar/${encodeURIComponent(data.id)}${optionId ? `?optionId=${encodeURIComponent(optionId)}` : ''}`;
+      return send(200, { ...profilePageMetadata(data), canonicalPath, indexable }, profileHtml(data, bookingHref, optionId), apiPath, data, profileInitialCss);
     }
     const data = directoryPageSchema.parse(envelope.data);
     if (!topic && data.page > 1 && !data.items.length) return failure(404);

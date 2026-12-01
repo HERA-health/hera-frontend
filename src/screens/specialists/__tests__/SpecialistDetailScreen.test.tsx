@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { SpecialistDetailScreen, SpecialistProfileContent } from '../SpecialistDetailScreen';
 import { getSpecialistDetails, SpecialistDetailsError } from '../../../services/specialistsService';
 import type { SpecialistData } from '../../../services/specialistsService';
-import { getAvailableSlots } from '../../../services/sessionsService';
+import { getAvailableSlotDay } from '../../../services/sessionsService';
 import { useDiscoveryRevalidation } from '../../../hooks/useDiscoveryRevalidation';
 import { ProfilePackages } from '../../../components/packages/ProfilePackages';
 
@@ -30,7 +30,7 @@ jest.mock('../../../components/common', () => ({
   },
 }));
 jest.mock('../../../hooks/useProfileOptions', () => ({ useProfileOptions: () => ({ options: null, error: false, retry: jest.fn() }) }));
-jest.mock('../../../services/sessionsService', () => ({ getAvailableSlots: jest.fn() }));
+jest.mock('../../../services/sessionsService', () => ({ getAvailableSlotDay: jest.fn() }));
 jest.mock('../../specialist-profile/useSpecialistProfileActions', () => ({ useSpecialistProfileActions: () => ({
   shareProfile: jest.fn(), toggleFavorite: jest.fn(), isFavorite: false, favoriteLoading: false,
 }) }));
@@ -59,7 +59,7 @@ const refreshProfile = () => act(async () => {
   if (!reload) throw new Error('Profile revalidation was not registered');
   await reload();
 });
-beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAvailableSlots).mockResolvedValue([slot]); });
+beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAvailableSlotDay).mockResolvedValue({ slots: [slot] }); });
 
 it('continuity reuses booking and presents exploration as a secondary button', async () => {
   jest.mocked(getSpecialistDetails).mockResolvedValue(data('one'));
@@ -151,7 +151,7 @@ it('keeps the assisted entry out of availability and package purchasing', async 
   render(<SpecialistDetailScreen route={{ params: { specialistId: 'one', adviceId: 'advice' } }} navigation={navigation} />);
   await screen.findByText('Perfil one');
   expect(screen.queryByText('Disponibilidad')).toBeNull();
-  expect(getAvailableSlots).not.toHaveBeenCalled();
+  expect(getAvailableSlotDay).not.toHaveBeenCalled();
   expect(ProfilePackages).not.toHaveBeenCalled();
   fireEvent.press(summary().getByText('Pedir ayuda para la primera cita'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('MatchingAdvice', { id: 'advice', specialistId: 'one' });

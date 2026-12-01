@@ -50,6 +50,7 @@ test('a visitor opt-in does not become consent for an authenticated account or a
 
 test('closing the notice leaves analytics disabled without recording consent', async () => {
   render(<PrivacyControls><PrivacyPreferencesButton /></PrivacyControls>);
+  expect(await screen.findByText('Tu privacidad')).toHaveProp('aria-level', 2);
   fireEvent.press(await screen.findByLabelText('Cerrar aviso de privacidad'));
   expect(screen.queryByText('Tu privacidad')).toBeNull();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();

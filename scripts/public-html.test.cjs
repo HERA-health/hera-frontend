@@ -5,15 +5,14 @@ require('./prepare-web.cjs').compilePublicHtml();
 const handler = require('../api/public-page');
 const { publicProfileSchema } = require('../.seo-build/seo/publicData');
 const { profilePageMetadata, injectPublicHtml, psychologyBodyHtml } = require('../.seo-build/seo/publicHtml');
-const { psychologyPages } = require('../.seo-build/seo/publicContent');
+const { directoryPresentationCopy, landingEditorial, psychologyPages } = require('../.seo-build/seo/publicContent');
 const { landingInitialHtml, landingInitialCss } = require('../.seo-build/seo/landingInitialHtml');
 const { landingIcons } = require('../.seo-build/seo/landingIcons');
-const { directoryPresentationCopy } = require('../.seo-build/seo/publicContent');
 
 test('landing first paint retains the actual hero, readable copy and working entry links', () => {
   const body = landingInitialHtml({ photo: '/photo-1024.webp', photos: { small: '/photo-640.webp', large: '/photo-1536.webp' }, icons: landingIcons });
   assert.equal((body.match(/<h1>/g) || []).length, 1);
-  assert.ok(body.includes('Encuentra al <span>psicólogo</span> ideal para ti.'));
+  assert.ok(body.includes(`<h1>${landingEditorial.headingStart}<span>${landingEditorial.headingEmphasis}</span>${landingEditorial.headingEnd}</h1>`));
   for (const symbol of ['pub-sun', 'pub-moon']) {
     assert.equal(body.split(`class="${symbol}"><svg`).length - 1, 2);
   }
@@ -46,6 +45,87 @@ async function invoke(t, url, response, method = 'GET') {
   return { status: res.statusCode, headers, html, requested };
 }
 const ok = data => ({ ok: true, status: 200, json: async () => ({ success: true, data }) });
+const readSchema = html => JSON.parse(html.match(/<script id="hera-page-schema" type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+
+test('direct entry renders one profile heading with the app portrait and age before JavaScript', async t => {
+  const { html } = await invoke(t, '/especialista/ana-ejemplo', ok({
+    ...profile, age: 42, user: { name: 'Ana & Alba', avatar: 'https://example.com/current.webp' },
+  }));
+  const body = html.split('id="hera-public-data"')[0];
+  assert.equal((body.match(/<h1>/g) ?? []).length, 1);
+  assert.match(body, /<h1>Ana &amp; Alba<span> ·&nbsp;42&nbsp;años<\/span><\/h1>/);
+  assert.match(body, /class="pf-portrait"><img src="https:\/\/example.com\/current.webp"[^>]+fetchpriority="high"/);
+  assert.match(body, /href="\/assets\/profile-header-fonts.css"/);
+  const partial = await invoke(t, '/especialista/ana-ejemplo', ok({ ...profile, avatar: null }));
+  assert.match(partial.html, /class="pf-portrait">AE<\/div>/);
+  assert.match(partial.html, /<h1>Ana Ejemplo<\/h1>/);
+  assert.equal(partial.headers['x-robots-tag'], 'noindex, follow');
+});
+
+test('public profile renders credentials and actual service options without JavaScript', async t => {
+  const result = await invoke(t, '/especialista/ana-ejemplo', ok({
+    ...profile, collegiateNumber: 'M-12345', verificationStatus: 'VERIFIED', languagesSpoken: ['es', 'english'],
+    offersInPerson: true, officeCity: 'Barcelona', education: [{ id: '1', degree: 'Psicología', institution: 'Universidad', startYear: '', endYear: '' }],
+    publicOptions: [{ specialistId: 'test-id', optionId: 'v', modality: 'VIDEO_CALL', serviceName: 'Terapia individual', durationMinutes: 45, priceCents: 5050 }],
+  }));
+  const body = result.html.split('id="hera-public-data"')[0];
+  assert.match(body, /N.º de colegiado: M-12345/);
+  assert.match(body, /Idiomas: Español, Inglés/);
+  assert.match(body, /Presencial · Barcelona/);
+  assert.match(body, /Psicología · Universidad/);
+  assert.match(body, /Terapia individual<\/strong> · Videollamada · 45 min · 50,5\s€/);
+  assert.match(body, /href="\/reservar\/test-id"/);
+  const schema = readSchema(body);
+  assert.equal(schema.mainEntity.name, profile.user.name);
+  assert.equal(schema.breadcrumb.itemListElement.at(-1).item, schema.url);
+  const selected = await invoke(t, '/especialista/ana-ejemplo?optionId=service', ok(profile));
+  assert.match(selected.html, /href="\/reservar\/test-id\?optionId=service"/);
+  const invitation = await invoke(t, '/especialista/ana-ejemplo?intentToken=private', ok(profile));
+  assert.doesNotMatch(invitation.html, /href="\/reservar\//);
+  const partial = await invoke(t, '/especialista/ana-ejemplo', ok(profile));
+  assert.doesNotMatch(partial.html, /N.º de colegiado:|<p>Idiomas:|<h2>Formación/);
+});
+
+test('direct profile entry keeps the first visit duration, highlighted profile and published review source', async t => {
+  const source = { provider: 'GOOGLE', placeId: 'published-place', widgetEnabled: false };
+  const data = { ...profile, firstVisitFree: true, firstVisitDurationMinutes: 30, subscriptionBadge: 'HORIZONTE', googleReviewSource: source, reviewCount: 0 };
+  const { html } = await invoke(t, '/especialista/ana-ejemplo', ok(data));
+  assert.match(html, /Primera sesión gratuita · 30 min/);
+  assert.match(html, /Horizonte · Presencia destacada/);
+  const initial = JSON.parse(html.match(/<script type="application\/json" id="hera-public-data"[^>]*>([^<]*)<\/script>/)[1]);
+  assert.equal(initial.firstVisitDurationMinutes, 30);
+  assert.equal(initial.subscriptionBadge, 'HORIZONTE');
+  assert.deepEqual(initial.googleReviewSource, source);
+  const hidden = await invoke(t, '/especialista/ana-ejemplo', ok({ ...data, reviewCount: null, firstVisitFree: false }));
+  assert.doesNotMatch(hidden.html, /Primera sesión gratuita|published-place/);
+});
+
+for (const [slug, specialty] of [['depresion', 'depression'], ['duelo', 'grief'], ['trauma', 'trauma']]) {
+  test('renders the specialty page and fetches matching psychologists for ' + slug, async t => {
+    const path = '/psicologos/' + slug;
+    const empty = { items: [], page: 1, pageSize: 12, total: 0, hasMore: false };
+    const result = await invoke(t, path, ok(empty));
+    assert.equal(result.status, 200);
+    const query = new URL(result.requested.target).searchParams;
+    assert.deepEqual(query.getAll('specialty'), [specialty]);
+    assert.equal(query.get('professionalTypes'), 'PSYCHOLOGIST_HEALTH,PSYCHOLOGIST_CLINICAL');
+    assert.ok(result.html.includes('<h1>' + psychologyPages[slug].heading + '</h1>'));
+    assert.ok(result.html.includes('<link rel="canonical" href="https://www.health-hera.com' + path + '"'));
+    assert.equal(readSchema(result.html)['@type'], 'CollectionPage');
+    assert.match(result.html, /Ahora mismo no hay perfiles disponibles/);
+  });
+}
+test('online selection shows the filtered total and the video price even when another service costs less', async t => {
+  const card = { ...profile, name: profile.user.name, yearsInPractice: null, gradientId: null, officeCity: null,
+    descriptionExcerpt: null, collegiateNumber: null, specialties: [], publicOptions: [
+      { specialistId: profile.id, optionId: 'phone', modality: 'PHONE_CALL', priceCents: 5000, durationMinutes: 45 },
+      { specialistId: profile.id, optionId: 'video', modality: 'VIDEO_CALL', priceCents: 6500, durationMinutes: 60 },
+    ] };
+  const result = await invoke(t, '/psicologos-online', ok({ items: [card], page: 1, pageSize: 12, total: 14, hasMore: true }));
+  assert.match(result.html, /14 profesionales de psicología online/);
+  assert.match(result.html, /<strong>65 € /);
+  assert.equal(readSchema(result.html)['@type'], 'CollectionPage');
+});
 test('profile HTML has specific metadata, readable content and minimal bootstrap', async t => {
   const result = await invoke(t, '/api/public-page?path=/especialista/ana-ejemplo', ok({ ...profile, email: 'private@example.com', religionCode: 'private', matchingProfile: { specialties: ['anxiety'], privateNotes: 'hidden' } }));
   assert.equal(result.status, 200);
@@ -67,6 +147,7 @@ test('unlisted direct profiles remain accessible but noindex', async t => {
   assert.equal(result.status, 200);
   assert.match(result.headers['x-robots-tag'], /noindex/);
   assert.match(result.html, /name="robots" content="noindex, follow"/);
+  assert.doesNotMatch(result.html, /id="hera-page-schema"/);
 });
 test('aliases redirect to the canonical profile and preserve booking parameters', async t => {
   const result = await invoke(t, '/api/public-page?path=/e/test-id&intentToken=abc&optionId=option', ok(profile));
@@ -164,6 +245,8 @@ test('pagination is self canonical and filtered directory is noindex', async t =
   assert.match(result.html, /href="\/especialistas\?page=3"/);
   const filtered = await invoke(t, '/api/public-page?path=/especialistas&specialty=anxiety', ok({ ...data, page: 1 }));
   assert.match(filtered.headers['x-robots-tag'], /noindex/);
+  assert.doesNotMatch(filtered.html, /id="hera-page-schema"/);
+  assert.equal(readSchema(result.html).url, 'https://www.health-hera.com/especialistas?page=2');
 });
 
 test('directory first response matches the actual screen with compact portraits and safe public content', async t => {
@@ -208,6 +291,7 @@ test('HTML and JSON escape hostile public strings; unknown routes never become o
   const dollars = await invoke(t, '/api/public-page?path=/especialista/ana-ejemplo', ok({ ...profile, user: { name: 'Ana $& $1' } }));
   assert.ok(dollars.html.includes('<h1>Ana $&amp; $1</h1>'));
   assert.ok(dollars.html.includes('<title>Ana $&amp; $1 |'));
+  assert.equal(readSchema(dollars.html).mainEntity.name, 'Ana $& $1');
   assert.equal((await invoke(t, '/api/public-page?path=/psicologos/inventado', ok(profile))).status, 404);
   assert.equal((await invoke(t, '/api/public-page?path=/especialista/ana-ejemplo', ok(profile), 'HEAD')).html, undefined);
 });

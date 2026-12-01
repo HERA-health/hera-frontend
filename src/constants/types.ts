@@ -11,6 +11,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { ProfessionalType } from './professionalTypes';
 import type { LandingSectionAnchor } from './landingNavigation';
 import type { ProfessionalSpecialtyValue } from './professionalMatchingOptions';
+import type { PsychologyTopic } from '../seo/publicContent';
 
 export interface Specialist {
   religionCode?: string | null; religionOtherText?: string | null;
@@ -130,7 +131,7 @@ export type RootStackParamList = {
   ProfessionalBillingInfo: undefined;
   ProfessionalShowcase: { vista?: MarketingCapture } | undefined;
   PsychologyOnline: undefined;
-  PsychologyTopic: { topic: 'ansiedad' | 'autoestima' | 'barcelona' | 'cataluna' };
+  PsychologyTopic: { topic: Exclude<PsychologyTopic, 'online'> };
   Pricing: undefined;
   Welcome: undefined;
   Login: { userType: 'CLIENT' | 'PROFESSIONAL' | 'CLINIC'; specialization?: string };
@@ -164,7 +165,7 @@ export type RootStackParamList = {
   Home: undefined;
   Specialists: undefined;
   SpecialistsDirectory: undefined;
-  PublicSpecialists: { specialty?: ProfessionalSpecialtyValue; topic?: 'online' | 'ansiedad' | 'autoestima'; page?: number; professionalTypes?: string; modality?: string } | undefined;
+  PublicSpecialists: { specialty?: ProfessionalSpecialtyValue; topic?: Exclude<PsychologyTopic, 'barcelona' | 'cataluna'>; page?: number; professionalTypes?: string; modality?: string } | undefined;
   Sessions: undefined;
   OnDutyPsychologist: undefined;
   Profile: undefined;
