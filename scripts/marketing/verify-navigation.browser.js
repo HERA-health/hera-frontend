@@ -2,6 +2,7 @@ async page => {
   await page.setViewportSize({width:1440,height:900});
   await page.goto('http://localhost:8088/software-para-psicologos');
   await page.getByRole('link',{name:'Acceder',exact:true}).waitFor();
+  await page.locator('.pro-mounted').waitFor();
   const consent=page.getByRole('button',{name:'Rechazar estadísticas de uso'});
   if(await consent.isVisible())await consent.click();
   const origin=await page.evaluate(()=>performance.timeOrigin);

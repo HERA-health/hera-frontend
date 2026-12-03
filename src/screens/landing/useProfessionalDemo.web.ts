@@ -17,7 +17,7 @@ export function useProfessionalDemo(
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let paused = motion.matches;
     let visible = false;
-    let selected = "profile";
+    let selected = demo.querySelector<HTMLButtonElement>('button[data-view][aria-pressed="true"]')?.dataset.view;
     let timer: number | undefined;
     function select(view: string) {
       if (selected === view) return;
@@ -65,7 +65,7 @@ export function useProfessionalDemo(
       paused = true;
       schedule();
     }
-    function focusPanel(event: FocusEvent) {
+    function focusPreview(event: FocusEvent) {
       if (
         event.target instanceof Element &&
         event.target.closest("[data-panel]")
@@ -82,7 +82,7 @@ export function useProfessionalDemo(
     observer.observe(demo);
     demo.dataset.ready = "true";
     demo.addEventListener("click", click);
-    demo.addEventListener("focusin", focusPanel);
+    demo.addEventListener("focusin", focusPreview);
     document.addEventListener("visibilitychange", schedule);
     motion.addEventListener("change", preference);
     schedule();
@@ -90,7 +90,7 @@ export function useProfessionalDemo(
       window.clearInterval(timer);
       observer.disconnect();
       demo.removeEventListener("click", click);
-      demo.removeEventListener("focusin", focusPanel);
+      demo.removeEventListener("focusin", focusPreview);
       document.removeEventListener("visibilitychange", schedule);
       motion.removeEventListener("change", preference);
     };

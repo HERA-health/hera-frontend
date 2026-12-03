@@ -36,7 +36,7 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
     heading: "Publica tu perfil y gestiona tu consulta desde HERA.",
     eyebrow: "Software para psicólogos",
     intro:
-      "Muestra tus especialidades en el directorio y lleva al día tus citas, las fichas de tus pacientes y tus facturas.",
+      "Recibe reservas del directorio y lleva al día tu agenda, tus historias clínicas y tus facturas.",
     image: "home",
     sections: [
       {

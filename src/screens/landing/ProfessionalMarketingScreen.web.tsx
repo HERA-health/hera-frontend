@@ -1,3 +1,6 @@
+import { getSubscriptionCatalog } from "../../services/subscriptionService";
+import { catalogOffer, publicOfferSchema, type PublicOffer } from "../../seo/subscriptionCatalog";
+import { takePublicBootstrap } from "../../seo/publicData";
 import { FooterSection } from './components/FooterSection';
 import { useProfessionalDemo } from "./useProfessionalDemo.web";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +23,7 @@ import {
   capturePath,
   directoryCapturePath,
   professionalRegisterHref,
+  offerSummary,
   professionalHtml,
   professionalTourHtml,
   tourMetadata,
@@ -54,6 +58,39 @@ export function PublicMarketingDocument({
   const origin = useRef<HTMLElement | null>(null);
   const image = useRef<HTMLImageElement>(null);
   const [fullImageUrl, setFullImageUrl] = useState<string>();
+  const lastOffer = useRef<{ offer: PublicOffer; receivedAt: number } | null>(null);
+  useLayoutEffect(() => {
+    const prices = container.current?.querySelector<HTMLElement>(".pro-offer");
+    if (!prices) return;
+    const controller = new AbortController();
+    const initial = takePublicBootstrap("/subscriptions/plans", publicOfferSchema);
+    if (initial) lastOffer.current = { offer: initial, receivedAt: Date.now() };
+    if (lastOffer.current) prices.innerHTML = offerSummary(lastOffer.current.offer);
+
+    let loading = false;
+    const refresh = async () => {
+      if (loading || (lastOffer.current && Date.now() - lastOffer.current.receivedAt < 60_000)) return;
+      loading = true;
+      try {
+        const catalog = await getSubscriptionCatalog(controller.signal);
+        if (controller.signal.aborted) return;
+        const offer = catalogOffer(catalog);
+        lastOffer.current = { offer, receivedAt: Date.now() };
+        // Changing just the offer preserves an open FAQ or a selected demo.
+        prices.innerHTML = offerSummary(offer);
+      } catch {
+        if (!controller.signal.aborted) {
+          lastOffer.current = null;
+          prices.innerHTML = offerSummary();
+        }
+      } finally {
+        loading = false;
+      }
+    };
+    void refresh();
+    const unsubscribe = navigation.addListener("focus", refresh);
+    return () => { controller.abort(); unsubscribe(); };
+  }, [html, navigation]);
   useProfessionalDemo(container, html);
   const markup = useMemo(() => ({ __html: html }), [html]);
   useLayoutEffect(() => {
@@ -86,7 +123,7 @@ export function PublicMarketingDocument({
     const navigateStep = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element
-        ? event.target.closest<HTMLAnchorElement>(".pro-tour-nav a")
+        ? event.target.closest<HTMLAnchorElement>(".pro-tour-nav a, .tour-pager a")
         : null;
       if (!link || !steps.some((step) => `#${step.id}` === link.hash)) return;
       event.preventDefault();
@@ -96,6 +133,10 @@ export function PublicMarketingDocument({
       if (window.location.hash !== link.hash)
         window.history.replaceState(window.history.state, "", link.hash);
       selectStep();
+      if (link.closest(".tour-pager")) {
+        const panel = steps.find(step => "#" + step.id === link.hash);
+        panel?.focus({ preventScroll: true });
+      }
     };
     selectStep();
     // React Navigation serializes the incoming selection as a query. Keep the

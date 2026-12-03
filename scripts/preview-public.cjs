@@ -12,7 +12,7 @@ const handler=require('../api/public-page');const rules=require('../vercel.json'
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost:8088');let pathname;
   try{pathname=decodeURIComponent(url.pathname);}catch{res.writeHead(400).end();return;}
-  if(pathname==='/especialistas'||pathname==='/psicologos-online'||/^\/(psicologos|especialista|e)\//.test(pathname))return handler(req,res);
+  if(pathname==='/software-para-psicologos'||pathname==='/especialistas'||pathname==='/psicologos-online'||/^\/(psicologos|especialista|e)\//.test(pathname))return handler(req,res);
   if(pathname.startsWith('/legal/')||pathname==='/sitemap.xml'){const response=await fetch(apiOrigin+req.url);res.writeHead(response.status,{'Content-Type':response.headers.get('Content-Type')||'text/html'});res.end(Buffer.from(await response.arrayBuffer()));return;}
   let target=path.resolve(root,'.'+pathname);if(!target.startsWith(root+path.sep)&&target!==root){res.writeHead(400).end();return;}
   if(fs.existsSync(target)&&fs.statSync(target).isDirectory())target=path.join(target,'index.html');

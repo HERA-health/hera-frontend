@@ -53,13 +53,21 @@ async (page) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
   try {
     const current = await context.newPage();
+    let catalogRequests = 0;
+    current.on("request", req => {
+      if (new URL(req.url()).pathname.endsWith("/subscriptions/plans")) catalogRequests++;
+    });
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await current.route("**/_expo/static/js/web/**", async (request) => { await gate; await request.continue(); });
     await current.goto("http://localhost:8088/software-para-psicologos", { waitUntil: "commit" });
     const question = current.locator("#hera-public-html .pro-faq summary").first();
     await question.waitFor();
+    const publicOffer = await current.locator("#hera-public-html .pro-offer").innerText();
+    if (!publicOffer.includes("€") || !publicOffer.includes("de prueba gratuita"))
+      throw new Error("Missing catalog offer in the initial document");
     await current.evaluate(() => document.fonts.ready);
+    await current.locator('#hera-public-html .feature-options label').nth(1).click();
     await question.click();
     const before = await question.evaluate((element) => element.getBoundingClientRect().y);
     release();
@@ -67,7 +75,12 @@ async (page) => {
     const after = await current.locator(".pro-faq summary").first().evaluate((element) => element.getBoundingClientRect().y);
     const open = await current.locator(".pro-faq details").first().evaluate((element) => element.open);
     if (Math.abs(before - after) > 2 || !open) throw new Error("Initial reader position or expanded FAQ was lost: " + JSON.stringify({before, after, open}));
-    results.push({ delayedJavaScript: true, scrollPreserved: true, faqPreserved: true });
+    const mountedOffer = await current.locator(".pro-mounted .pro-offer").innerText();
+    if (publicOffer !== mountedOffer || catalogRequests !== 0)
+      throw new Error("The app must reuse the exact offer delivered in the HTML");
+    const taskState = await current.locator('.pro-mounted .feature-options input:checked').inputValue();
+    if (taskState !== "1" || !await current.locator('.feature-panel[data-feature="1"]').isVisible()) throw new Error("Initial feature selection was lost");
+    results.push({ taskState, catalogRequests, delayedJavaScript: true, scrollPreserved: true, faqPreserved: true });
   } finally {
     await context.close();
   }

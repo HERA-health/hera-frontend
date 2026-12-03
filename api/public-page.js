@@ -9,11 +9,39 @@ const { profileHtml, profileInitialCss } = require('../.seo-build/seo/profileIni
 const { directoryInitialHtml, directoryInitialCss } = require('../.seo-build/seo/directoryInitialHtml');
 
 const { publicThemeBoot } = require('../.seo-build/seo/publicNavigation');
-const { patientPageSchema, schemaScript } = require('../.seo-build/seo/webPageSchema');
+const { patientPageSchema, schemaScript, webPageSchema } = require('../.seo-build/seo/webPageSchema');
 let shell;
 const getShell = () => shell || (shell = fs.readFileSync(path.join(process.cwd(), 'dist/app-shell.html'), 'utf8'));
 const origin = 'https://www.health-hera.com';
 const apiOrigin = (process.env.EXPO_PUBLIC_API_URL || 'https://api.health-hera.com/api').replace(/\/$/, '');
+
+// The public response and the SPA use the same validated catalogue and formatter.
+async function sendProfessionalSoftware(req, res) {
+  const { catalogSchema, catalogOffer } = require('../.seo-build/seo/subscriptionCatalog');
+  const { professionalPages } = require('../.seo-build/seo/professionalContent');
+  const { professionalHtml, professionalCss } = require('../.seo-build/seo/professionalPresentation');
+  const { publicFooterHtml } = require('../.seo-build/seo/publicFooter');
+  const page = professionalPages.software;
+  let offer;
+  try {
+    const response = await fetch(apiOrigin + '/subscriptions/plans', {
+      headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(4000),
+    });
+    if (response.ok) offer = catalogOffer(catalogSchema.parse(await response.json()));
+  } catch {
+    // Serve the rest of the landing during an outage and invite crawlers to retry.
+  }
+  res.statusCode = offer ? 200 : 503;
+  if (offer) res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
+  else res.setHeader('Retry-After', '60');
+  if (req.method === 'HEAD') return res.end();
+  const portrait = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.seo-build/professional-portrait.json'), 'utf8'));
+  const schema = webPageSchema(page.title, page.description, origin + page.path);
+  const html = renderMetadata(getShell(), { ...page, canonicalPath: page.path }).replace('</head>', () =>
+    publicThemeBoot + '<style>' + professionalCss + '</style>' + schemaScript(schema) + '</head>');
+  const body = professionalHtml('software', portrait, true, offer) + publicFooterHtml();
+  return res.end(injectPublicHtml(html, body, '/subscriptions/plans', offer));
+}
 
 async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -29,6 +57,7 @@ async function handler(req, res) {
   // routing details, not booking/return parameters to preserve in redirects.
   url.searchParams.delete('profileRef');
   url.searchParams.delete('topic');
+  if (route === '/software-para-psicologos') return sendProfessionalSoftware(req, res);
   const send = (status, metadata, body, key, data, initialCss) => {
     res.statusCode = status;
     // Error documents stay useful independently of app/API recovery.

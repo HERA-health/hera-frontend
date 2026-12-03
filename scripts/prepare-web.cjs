@@ -75,7 +75,7 @@ function staticPaths() {
   return [...routes.values()].flat().concat(['clinic-consent/:requestId', 'clinical-consent/guest/:requestId']);
 }
 function compilePublicHtml() {
-  for (const file of ['config/api', 'seo/initialPricingCatalog', 'seo/webPageSchema', 'seo/publicNavigation', 'seo/publicBar', 'seo/publicFooter', 'constants/publicFooter', 'seo/professionalContent', 'seo/professionalPresentation', 'seo/subscriptionCatalog', 'screens/landing/pricingContent', 'seo/publicContent', 'seo/publicData', 'seo/publicHtml', 'seo/landingProfessionalMenu', 'seo/landingInitialHtml', 'seo/directoryInitialHtml', 'seo/profileInitialHtml', 'screens/specialist-profile/public/publicProfilePresentation', 'utils/madridTime', 'constants/professionalTypes', 'constants/languageFlags', 'seo/directoryIcons', 'screens/specialist-profile/profilePresentation', 'constants/professionalMatchingOptions', 'seo/landingIcons', 'seo/psychologyPresentation', 'constants/themeIconPaths', 'constants/theme', 'constants/colors', 'constants/publicAudienceTheme', 'constants/publicHeaderLinks', 'constants/professionalNavigation', 'constants/professionalMatchingCatalog']) {
+  for (const file of ['config/api', 'seo/initialPricingCatalog', 'seo/webPageSchema', 'seo/publicNavigation', 'seo/publicBar', 'seo/publicFooter', 'constants/publicFooter', 'seo/professionalContent', 'seo/professionalPresentation', 'seo/professionalSceneStyles', 'seo/professionalContact', 'seo/subscriptionCatalog', 'screens/landing/pricingContent', 'seo/publicContent', 'seo/publicData', 'seo/publicHtml', 'seo/landingProfessionalMenu', 'seo/landingInitialHtml', 'seo/directoryInitialHtml', 'seo/profileInitialHtml', 'screens/specialist-profile/public/publicProfilePresentation', 'utils/madridTime', 'constants/professionalTypes', 'constants/languageFlags', 'seo/directoryIcons', 'screens/specialist-profile/profilePresentation', 'constants/professionalMatchingOptions', 'seo/landingIcons', 'seo/psychologyPresentation', 'constants/themeIconPaths', 'constants/theme', 'constants/colors', 'constants/publicAudienceTheme', 'constants/publicHeaderLinks', 'constants/professionalNavigation', 'constants/professionalMatchingCatalog']) {
     const source = fs.readFileSync('src/' + file + '.ts', 'utf8');
     const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
     const destination = '.seo-build/' + file + '.js';
@@ -137,7 +137,8 @@ async function prepare() {
   const appShell = shell.replace(/(<meta name="robots" content=")[^"]*/, '$1noindex, follow');
   fs.writeFileSync('dist/app-shell.html', appShell);
   // A previous export must not shadow the runtime catalog route on Vercel.
-  for (const route of paths.filter(route => route && !route.includes(':') && !['especialistas', 'psicologos-online'].includes(route))) {
+  fs.rmSync(path.join('dist', 'software-para-psicologos', 'index.html'), { force: true });
+  for (const route of paths.filter(route => route && !route.includes(':') && !['especialistas', 'psicologos-online', 'software-para-psicologos'].includes(route))) {
     const destination = path.join('dist', route, 'index.html');
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, appShell);
@@ -197,7 +198,8 @@ async function prepare() {
   const { webPageSchema } = require('../.seo-build/seo/webPageSchema');
   const portrait = fs.readdirSync('dist/assets/assets/landing').find(file => file.startsWith('psychologist-portrait-480.') && file.endsWith('.webp'));
   if (!portrait) throw new Error('Missing professional profile photograph');
-  const pages = Object.entries(professionalPages).map(([id, page]) => ({ metadata: { ...page, canonicalPath: page.path }, body: professionalHtml(id, '/assets/assets/landing/' + portrait) }));
+  fs.writeFileSync('.seo-build/professional-portrait.json', JSON.stringify('/assets/assets/landing/' + portrait));
+  const pages = Object.entries(professionalPages).filter(([id]) => id !== 'software').map(([id, page]) => ({ metadata: { ...page, canonicalPath: page.path }, body: professionalHtml(id, '/assets/assets/landing/' + portrait) }));
   pages.push({ metadata: tourMetadata, body: professionalTourHtml() });
   for (const { metadata, body } of pages) {
     const destination = path.join('dist', metadata.canonicalPath, 'index.html');

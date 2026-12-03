@@ -38,7 +38,12 @@ async function invoke(t, url, response, method = 'GET') {
   let requested;
   t.mock.method(global, 'fetch', async (target, options) => { requested = { target, options }; if (response instanceof Error) throw response; return response; });
   const originalRead = fs.readFileSync;
-  t.mock.method(fs, 'readFileSync', (file, ...rest) => String(file).endsWith('dist\\app-shell.html') || String(file).endsWith('dist/app-shell.html') ? originalRead('public/index.html', 'utf8') : originalRead(file, ...rest));
+  t.mock.method(fs, 'readFileSync', (file, ...rest) => {
+    const name = String(file).replaceAll('\\', '/');
+    if (name.endsWith('dist/app-shell.html')) return originalRead('public/index.html', 'utf8');
+    if (name.endsWith('.seo-build/professional-portrait.json')) return JSON.stringify('/assets/example.webp');
+    return originalRead(file, ...rest);
+  });
   const headers = {}; let html;
   const res = { setHeader(key, value) { headers[key.toLowerCase()] = value; }, end(value) { html = value; } };
   await handler({ method, url }, res);
@@ -46,6 +51,69 @@ async function invoke(t, url, response, method = 'GET') {
 }
 const ok = data => ({ ok: true, status: 200, json: async () => ({ success: true, data }) });
 const readSchema = html => JSON.parse(html.match(/<script id="hera-page-schema" type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+
+const softwareRoute = '/software-para-psicologos';
+const softwareRewrite = require('../vercel.json').rewrites.find(rule => rule.source === softwareRoute);
+function offerCatalog() {
+  const plan = (id, monthlyCents) => ({
+    id, name: id, monthlyCents, rank: 0, ownPatientLimit: null, storageBytes: 1000, features: [],
+    presentation: { description: '', documents: '', supervision: '', templates: '', directoryProfile: '', publications: '', support: '' },
+  });
+  return {
+    version: 'test', enforced: false, currency: 'EUR', taxIncluded: false,
+    trial: { unit: 'day', count: 14 }, activityDays: 30, timeZone: 'Europe/Madrid', directoryCommissionsIndependent: true,
+    plans: [plan('HORIZONTE', 6500), plan('DIRECTORIO', 300), plan('CALMA', 1825)],
+  };
+}
+const catalogResponse = data => ({ ok: true, json: async () => data });
+
+test('software landing renders the current lowest subscription fee, directory fee and trial in indexable HTML', async t => {
+  const catalog = offerCatalog();
+  const result = await invoke(t, softwareRewrite.destination, catalogResponse(catalog));
+  assert.equal(result.status, 200);
+  assert.match(result.headers['cache-control'], /s-maxage=60/);
+  assert.ok(result.requested.target.endsWith('/subscriptions/plans'));
+  const { html } = result;
+  const offer = html.match(/<dl class="pro-offer"[^>]*>([\s\S]*?)<\/dl>/)[1];
+  assert.ok(offer.includes('18,25 €') && offer.includes('3 €') && offer.includes('14 días de prueba gratuita'));
+  assert.ok(!offer.includes('65,00 €'));
+  const body = html.split('id="hera-public-data"')[0];
+  assert.equal((body.match(/<h1>/g) ?? []).length, 1);
+  assert.ok(html.includes('rel="canonical" href="https://www.health-hera.com' + softwareRoute + '"'));
+  assert.doesNotMatch(html, /name="robots" content="noindex/);
+  assert.equal(readSchema(html)['@type'], 'WebPage');
+  const bootstrap = html.match(/id="hera-public-data" data-key="\/subscriptions\/plans">([^<]+)</)[1];
+  assert.deepEqual(JSON.parse(bootstrap), { directoryPrice: '3 €', softwarePrice: '18,25 €', trial: '14 días' });
+
+  catalog.trial = { unit: 'month', count: 2 };
+  catalog.plans[0].monthlyCents = 1190;
+  const updated = await invoke(t, softwareRoute, catalogResponse(catalog));
+  assert.match(updated.html, /11,90 €/);
+  assert.match(updated.html, /2 meses naturales de prueba gratuita/);
+  assert.doesNotMatch(updated.html, /18,25 €|14 días de prueba gratuita/);
+  const head = await invoke(t, softwareRoute, catalogResponse(catalog), 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.html, undefined);
+});
+
+for (const [problem, response] of [
+  ['network error', new Error('unavailable')],
+  ['upstream error', { ok: false, status: 500 }],
+  ['missing software plans', catalogResponse({ ...offerCatalog(), plans: [offerCatalog().plans[1]] })],
+  ['missing directory', catalogResponse({ ...offerCatalog(), plans: [offerCatalog().plans[0]] })],
+  ['invalid trial', catalogResponse({ ...offerCatalog(), trial: { count: 0, unit: 'month' } })],
+  ['negative fee', catalogResponse({ ...offerCatalog(), plans: [offerCatalog().plans[1], { ...offerCatalog().plans[0], monthlyCents: -1 }] })],
+]) {
+  test('software landing serves a retryable document without invented prices on ' + problem, async t => {
+    const result = await invoke(t, softwareRoute, response);
+    assert.equal(result.status, 503);
+    assert.equal(result.headers['retry-after'], '60');
+    assert.match(result.headers['cache-control'], /no-store/);
+    assert.match(result.html, /Consulta las tarifas y la prueba en planes/);
+    assert.match(result.html, /href="\/planes"/);
+    assert.doesNotMatch(result.html, /id="hera-public-data"|de prueba gratuita<\/dd>|name="robots" content="noindex/);
+  });
+}
 
 test('direct entry renders one profile heading with the app portrait and age before JavaScript', async t => {
   const { html } = await invoke(t, '/especialista/ana-ejemplo', ok({

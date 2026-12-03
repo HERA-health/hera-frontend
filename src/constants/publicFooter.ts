@@ -15,6 +15,9 @@ export const footerSocialLinks = [
   { label: 'HERA en TikTok', icon: 'logo-tiktok', href: 'https://www.tiktok.com/@hera.health.tech?_r=1&_t=ZN-98QojUsdfqo' },
 ] as const;
 
+export const publicContactEmail = 'herahealthtech@gmail.com';
+export const publicContactHref = 'mailto:' + publicContactEmail;
+
 export const footerTagline = 'Psicología y consulta, en un mismo lugar.';
 export const footerDescription = 'Encuentra un/a psicólogo/a o gestiona tu consulta con agenda, pacientes y facturación. Elige cómo empezar con HERA.';
 export const registerProfessionalHref = '/register?userType=PROFESSIONAL';
@@ -59,7 +62,7 @@ export function footerColumns(
       { label: 'Política de privacidad', href: '/legal/privacidad' },
       { label: 'Términos y condiciones', href: '/legal/terminos' },
       { label: 'Preferencias de privacidad', href: '/legal/cookies', action: 'privacy' },
-      { label: 'Contacto', href: 'mailto:herahealthtech@gmail.com' },
+      { label: 'Contacto', href: publicContactHref },
     ] },
   ];
 }

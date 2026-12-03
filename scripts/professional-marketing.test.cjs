@@ -33,13 +33,20 @@ test("five distinct professional intents with crawlable actions and a single mai
     else if (id !== "software") assert.ok(html.includes(`href="/profesionales/recorrido#tour-${id === "patients" ? "record" : id}"`));
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes(page.heading));
+    if (id === "software") {
+      assert.match(html, /Consulta las tarifas y la prueba en planes/);
+      assert.doesNotMatch(html, /€.+mes \+ IVA|\d+ mes(?:es)? de prueba gratuita/);
+      assert.match(html, /href="#proteccion-de-datos"/);
+      assert.ok(html.includes('href="/legal/condiciones-profesionales"') && html.includes('href="/legal/privacidad"'));
+    }
+    assert.match(html, /class="pro-mail" href="mailto:herahealthtech@gmail.com"/);
     titles.add(page.title);
     assert.match(html, /Datos de demostración/);
     if (id !== "directory") assert.match(html, /width="1600" height="1000"/);
     assert.match(html, /href="\/planes"/);
     assert.doesNotMatch(html, /software-clinicas-psicologia/);
     for (const href of [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]))
-      assert.ok(href.startsWith("/") || href.startsWith("#"));
+      assert.ok(href.startsWith("/") || href.startsWith("#") || href === "mailto:herahealthtech@gmail.com");
   }
   assert.equal(titles.size, 5);
 });

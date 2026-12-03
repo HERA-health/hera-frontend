@@ -26,15 +26,17 @@ export const PRICING_COMMISSION_NOTE = 'Las comisiones se aplican a los paciente
 export const pricingIntro = {
   optionalScope: 'La suscripción es opcional en esta etapa. Puedes seguir incorporando pacientes propios y trabajando como hasta ahora. Los límites de pacientes y almacenamiento todavía no se aplican.',
   enforcedScope: 'Herramientas para tus pacientes de HERA. Se conserva la gestión de tu cartera anterior protegida. Para incorporar nuevos pacientes propios necesitas una suscripción.',
-  eyebrow: 'PARA PSICÓLOGOS/AS',
+  eyebrow: 'Planes y precios',
   heading: 'Planes para tu consulta de psicología.',
-  intro: 'Recibe pacientes desde HERA o reúne toda tu consulta en un mismo espacio.',
-  directoryLabel: '01 / DIRECTORIO',
+  intro: 'Publica tu perfil en el directorio. Si quieres una suscripción para tu consulta, compara los planes y solicita la prueba gratuita.',
+  directoryLabel: 'Directorio profesional',
+  compareLabel: 'Comparar suscripciones',
+  subscriptionUnit: 'al mes + IVA',
   directoryTitle: 'Empieza en HERA sin suscripción.',
-  directoryIntro: 'La modalidad de entrada para especialistas: recibe y atiende a pacientes que llegan desde HERA.',
-  directoryTerms: 'Sin cuota mensual fija. Comisión por sesión.',
+  directoryIntro: 'Muestra tu perfil a quienes buscan psicólogo y recibe solicitudes de cita.',
+  directoryTerms: 'La comisión se aplica a las sesiones con pacientes que llegan desde HERA.',
   commissionTitle: 'Comisiones por sesión',
-  commissionNote: 'La escala se cuenta para cada relación entre paciente y especialista.',
+  commissionNote: 'La comisión baja con las siguientes sesiones del mismo paciente. Tus pacientes propios no generan comisión de captación.',
   includes: 'Agenda, historial, documentos, consentimientos, facturación, recordatorios, Google Meet y estadísticas completas.',
 } as const;
 

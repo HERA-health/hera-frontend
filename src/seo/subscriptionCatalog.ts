@@ -18,7 +18,7 @@ export const monthlyPaymentSchema = z.object({
 const planSchema = z.object({
   id: subscriptionPlanSchema,
   name: z.string(),
-  monthlyCents: z.number(),
+  monthlyCents: z.number().int().nonnegative(),
   ownPatientLimit: z.number().nullable(),
   monthlyPayment: monthlyPaymentSchema.optional(),
   storageBytes: z.number(),
@@ -58,4 +58,31 @@ export const storageLabel = (value: string | number) => {
 export const trialLabel = (trial: SubscriptionCatalog["trial"]) =>
   trial.unit === "month"
     ? `${trial.count} mes${trial.count === 1 ? "" : "es"} natural${trial.count === 1 ? "" : "es"}`
-    : `${trial.count} días`;
+    : `${trial.count} día${trial.count === 1 ? "" : "s"}`;
+
+export function startingMonthlyPrice(plans: readonly { id: string; monthlyCents: number }[]): string {
+  const prices = plans.filter(plan => plan.id !== 'DIRECTORIO' && Number.isFinite(plan.monthlyCents)).map(plan => plan.monthlyCents);
+  return prices.length ? (Math.min(...prices) / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 }) + ' €' : '';
+}
+
+export function directoryFee(cents: number): string {
+  return (cents / 100).toLocaleString("es-ES") + " €";
+}
+
+export const publicOfferSchema = z.object({
+  directoryPrice: z.string(),
+  softwarePrice: z.string(),
+  trial: z.string(),
+});
+export type PublicOffer = z.infer<typeof publicOfferSchema>;
+
+export function catalogOffer(catalog: SubscriptionCatalog): PublicOffer {
+  const directory = catalog.plans.find(plan => plan.id === "DIRECTORIO");
+  const softwarePrice = startingMonthlyPrice(catalog.plans);
+  if (!directory || !softwarePrice) throw new Error("El catálogo no contiene la oferta profesional.");
+  return {
+    directoryPrice: directoryFee(directory.monthlyCents),
+    softwarePrice,
+    trial: trialLabel(catalog.trial),
+  };
+}

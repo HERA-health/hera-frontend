@@ -238,6 +238,10 @@
       "destination": "/app-shell.html"
     },
     {
+      "source": "/software-para-psicologos",
+      "destination": "/api/public-page?path=/software-para-psicologos"
+    },
+    {
       "source": "/especialistas",
       "destination": "/api/public-page?path=/especialistas"
     },

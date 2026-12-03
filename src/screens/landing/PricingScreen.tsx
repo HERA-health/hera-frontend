@@ -1,3 +1,5 @@
+import { directoryFee, startingMonthlyPrice } from "../../seo/subscriptionCatalog";
+import { ProfessionalContact } from "./components/ProfessionalContact";
 import { readInitialPricingCatalog, takeInitialPricingCatalog } from '../../seo/initialPricingCatalog';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -73,7 +75,11 @@ function PricingContent(): React.ReactElement {
   const { isAuthenticated, user, verificationSubmitted } = useAuth();
   const { width } = useWindowDimensions();
   React.useLayoutEffect(() => {
-    if (Platform.OS === 'web') document.getElementById('pricing-first-paint')?.remove();
+    if (Platform.OS !== 'web') return;
+    document.getElementById('pricing-first-paint')?.remove();
+    if (window.location.hash === '#pricing-subscription-heading') {
+      document.getElementById('pricing-subscription-heading')?.focus();
+    }
   }, []);
   const desktop = width >= DESKTOP_BREAKPOINT;
   const tablet = width >= TABLET_BREAKPOINT;
@@ -100,6 +106,8 @@ function PricingContent(): React.ReactElement {
     void request.then(next => { if (!controller.signal.aborted) setCatalog(next); }).catch(error => { if (!controller.signal.aborted) setCatalogError(getErrorMessage(error)); });
     return () => controller.abort();
   }, [catalogRevision]);
+  const subscriptionY = useRef(0);
+  const startingPrice = catalog ? startingMonthlyPrice(catalog.plans) : "";
   const PRICING_PLANS = catalog ? pricingPlansFromCatalog(catalog) : [];
   const PRICING_AVAILABILITY = catalog ? pricingAvailability(catalog.trial) : '';
   const directory = catalog?.plans.find(plan => plan.id === 'DIRECTORIO');
@@ -209,7 +217,17 @@ function PricingContent(): React.ReactElement {
                 <Text style={[styles.eyebrow, { color: theme.primary, fontFamily: theme.fontSansSemiBold }]}>{pricingIntro.directoryLabel}</Text>
                 <Text accessibilityRole="header" aria-level={2} style={[styles.directoryTitle, display]}>{pricingIntro.directoryTitle}</Text>
                 <Text style={[styles.small, body]}>{pricingIntro.directoryIntro}</Text>
-                <Text style={[styles.small, strong]}>{pricingIntro.directoryTerms}</Text>
+                <Text style={[styles.small, strong]}>{directory && directoryFee(directory.monthlyCents) + ' de cuota fija. '}{pricingIntro.directoryTerms}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Comparar las suscripciones"
+                  style={styles.compareLink} onPress={() => {
+                    if (Platform.OS === 'web') {
+                      const heading = document.getElementById('pricing-subscription-heading');
+                      heading?.scrollIntoView({ block: 'center' });
+                      heading?.focus({ preventScroll: true });
+                    } else scrollRef.current?.scrollTo({ y: subscriptionY.current, animated: true });
+                  }}>
+                  <Text style={[styles.small, strong, styles.compareLabel]}>{pricingIntro.compareLabel}{startingPrice && ` · desde ${startingPrice} ${pricingIntro.subscriptionUnit}`}</Text>
+                </Pressable>
               </View>
               <View style={[styles.commissions, desktop && styles.flex]}>
                 <Text style={[styles.small, strong]}>{pricingIntro.commissionTitle}</Text>
@@ -234,7 +252,7 @@ function PricingContent(): React.ReactElement {
               : pricingIntro.optionalScope}</Text>}
           </View>
 
-          <View style={styles.subscriptionHeading}>
+          <View nativeID="pricing-subscription-heading" tabIndex={-1} style={styles.subscriptionHeading} onLayout={event => { subscriptionY.current = event.nativeEvent.layout.y; }}>
             <Text style={[styles.eyebrow, { color: theme.primary, fontFamily: theme.fontSansSemiBold }]}>02 / SUSCRIPCIONES</Text>
             <Text accessibilityRole="header" aria-level={2} style={[styles.sectionTitle, display]}>Tu consulta, con espacio para crecer.</Text>
             {catalog && <Text style={[styles.body, body]}>{catalog.enforced ? 'Gestiona también tus pacientes propios y amplía las prestaciones de tu consulta.' : 'Conoce los planes y solicita el que encaje con tu consulta. Los cupos, el acceso por nivel a recursos y el destacado Horizonte todavía no están activos.'}</Text>}
@@ -424,6 +442,7 @@ function PricingContent(): React.ReactElement {
           onViewPlans={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
         />
       </ScrollView>
+      {!requestPlan && <ProfessionalContact />}
       {requestPlan ? <SubscriptionRequestModal plan={requestPlan} onClose={() => {
         setRequestPlanId(null);
         if (Platform.OS === 'web') requestAnimationFrame(() => requestOrigin.current?.focus());
@@ -468,6 +487,8 @@ const styles = StyleSheet.create({
   directoryStorage: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   directoryStorageIcon: { fontSize: 16, lineHeight: 21, flexShrink: 0 },
   directoryStorageLabel: { flexShrink: 1 },
+  compareLink: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  compareLabel: { textDecorationLine: 'underline' },
   directoryAction: { marginTop: 12, alignSelf: 'flex-start' },
   directoryScope: { marginTop: 6 },
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
