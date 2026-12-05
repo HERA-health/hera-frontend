@@ -1044,7 +1044,15 @@ export function SpecialistProfileScreen() {
     if (!hasChanges) return true;
 
     if (municipalitySearch) {
-      showAppAlert(appAlert, 'Elige una localidad', 'Selecciona un resultado de la lista o deja el campo vacío.');
+      showAppAlert(appAlert, 'Elige una localidad', profileData.offersInPerson
+        ? 'Selecciona el municipio de tu consulta en la lista.'
+        : 'Selecciona un resultado de la lista o deja el campo vacío.');
+      return false;
+    }
+    if (profileData.offersInPerson && !profileData.officeCity.trim() &&
+        (['offersInPerson', 'officeCity', 'officeMunicipalityCode', 'officeAddress', 'officeCountry', 'officePostalCode', 'officeLat', 'officeLng'] as const)
+          .some(key => profileData[key] !== originalData[key])) {
+      showAppAlert(appAlert, 'Falta el municipio', 'Elige el municipio de tu consulta para guardar las sesiones presenciales.');
       return false;
     }
     const perspectiveChanged = JSON.stringify(profileData.perspective) !== JSON.stringify(originalData.perspective);
@@ -1827,6 +1835,7 @@ export function SpecialistProfileScreen() {
           autoFocus={options?.autoFocus}
           value={value}
           accessibilityLabel={options?.optional ? label + ' (opcional)' : label}
+          accessibilityHint={required ? 'Campo obligatorio' : undefined}
           accessibilityState={{ disabled }}
           onFocus={() => setFocusedField(label)}
           onBlur={() => setFocusedField(null)}
@@ -2319,12 +2328,15 @@ export function SpecialistProfileScreen() {
             'Completa la dirección, la ciudad y el código postal de la consulta.',
           )}>
           {renderFormField('Ciudad o municipio', profileData.officeCity, searchCity, {
-            optional: true, placeholder: 'Busca una localidad', maxLength: 120,
+            required: profileData.offersInPerson, optional: !profileData.offersInPerson,
+            placeholder: 'Busca una localidad', maxLength: 120,
             compactSpacing: true,
-            recommended: !originalData.officeCity.trim(),
+            recommended: !profileData.offersInPerson && !originalData.officeCity.trim(),
             labelAccessory: profileData.officeCity.trim() && profileData.officeCountry.trim() && !municipalitySearch
               ? <MunicipalityCountry name={profileData.officeCountry} /> : undefined,
-            helperText: 'Si trabajas en una localidad española, tu perfil puede aparecer en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
+            helperText: profileData.offersInPerson
+              ? 'Elige el municipio donde está tu consulta presencial.'
+              : 'Si trabajas en una localidad española, tu perfil puede aparecer en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
           })}
           {municipalitySearch && municipalitySearch.text.trim().length < 2 && <Text style={styles.fieldHelper}>Escribe al menos dos letras y elige una localidad.</Text>}
           {municipalitySearch && municipalitySearch.text.trim().length >= 2 && <View style={styles.formField}>
