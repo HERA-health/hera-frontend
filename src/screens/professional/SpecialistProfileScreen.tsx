@@ -56,6 +56,7 @@ import {
   SpecialistProfileData as ServiceProfileData,
   VerificationStatusResponse,
 } from '../../services/professionalService';
+import { MunicipalityCountry } from '../../components/location/MunicipalityCountry';
 import { AddressAutocomplete, LocationMapPreview } from '../../components/location';
 import type {
   AppNavigationProp,
@@ -743,7 +744,6 @@ export function SpecialistProfileScreen() {
     // Older completion snapshots can identify the practice group without specifying the missing field.
     let anchor = pendingSection;
     if (anchor === 'matching' && !practiceWarning && missingLanguage) anchor = 'languages';
-    if (anchor === 'location' && !sectionRefs.current.location) anchor = 'modality';
     const frame = requestAnimationFrame(() => {
       const target = sectionRefs.current[anchor];
       const scrollView = formScrollRef.current;
@@ -1768,6 +1768,7 @@ export function SpecialistProfileScreen() {
       required?: boolean;
       optional?: boolean;
       recommended?: boolean;
+      labelAccessory?: React.ReactElement;
       verified?: boolean;
       maxLength?: number;
       characterCount?: boolean;
@@ -1794,12 +1795,13 @@ export function SpecialistProfileScreen() {
 
     return (
       <View style={[styles.formField, compactSpacing && { marginBottom: 0 }]}>
-        <View style={[styles.labelRow, alignVerificationLabel && styles.alignedVerificationLabel]}>
+        <View style={[styles.labelRow, options?.labelAccessory && styles.cityLabelRow, alignVerificationLabel && styles.alignedVerificationLabel]}>
           <Text style={styles.fieldLabel}>
             {label}
             {options?.optional && <OptionalFieldSuffix />}
             {required && <Text style={styles.required}> *</Text>}
           </Text>
+          {options?.labelAccessory}
           {recommended && <Text style={[styles.verifiedText, styles.verifiedTextPending]}>Recomendado</Text>}
           {verified !== undefined && (
             <View style={[styles.verifiedBadge, verified ? styles.verifiedBadgeSuccess : styles.verifiedBadgePending]}>
@@ -2101,6 +2103,16 @@ export function SpecialistProfileScreen() {
     </View>
   );
 
+  const mapPreview = profileData.offersInPerson && profileData.officeLat != null && profileData.officeLng != null ? (
+    <LocationMapPreview
+      lat={profileData.officeLat}
+      lng={profileData.officeLng}
+      address={profileData.officeAddress}
+      city={profileData.officeCity}
+      height={172}
+    />
+  ) : null;
+
   const renderInformationTab = () => (
     <View style={styles.tabContent}>
       <ProfileEditorSection wide={isDesktop} title="Datos profesionales" icon="id-card-outline"
@@ -2296,108 +2308,75 @@ export function SpecialistProfileScreen() {
                 </View>
               ) : null}
             </View>
-            {renderFormField('Ciudad o municipio', profileData.officeCity, searchCity, {
-              optional: true, placeholder: 'Busca una localidad', maxLength: 120,
-              recommended: !originalData.officeCity.trim(),
-              helperText: 'Añade la localidad desde la que trabajas. En España, esto ayuda a que te encuentren en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
+          </View>
+        </ProfileEditorSection>
+
+        <ProfileEditorSection wide={isDesktop} title="Ubicación" icon="location-outline"
+          leadContent={isDesktop ? mapPreview : undefined}
+          anchorRef={node => { sectionRefs.current.location = node; }}
+          highlighted={highlightedSection === 'location'} notice={profileData.offersInPerson && renderCompletionWarning(
+            'PROFILE_LOCATION', 'Ubicación presencial incompleta',
+            'Completa la dirección, la ciudad y el código postal de la consulta.',
+          )}>
+          {renderFormField('Ciudad o municipio', profileData.officeCity, searchCity, {
+            optional: true, placeholder: 'Busca una localidad', maxLength: 120,
+            compactSpacing: true,
+            recommended: !originalData.officeCity.trim(),
+            labelAccessory: profileData.officeCity.trim() && profileData.officeCountry.trim() && !municipalitySearch
+              ? <MunicipalityCountry name={profileData.officeCountry} /> : undefined,
+            helperText: 'Si trabajas en una localidad española, tu perfil puede aparecer en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
+          })}
+          {municipalitySearch && municipalitySearch.text.trim().length < 2 && <Text style={styles.fieldHelper}>Escribe al menos dos letras y elige una localidad.</Text>}
+          {municipalitySearch && municipalitySearch.text.trim().length >= 2 && <View style={styles.formField}>
+            {municipalityStatus === 'loading' && <Text style={styles.fieldHelper}>Buscando localidades…</Text>}
+            {municipalityStatus === 'error' && <Button variant="outline" size="small" onPress={() => {
+              setMunicipalityStatus('loading'); setMunicipalitySearch({...municipalitySearch});
+            }}>Reintentar búsqueda</Button>}
+            {municipalityStatus === 'ready' && !municipalityResults.length && <Text style={styles.fieldHelper}>No encontramos esa localidad. Prueba su nombre oficial.</Text>}
+            {municipalityResults.map(option => {
+              const area = [option.region !== option.name && option.region, option.country].filter(Boolean).join(' · ');
+              return <Pressable key={option.code} accessibilityRole="button" accessibilityLabel={option.name + ' · ' + area}
+                onPress={() => chooseMunicipality(option)}
+                style={({pressed}) => [styles.municipalityRow, pressed && {backgroundColor: palette.backgroundMuted}]}>
+                <Ionicons name="location-outline" color={palette.primary} size={18} />
+                <View style={styles.municipalityText}>
+                  <Text style={styles.fieldLabel}>{option.name}</Text>
+                  <Text style={styles.fieldHelper}>{area}</Text>
+                </View>
+              </Pressable>;
             })}
-            {profileData.officeMunicipalityCode && !municipalitySearch && <Text style={styles.fieldHelper}>{profileData.officeCountry}</Text>}
-            {municipalitySearch && municipalitySearch.text.trim().length < 2 && <Text style={styles.fieldHelper}>Escribe al menos dos letras y elige una localidad.</Text>}
-            {municipalitySearch && municipalitySearch.text.trim().length >= 2 && <View style={styles.formField}>
-              {municipalityStatus === 'loading' && <Text style={styles.fieldHelper}>Buscando localidades…</Text>}
-              {municipalityStatus === 'error' && <Button variant="outline" size="small" onPress={() => {
-                setMunicipalityStatus('loading'); setMunicipalitySearch({...municipalitySearch});
-              }}>Reintentar búsqueda</Button>}
-              {municipalityStatus === 'ready' && !municipalityResults.length && <Text style={styles.fieldHelper}>No encontramos esa localidad. Prueba su nombre oficial.</Text>}
-              {municipalityResults.map(option => {
-                const area = [option.region !== option.name && option.region, option.country].filter(Boolean).join(' · ');
-                return <Pressable key={option.code} accessibilityRole="button" accessibilityLabel={option.name + ' · ' + area}
-                  onPress={() => chooseMunicipality(option)}
-                  style={({pressed}) => [styles.municipalityRow, pressed && {backgroundColor: palette.backgroundMuted}]}>
-                  <Ionicons name="location-outline" color={palette.primary} size={18} />
-                  <View style={styles.municipalityText}>
-                    <Text style={styles.fieldLabel}>{option.name}</Text>
-                    <Text style={styles.fieldHelper}>{area}</Text>
-                  </View>
-                </Pressable>;
-              })}
-            </View>}
-          </View>
-        </ProfileEditorSection>
-
-      {/* Office Location (only if in-person is offered) */}
-      {profileData.offersInPerson && (
-        <ProfileEditorSection wide={isDesktop} title="Ubicación presencial" icon="location-outline"
-          description="Indica dónde se realizan las sesiones presenciales." anchorRef={node => { sectionRefs.current.location = node; }}
-          highlighted={highlightedSection === 'location'} notice={renderCompletionWarning(
-              'PROFILE_LOCATION',
-              'Ubicación presencial incompleta',
-              'Completa la dirección, la ciudad, el código postal y el país de la consulta.',
-            )}>
-
-          <View style={[styles.formCard, styles.informationCard, styles.locationCard]}>
-            <View style={styles.locationLayout}>
-              <View style={styles.locationFieldsPane}>
-                <View style={styles.formField}>
-                  <Text style={styles.fieldLabel}>Dirección de la consulta</Text>
-                  <Text style={styles.fieldHelper}>
-                    {profileData.locationVisibleToPatients
-                      ? 'Esta dirección puede verse en tu perfil público antes de reservar.'
-                      : 'La ubicación sigue oculta para los pacientes.'}
-                  </Text>
-                  <AddressAutocomplete international
-                    onTextChange={value => editOfficeAddress('officeAddress', value)}
-                    value={profileData.officeAddress}
-                    placeholder="Buscar dirección..."
-                    onAddressSelect={(details) => {
-                      updateField('officeAddress', details.address);
-                      searchCity(details.city, details.country, details.postalCode);
-                      updateField('officePostalCode', details.postalCode);
-                      updateField('officeCountry', details.country);
-                      updateField('officeLat', details.lat);
-                      updateField('officeLng', details.lng);
-                    }}
-                  />
-                </View>
-
-                <View style={styles.formRow}>
-                  <View style={styles.formFieldHalf}>
-                    <Text style={styles.fieldLabel}>País</Text>
-                    <Text style={styles.fieldHelper}>{profileData.officeCountry === 'Spain' ? 'España' : profileData.officeCountry}</Text>
-                  </View>
-                  <View style={styles.formFieldHalf}>
-                    {renderFormField(
-                      'Código postal',
-                      profileData.officePostalCode,
-                      (text) => editOfficeAddress('officePostalCode', text),
-                      { placeholder: 'Código postal' }
-                    )}
-                  </View>
-                </View>
+          </View>}
+          {profileData.offersInPerson && (
+            <View style={styles.officeFields}>
+              <View style={styles.streetField}>
+                <Text style={styles.fieldLabel}>Dirección de la consulta</Text>
+                <AddressAutocomplete international
+                  onTextChange={value => editOfficeAddress('officeAddress', value)}
+                  value={profileData.officeAddress}
+                  placeholder="Buscar dirección..."
+                  onAddressSelect={(details) => {
+                    updateField('officeAddress', details.address);
+                    searchCity(details.city, details.country, details.postalCode);
+                    updateField('officePostalCode', details.postalCode);
+                    updateField('officeCountry', details.country);
+                    updateField('officeLat', details.lat);
+                    updateField('officeLng', details.lng);
+                  }}
+                />
+                <Text style={styles.fieldHelper}>
+                  {profileData.locationVisibleToPatients
+                    ? 'Esta dirección puede verse en tu perfil público antes de reservar.'
+                    : 'La ubicación sigue oculta para los pacientes.'}
+                </Text>
               </View>
-
-              {/* Map Preview */}
-              {profileData.officeLat != null && profileData.officeLng != null && (
-                <View style={styles.locationMapPane}>
-                  <Text style={styles.fieldLabel}>Vista previa del mapa</Text>
-                  <Text style={styles.fieldHelper}>
-                    {profileData.locationVisibleToPatients
-                      ? 'Así ven ya los clientes la ubicación de tu consulta'
-                      : 'Vista previa privada de la ubicación de tu consulta'}
-                  </Text>
-                  <LocationMapPreview
-                    lat={profileData.officeLat}
-                    lng={profileData.officeLng}
-                    address={profileData.officeAddress}
-                    city={profileData.officeCity}
-                    height={180}
-                  />
-                </View>
-              )}
+              <View style={styles.postalField}>
+                {renderFormField('Código postal', profileData.officePostalCode,
+                  text => editOfficeAddress('officePostalCode', text), { placeholder: 'Código postal', compactSpacing: true })}
+              </View>
             </View>
-          </View>
+          )}
+          {!isDesktop && mapPreview}
         </ProfileEditorSection>
-      )}
 
       <View
         tabIndex={-1} collapsable={false}
@@ -3427,12 +3406,10 @@ function createStyles(
   descriptionPane: {
     width: '100%',
   },
-  locationCard: {
-    marginTop: 0,
-  },
-  locationLayout: { gap: 16 },
-  locationFieldsPane: { width: '100%' },
-  locationMapPane: { width: '100%' },
+  cityLabelRow: { justifyContent: 'flex-start', flexWrap: 'wrap', columnGap: 10, rowGap: 4 },
+  officeFields: { flexDirection: isMobile ? 'column' : 'row', gap: 16, marginTop: 8, alignItems: 'stretch' },
+  streetField: { minWidth: 0, gap: spacing.sm, flex: isMobile ? undefined : 1 },
+  postalField: { width: isMobile ? '100%' : 152 },
   informationLowerGrid: { gap: 12 },
   informationHalfSection: { width: '100%' },
   informationFullSection: {

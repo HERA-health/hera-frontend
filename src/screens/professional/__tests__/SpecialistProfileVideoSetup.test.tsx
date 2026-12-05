@@ -130,6 +130,7 @@ test('online profiles can save and remove a professional city independently of c
   render(<SpecialistProfileScreen />);
   const label = 'Ciudad o municipio (opcional)';
   expect((await screen.findByLabelText(label)).props.value).toBe('Madrid');
+  expect(screen.getAllByLabelText('País: España')).toHaveLength(1);
   expect(screen.queryByText('Recomendado')).toBeNull();
   expect(screen.queryByText('Dirección de la consulta')).toBeNull();
   fireEvent.changeText(screen.getByLabelText(label), '');
@@ -144,6 +145,7 @@ test('online profiles can save and remove a professional city independently of c
   expect(write).toHaveBeenLastCalledWith({officeMunicipalityCode: 'gn-2267057'});
   expect(screen.queryByText('Recomendado')).toBeNull();
   await act(async () => fireEvent.press(screen.getByRole('checkbox', {name: /Sesiones presenciales/})));
+  expect(screen.getAllByText('Portugal')).toHaveLength(1);
   expect(screen.getByText('Dirección de la consulta')).toBeTruthy();
   expect(screen.getAllByLabelText('Ciudad o municipio (opcional)', {exact: true})).toHaveLength(1);
 });
@@ -152,6 +154,7 @@ test.each([true, false])('an empty city is recommended regardless of in-person m
   jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({...profile, offersOnline: true, offersInPerson});
   render(<SpecialistProfileScreen />);
   expect((await screen.findByLabelText('Ciudad o municipio (opcional)')).props.value).toBe('');
+  expect(screen.queryByLabelText(/^País:/)).toBeNull();
   expect(screen.getByText('Recomendado')).toBeTruthy();
   expect(screen.getByText(/aunque solo atiendas online/)).toBeTruthy();
 });
@@ -160,6 +163,7 @@ test('a saved international city without a catalogue code does not prompt the sp
   jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({...profile, offersOnline: true, officeCity: 'Lisboa', officeCountry: 'Portugal'});
   render(<SpecialistProfileScreen />);
   expect((await screen.findByLabelText('Ciudad o municipio (opcional)')).props.value).toBe('Lisboa');
+  expect(screen.getByLabelText('País: Portugal')).toBeTruthy();
   expect(screen.queryByText('Recomendado')).toBeNull();
   expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
 });
