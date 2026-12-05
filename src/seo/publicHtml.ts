@@ -47,7 +47,8 @@ export function cardsHtml(data: DirectoryPage, limit = 12, preferredSpecialty?: 
 const psychologyHeader = header;
 
 function psychologyCardsHtml(data: DirectoryPage, page: PsychologyPage): string {
-  const local = Boolean(page.filters.city || page.filters.region);
+  const madrid = page.filters.city === 'madrid';
+  const local = page.filters.city === 'barcelona' || Boolean(page.filters.region);
   const online = page.filters.modality === 'ONLINE';
   const modalityFilter = local ? 'IN_PERSON' : online ? 'VIDEO_CALL' : undefined;
   // The public directory only includes VERIFIED specialists (matchingService).
@@ -55,7 +56,8 @@ function psychologyCardsHtml(data: DirectoryPage, page: PsychologyPage): string 
     const options = (item.publicOptions ?? []).filter(option => !modalityFilter || option.modality === modalityFilter);
     const price = options.length ? Math.min(...options.map(option => option.priceCents)) / 100 : item.pricePerSession;
     const from = options.some(option => option.priceCents > Math.round(price * 100));
-    const modality = local ? `Presencial · ${item.officeCity?.trim() || page.label}` : online ? 'Online' : [item.offersOnline && 'Online', item.offersInPerson && 'Presencial', item.offersPhone && 'Llamada'].filter(Boolean).join(' · ');
+    const madridModalities = [item.offersInPerson && 'Presencial', item.offersOnline && (item.offersInPerson ? 'online' : 'Solo online')].filter(Boolean).join(' y ');
+    const modality = madrid ? `${madridModalities} · Madrid` : local ? `Presencial · ${item.officeCity?.trim() || page.label}` : online ? 'Online' : [item.offersOnline && 'Online', item.offersInPerson && 'Presencial', item.offersPhone && 'Llamada'].filter(Boolean).join(' · ');
     const portrait = item.avatar ? safeImage(getCloudinaryProfileImageUrl(item.avatar, 464, 464)) : '';
     return `<a class="psychology-card" href="/especialista/${encodeURIComponent(item.publicSlug || item.id)}" aria-label="Abrir el perfil de ${escapeHtml(item.name)}"><span class="psychology-card-initials" aria-hidden="true">${escapeHtml(item.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join(''))}</span>${portrait ? `<img src="${portrait}" alt="" width="232" height="232" loading="lazy">` : ''}<span class="psychology-card-verified">${publicVerifiedIcon}Verificado</span><span class="psychology-card-arrow">${publicArrowIcon}</span><div class="psychology-card-copy"><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.professionalTypeLabel)}</p><div class="psychology-card-meta"><strong>${from ? 'Desde ' : ''}${price.toLocaleString('es-ES')} € <small>/ sesión</small></strong><p>${escapeHtml(modality)}</p></div></div></a>`;
   }).join('')}</div>`;

@@ -260,8 +260,22 @@ test('Barcelona uses the city and in-person API filters, original design and unr
   assert.match(result.html, /href="\/especialistas">Ver todos los especialistas/);
   assert.match(result.html, /href="\/cuestionario">Hacer el cuestionario/);
   assert.equal((result.html.match(/class="psychology-card"/g) || []).length, 1);
-  assert.doesNotMatch(result.html, /<button[^>]*data-carousel-step|\/psicologos\/madrid/);
+  assert.doesNotMatch(result.html, /<button[^>]*data-carousel-step/);
   assert.match(result.html, /href="\/psicologos-online"/);
+});
+
+test('Madrid renders online-only local offers without suggesting a visit', async t => {
+  const card = { ...profile, name: profile.user.name, officeCity: null, yearsInPractice: null,
+    gradientId: null, collegiateNumber: null, descriptionExcerpt: null, specialties: [],
+    publicOptions: [{ specialistId: profile.id, optionId: 'online', modality: 'VIDEO_CALL', durationMinutes: 60, priceCents: 5000 }] };
+  const result = await invoke(t, '/api/public-page?path=/psicologos/madrid', ok({ items: [card], page: 1, pageSize: 12, total: 1, hasMore: false }));
+  assert.equal(result.status, 200);
+  const params = new URL(result.requested.target).searchParams;
+  assert.equal(params.get('city'), 'madrid');
+  assert.equal(params.has('modality'), false);
+  assert.match(result.html, /Solo online · Madrid/);
+  assert.match(result.html, /<strong>50 € /);
+  assert.doesNotMatch(result.html, /Presencial · Madrid/);
 });
 
 test('Barcelona retains directory and questionnaire actions for empty, loading and failed states', async t => {
@@ -275,7 +289,7 @@ test('Barcelona retains directory and questionnaire actions for empty, loading a
   const result = await invoke(t, '/api/public-page?path=/psicologos/barcelona', new Error('timeout'));
   assert.equal(result.status, 503);
   assert.match(result.headers['x-robots-tag'], /noindex/);
-  assert.equal((await invoke(t, '/api/public-page?path=/psicologos/madrid', ok(empty))).status, 404);
+  assert.equal((await invoke(t, '/api/public-page?path=/psicologos/ciudad-desconocida', ok(empty))).status, 404);
 });
 
 test('Catalonia uses the regional filter, shows each municipality and links Barcelona and the full directory', async t => {

@@ -305,6 +305,11 @@ describe('professionalService.updateComprehensiveProfile', () => {
     await updateComprehensiveProfile(data);
     expect(mockedApi.put).toHaveBeenLastCalledWith('/specialists/me/profile', data);
   });
+  it.each([{officeCity: 'Madrid'}, {officeCity: ''}])('sends the city edit (%j)', async data => {
+    mockedApi.put.mockResolvedValue({data: {success: true, data}});
+    await updateComprehensiveProfile(data);
+    expect(mockedApi.put).toHaveBeenLastCalledWith('/specialists/me/profile', data);
+  });
   it.each([3, null])('sends declared experience or its removal (%s)', async yearsInPractice => {
     mockedApi.put.mockResolvedValue({ data: { success: true, data: { yearsInPractice } } });
     await updateComprehensiveProfile({ yearsInPractice });

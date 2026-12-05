@@ -2,7 +2,7 @@ import { PROFESSIONAL_SPECIALTY_OPTIONS } from '../constants/professionalMatchin
 import type { PublicSpecialistDirectoryFilters } from '../services/specialistsService';
 
 export const psychologyTypes = ['PSYCHOLOGIST_HEALTH', 'PSYCHOLOGIST_CLINICAL'] as const;
-export type PsychologyTopic = 'online' | 'ansiedad' | 'autoestima' | 'depresion' | 'duelo' | 'trauma' | 'barcelona' | 'cataluna';
+export type PsychologyTopic = 'online' | 'ansiedad' | 'autoestima' | 'depresion' | 'duelo' | 'trauma' | 'barcelona' | 'cataluna' | 'madrid';
 export interface PsychologyPage {
   label: string; linkLabel: string;
   path: string; title: string; heading: string; description: string; introduction: string;
@@ -111,6 +111,22 @@ export const psychologyPages: Record<PsychologyTopic, PsychologyPage> = {
       { question: '¿Tengo que contar lo que ocurrió en la primera cita?', answer: 'Puedes empezar por cómo te encuentras hoy y decir qué prefieres dejar para otro momento. También puedes dedicar parte de la cita a conocer al profesional y su forma de trabajar.' },
       { question: '¿Puedo buscar ayuda aunque me cueste llamar trauma a lo que viví?', answer: 'Sí. Puedes describir con tus propias palabras aquello que te preocupa o que te gustaría cambiar. La primera conversación te permite plantear esas dudas.' },
       { question: '¿Cómo preparo una primera sesión online sobre una experiencia difícil?', answer: 'Elige un lugar donde tengas intimidad. Al empezar, puedes acordar con el profesional cómo pedir una pausa y cómo retomar la conversación si se corta la conexión.' },
+    ],
+  },
+  madrid: {
+    label: 'Madrid', linkLabel: 'Psicólogos/as en Madrid',
+    path: '/psicologos/madrid', title: 'Psicólogos y psicólogas en Madrid · HERA',
+    heading: 'Psicólogos y psicólogas en Madrid',
+    description: 'Encuentra profesionales de la psicología que atienden en una consulta de Madrid o trabajan online desde la ciudad. Compara modalidades, enfoques y precios.',
+    introduction: 'Aquí encontrarás profesionales que pasan consulta en Madrid y otros que trabajan online desde la ciudad. En cada tarjeta puedes ver cómo atienden y cuánto cuesta una sesión.',
+    filters: { professionalTypes: [...psychologyTypes], city: 'madrid' },
+    guidance: [
+      { title: 'Si prefieres acudir a consulta', text: 'Busca la indicación «Presencial» y abre el perfil para ver la dirección. Antes de reservar, comprueba que la ubicación y el horario te encajan.' },
+      { title: 'Si prefieres una videollamada', text: 'Puedes elegir un profesional que trabaja desde Madrid aunque tú estés en otro lugar. Consulta su enfoque y elige una sesión online al reservar.' },
+    ],
+    questions: [
+      { question: '¿Todos los profesionales tienen consulta presencial en Madrid?', answer: 'Algunos atienden exclusivamente online en Madrid. En las tarjetas verás qué modalidades ofrece cada profesional en la ciudad.' },
+      { question: '¿Qué precio aparece en cada tarjeta?', answer: 'Verás el precio de las sesiones disponibles para la modalidad indicada. Si hay varias tarifas, se muestra la más baja y puedes ver el detalle en el perfil.' },
     ],
   },
   barcelona: {

@@ -732,6 +732,7 @@ export interface SpecialistProfileData {
   // Location & Service Modality
   officeAddress: string;
   officeCity: string;
+  officeMunicipalityCode?: string | null;
   officePostalCode: string;
   officeCountry: string;
   officeLat: number | null;
@@ -782,6 +783,13 @@ export const getComprehensiveProfile = async (): Promise<SpecialistProfileData |
     throw new Error(getErrorMessage(error, 'No se pudo obtener el perfil'));
   }
 };
+
+export interface MunicipalityOption { code: string; name: string; region: string; country: string }
+
+export async function searchMunicipalities(query: string): Promise<MunicipalityOption[]> {
+  const response = await api.get<{data: MunicipalityOption[]}>('/specialists/me/municipalities', {params: {q: query}});
+  return response.data.data;
+}
 
 export interface PublicProfileSlugAvailability {
   slug: string;
@@ -990,6 +998,7 @@ export const updateComprehensiveProfile = async (
 
     // Location & Service Modality
     if (data.officeAddress !== undefined) apiData.officeAddress = data.officeAddress;
+    if (data.officeMunicipalityCode !== undefined) apiData.officeMunicipalityCode = data.officeMunicipalityCode;
     if (data.officeCity !== undefined) apiData.officeCity = data.officeCity;
     if (data.officePostalCode !== undefined) apiData.officePostalCode = data.officePostalCode;
     if (data.officeCountry !== undefined) apiData.officeCountry = data.officeCountry;

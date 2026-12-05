@@ -40,6 +40,7 @@ export function footerColumns(
       { label: 'Psicólogos/as para la depresión', href: '/psicologos/depresion' },
       { label: 'Psicólogos/as para el duelo', href: '/psicologos/duelo' },
       { label: 'Psicólogos/as para el trauma', href: '/psicologos/trauma' },
+      { label: 'Psicólogos/as en Madrid', href: '/psicologos/madrid' },
       { label: 'Psicólogos/as en Barcelona', href: '/psicologos/barcelona' },
       { label: 'Psicólogos/as en Cataluña', href: '/psicologos/cataluna' },
       sectionLink('Cómo funciona', 'howItWorks'), sectionLink('Especialidades', 'specializations'),

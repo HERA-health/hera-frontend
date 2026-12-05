@@ -165,7 +165,7 @@ export type RootStackParamList = {
   Home: undefined;
   Specialists: undefined;
   SpecialistsDirectory: undefined;
-  PublicSpecialists: { specialty?: ProfessionalSpecialtyValue; topic?: Exclude<PsychologyTopic, 'barcelona' | 'cataluna'>; page?: number; professionalTypes?: string; modality?: string } | undefined;
+  PublicSpecialists: { specialty?: ProfessionalSpecialtyValue; topic?: Exclude<PsychologyTopic, 'madrid' | 'barcelona' | 'cataluna'>; page?: number; professionalTypes?: string; modality?: string } | undefined;
   Sessions: undefined;
   OnDutyPsychologist: undefined;
   Profile: undefined;

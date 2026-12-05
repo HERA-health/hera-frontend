@@ -1,3 +1,4 @@
+import { AddressAutocomplete } from '../../../components/location';
 import React from 'react';
 import { useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -55,8 +56,8 @@ jest.mock('../../../components/professional/PublicProfileSlugEditor', () => ({ P
 jest.mock('../../../components/professional/DirectoryVisibilityStatus', () => ({ DirectoryVisibilityStatus: () => null }));
 jest.mock('../../../components/professional/ClinicalPinManager', () => ({ ClinicalPinManager: () => null }));
 jest.mock('../../../components/common/PrivacyPreferences', () => ({ PrivacyPreferencesButton: () => null }));
-jest.mock('../../../components/location', () => ({ AddressAutocomplete: () => null, LocationMapPreview: () => null }));
-jest.mock('../../../services/professionalService', () => ({ uploadInsuranceDocument: jest.fn(), deleteInsuranceDocument: jest.fn(), getComprehensiveProfile: jest.fn(), updateComprehensiveProfile: jest.fn(), getVerificationStatus: jest.fn() }));
+jest.mock('../../../components/location', () => ({ AddressAutocomplete: jest.fn(() => null), LocationMapPreview: () => null }));
+jest.mock('../../../services/professionalService', () => ({ uploadInsuranceDocument: jest.fn(), deleteInsuranceDocument: jest.fn(), searchMunicipalities: jest.fn(), getComprehensiveProfile: jest.fn(), updateComprehensiveProfile: jest.fn(), getVerificationStatus: jest.fn() }));
 jest.mock('../../../services/authService', () => ({}));
 jest.mock('../../../services/billingService', () => ({ billingService: { getConfig: jest.fn(async () => null) } }));
 jest.mock('../../../services/legalService', () => ({ getLegalCatalog: jest.fn(async () => [{ key: 'PRIVACY_POLICY', version: '2026-09-27' }]) }));
@@ -117,6 +118,85 @@ test('mobile opens the seven-section index and keeps edits across the index and 
   fireEvent.press(screen.getByRole('button', {name: 'Información profesional'}));
   expect(screen.getByLabelText('Título profesional (opcional)').props.value).toBe('Título ficticio');
   expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
+});
+
+test('online profiles can save and remove a professional city independently of consultation details', async () => {
+  const online = { ...profile, offersOnline: true, officeCity: 'Madrid', officeMunicipalityCode: '28079' };
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue(online);
+  const write = jest.mocked(professionalService.updateComprehensiveProfile);
+  write.mockImplementation(async data => Object.assign(online, data, data.officeMunicipalityCode
+    ? {officeCity: 'Lisbon', officeCountry: 'Portugal'} : {officeCity: ''}));
+  jest.mocked(professionalService.searchMunicipalities).mockResolvedValue([{code: 'gn-2267057', name: 'Lisbon', country: 'Portugal', region: 'Lisbon'}]);
+  render(<SpecialistProfileScreen />);
+  const label = 'Ciudad o municipio (opcional)';
+  expect((await screen.findByLabelText(label)).props.value).toBe('Madrid');
+  expect(screen.queryByText('Recomendado')).toBeNull();
+  expect(screen.queryByText('Dirección de la consulta')).toBeNull();
+  fireEvent.changeText(screen.getByLabelText(label), '');
+  await act(async () => fireEvent.press(screen.getByText('Guardar')));
+  expect(write).toHaveBeenLastCalledWith({officeMunicipalityCode: null});
+  expect(screen.getByText('Recomendado')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText(label), 'Lisboa');
+  fireEvent.press(screen.getByText('Guardar'));
+  expect(write).toHaveBeenCalledTimes(1);
+  fireEvent.press(await screen.findByRole('button', {name: 'Lisbon · Portugal'}));
+  await act(async () => fireEvent.press(screen.getByText('Guardar')));
+  expect(write).toHaveBeenLastCalledWith({officeMunicipalityCode: 'gn-2267057'});
+  expect(screen.queryByText('Recomendado')).toBeNull();
+  await act(async () => fireEvent.press(screen.getByRole('checkbox', {name: /Sesiones presenciales/})));
+  expect(screen.getByText('Dirección de la consulta')).toBeTruthy();
+  expect(screen.getAllByLabelText('Ciudad o municipio (opcional)', {exact: true})).toHaveLength(1);
+});
+
+test.each([true, false])('an empty city is recommended regardless of in-person mode (%s)', async offersInPerson => {
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({...profile, offersOnline: true, offersInPerson});
+  render(<SpecialistProfileScreen />);
+  expect((await screen.findByLabelText('Ciudad o municipio (opcional)')).props.value).toBe('');
+  expect(screen.getByText('Recomendado')).toBeTruthy();
+  expect(screen.getByText(/aunque solo atiendas online/)).toBeTruthy();
+});
+
+test('a saved international city without a catalogue code does not prompt the specialist', async () => {
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({...profile, offersOnline: true, officeCity: 'Lisboa', officeCountry: 'Portugal'});
+  render(<SpecialistProfileScreen />);
+  expect((await screen.findByLabelText('Ciudad o municipio (opcional)')).props.value).toBe('Lisboa');
+  expect(screen.queryByText('Recomendado')).toBeNull();
+  expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
+});
+
+test('choosing the saved municipality again keeps the historical spelling and map pin', async () => {
+  const office = { ...profile, offersInPerson: true, insuranceUploaded: true, officeCity: 'Gerona', officeCountry: 'Spain',
+    officeMunicipalityCode: '17079', officeAddress: 'Carrer Major 1', officePostalCode: '17001', officeLat: 41.98, officeLng: 2.82 };
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue(office);
+  jest.mocked(professionalService.updateComprehensiveProfile).mockResolvedValue(office);
+  jest.mocked(professionalService.searchMunicipalities).mockResolvedValue([{code: '17079', name: 'Girona', region: 'Girona', country: 'España'}]);
+  render(<SpecialistProfileScreen />);
+  const label = 'Ciudad o municipio (opcional)';
+  fireEvent.changeText(await screen.findByLabelText(label), 'Gir');
+  fireEvent.press(await screen.findByRole('button', {name: 'Girona · España'}));
+  expect(screen.getByLabelText(label).props.value).toBe('Gerona');
+  fireEvent.changeText(screen.getByLabelText('Título profesional (opcional)'), 'Título editado');
+  await act(async () => fireEvent.press(screen.getByText('Guardar')));
+  expect(professionalService.updateComprehensiveProfile).toHaveBeenLastCalledWith({professionalTitle: 'Título editado'});
+});
+
+test('a Spanish office address resolves its municipality before the profile is saved', async () => {
+  const office = { ...profile, offersInPerson: true, insuranceUploaded: true };
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue(office);
+  jest.mocked(professionalService.searchMunicipalities).mockResolvedValue([
+    {code: '08001', name: 'Abrera', region: 'Barcelona', country: 'España'},
+  ]);
+  jest.mocked(professionalService.updateComprehensiveProfile).mockResolvedValue(office);
+  render(<SpecialistProfileScreen />);
+  await screen.findByText('Dirección de la consulta');
+  const input = jest.mocked(AddressAutocomplete).mock.lastCall?.[0];
+  expect(input?.international).toBe(true);
+  act(() => input?.onAddressSelect({address: 'Carrer Major 1', city: 'Abrera', country: 'España', postalCode: '08630', lat: 41.5, lng: 1.9}));
+  await waitFor(() => expect(professionalService.searchMunicipalities).toHaveBeenCalledWith('Abrera, España'));
+  await act(async () => fireEvent.press(screen.getByText('Guardar')));
+  expect(professionalService.updateComprehensiveProfile).toHaveBeenCalledWith({
+    officeMunicipalityCode: '08001', officeAddress: 'Carrer Major 1', officePostalCode: '08630', officeLat: 41.5, officeLng: 1.9,
+  });
 });
 
 test('optional experience years loads empty, saves a number, and can be cleared', async () => {
@@ -384,7 +464,9 @@ test('a private PDF upload preserves the consultation draft and permits a partia
   render(<SpecialistProfileScreen />);
   fireEvent.changeText(await screen.findByLabelText('Título profesional (opcional)'), 'Edición de prueba');
   fireEvent.press(screen.getByText('Sesiones presenciales'));
-  fireEvent.changeText(screen.getByLabelText('Ciudad'), 'Ciudad ficticia');
+  jest.mocked(professionalService.searchMunicipalities).mockResolvedValue([{code: '28079', name: 'Madrid', country: 'España', region: 'Madrid'}]);
+  fireEvent.changeText(screen.getByLabelText('Ciudad o municipio (opcional)'), 'Madr');
+  fireEvent.press(await screen.findByRole('button', {name: 'Madrid · España'}));
   fireEvent.press(screen.getByText('Guardar'));
   expect(showAppAlert).toHaveBeenCalledWith(expect.anything(), 'Falta la póliza', expect.any(String), expect.any(Array));
   fireEvent.press(screen.getByText('Subir póliza en Credenciales'));
@@ -392,10 +474,10 @@ test('a private PDF upload preserves the consultation draft and permits a partia
   expect(screen.getByText('Póliza subida · En revisión')).toBeTruthy();
   expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('Continuar con la ubicación'));
-  expect(screen.getByLabelText('Ciudad').props.value).toBe('Ciudad ficticia');
+  expect(screen.getByLabelText('Ciudad o municipio (opcional)').props.value).toBe('Madrid');
   await act(async () => fireEvent.press(screen.getByText('Guardar')));
   expect(professionalService.updateComprehensiveProfile).toHaveBeenCalledWith({
-    offersInPerson: true, professionalTitle: 'Edición de prueba', officeCity: 'Ciudad ficticia',
+    offersInPerson: true, professionalTitle: 'Edición de prueba', officeMunicipalityCode: '28079',
   });
   expect(screen.getByText('La ubicación sigue oculta para los pacientes.')).toBeTruthy();
 });

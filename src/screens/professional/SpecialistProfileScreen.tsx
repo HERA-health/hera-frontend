@@ -2,7 +2,6 @@ import { OptionalFieldSuffix } from '../../components/common/OptionalFieldSuffix
 import { ProfessionalBirthdayEditor } from '../../components/professional/ProfessionalBirthdayEditor';
 import { PHONE_CONTACT_HELP, PHONE_FORMAT_HELP } from '../../utils/registrationPhone';
 import { emptyPerspective, type PerspectiveDraft } from '../../utils/perspective';
-import type {PerspectiveOperation} from '../../services/profileDiscoveryService';
 import { customChoiceGroupErrors, PROFESSIONAL_SPECIALTY_OPTIONS, PROFESSIONAL_THERAPEUTIC_APPROACH_OPTIONS } from '../../constants/professionalMatchingOptions';
 import { PrivacyPreferencesButton } from '../../components/common/PrivacyPreferences';
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
@@ -218,6 +217,7 @@ interface SpecialistProfileData {
   // Location & Service Modality
   officeAddress: string;
   officeCity: string;
+  officeMunicipalityCode: string | null;
   officePostalCode: string;
   officeCountry: string;
   officeLat: number | null;
@@ -458,6 +458,7 @@ const mapServiceProfileToFormData = (profile: ServiceProfileData): SpecialistPro
   languagesSpoken: profile.languagesSpoken ?? [],
   officeAddress: profile.officeAddress || '',
   officeCity: profile.officeCity || '',
+  officeMunicipalityCode: profile.officeMunicipalityCode ?? null,
   officePostalCode: profile.officePostalCode || '',
   officeCountry: profile.officeCountry || 'Spain',
   officeLat: profile.officeLat ?? null,
@@ -485,7 +486,7 @@ const getInsuranceReviewCopy = (
         tone: 'success',
         title: 'Cobertura aprobada',
         description: (reviewedOn ? 'HERA aprobó tu cobertura el ' + reviewedOn + '. ' : 'HERA ha aprobado tu cobertura. ')
-          + 'La ubicación depende de que la modalidad presencial esté guardada. El filtro del directorio también requiere una oferta presencial publicada.',
+          + 'Para aparecer en las búsquedas de atención presencial, guarda esta modalidad y publica un servicio presencial.',
       };
     case 'REJECTED':
       return {
@@ -547,6 +548,9 @@ export function SpecialistProfileScreen() {
   const palette = useMemo(() => createProfilePalette(theme), [theme, isDark]);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('information');
+  const [municipalitySearch, setMunicipalitySearch] = useState<{text: string; country?: string; postalCode?: string} | null>(null);
+  const [municipalityResults, setMunicipalityResults] = useState<professionalService.MunicipalityOption[]>([]);
+  const [municipalityStatus, setMunicipalityStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [directoryStatus, setDirectoryStatus] = useState<professionalService.PublicDirectoryStatus | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -713,6 +717,7 @@ export function SpecialistProfileScreen() {
     // Location & Service Modality
     officeAddress: '',
     officeCity: '',
+    officeMunicipalityCode: null,
     officePostalCode: '',
     officeCountry: 'Spain',
     officeLat: null,
@@ -969,8 +974,49 @@ export function SpecialistProfileScreen() {
     setProfileData(prev => ({ ...prev, [field]: value }));
   }, []);
 
-  const editOfficeAddress = (field: 'officeAddress' | 'officeCity' | 'officePostalCode' | 'officeCountry', value: string) => {
+  const editOfficeAddress = (field: 'officeAddress' | 'officePostalCode', value: string) => {
     setProfileData(prev => prev[field] === value ? prev : { ...prev, [field]: value, officeLat: null, officeLng: null });
+  };
+
+  const chooseMunicipality = useCallback((option: professionalService.MunicipalityOption, keepPin = false) => {
+    setProfileData(prev => {
+      const saved = baseline.current;
+      if (!keepPin && option.code === saved.officeMunicipalityCode && prev.officeAddress === saved.officeAddress
+          && prev.officePostalCode === saved.officePostalCode) {
+        return { ...prev, officeCity: saved.officeCity, officeCountry: saved.officeCountry, officeMunicipalityCode: option.code,
+          officeLat: saved.officeLat, officeLng: saved.officeLng };
+      }
+      return { ...prev, officeCity: option.name, officeCountry: option.country, officeMunicipalityCode: option.code,
+        ...(keepPin ? {} : {officeLat: null, officeLng: null}) };
+    });
+    setMunicipalitySearch(null);
+  }, []);
+
+  useEffect(() => {
+    if (!municipalitySearch || municipalitySearch.text.trim().length < 2) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const {text, country, postalCode} = municipalitySearch;
+        const options = await professionalService.searchMunicipalities(country ? text + ', ' + country : text);
+        if (!active) return;
+        const exact = country ? options.filter(option => option.country === country
+          && option.name.localeCompare(text, 'es', {sensitivity: 'base'}) === 0
+          && (!postalCode || option.code.startsWith('gn-') || option.code.startsWith(postalCode.slice(0, 2)))) : [];
+        if (exact.length === 1 && options.length < 12) chooseMunicipality(exact[0], true);
+        else { setMunicipalityResults(options); setMunicipalityStatus('ready'); }
+      } catch {
+        if (active) setMunicipalityStatus('error');
+      }
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [municipalitySearch, chooseMunicipality]);
+
+  const searchCity = (text: string, country?: string, postalCode?: string) => {
+    setMunicipalityResults([]);
+    setMunicipalityStatus('loading');
+    setMunicipalitySearch(text || country ? {text, country, postalCode} : null);
+    setProfileData(prev => ({ ...prev, officeCity: text, officeMunicipalityCode: null, officeLat: null, officeLng: null }));
   };
 
   const toggleMultiSelect = useCallback((
@@ -997,11 +1043,17 @@ export function SpecialistProfileScreen() {
     if (profileSaveRunning.current) return false;
     if (!hasChanges) return true;
 
+    if (municipalitySearch) {
+      showAppAlert(appAlert, 'Elige una localidad', 'Selecciona un resultado de la lista o deja el campo vacío.');
+      return false;
+    }
     const perspectiveChanged = JSON.stringify(profileData.perspective) !== JSON.stringify(originalData.perspective);
     const perspective = profileData.perspective;
     const withdrawalOnly = Object.keys(profileData).every(key =>
       JSON.stringify(profileData[key as keyof SpecialistProfileData]) === JSON.stringify(originalData[key as keyof SpecialistProfileData])
       || (key === 'perspective' && originalData.perspective.hasDeclaration && !perspective.publish)
+      || ((key === 'officeCity' || key === 'officeMunicipalityCode') && !profileData.officeCity.trim())
+      || ((key === 'officeLat' || key === 'officeLng') && !profileData.officeCity.trim() && profileData[key] === null)
       || (key === 'showAge' && !profileData.showAge) || (key === 'birthDate' && profileData.birthDate === null));
 
     const phoneOnly = Object.keys(profileData).every(key => key === 'phone'
@@ -1049,7 +1101,7 @@ export function SpecialistProfileScreen() {
     setSaved(false);
     setIsSaving(true);
     try {
-      const updateData: Partial<ServiceProfileData> & {perspectiveOperation?: PerspectiveOperation} = {};
+      const updateData: Parameters<typeof professionalService.updateComprehensiveProfile>[0] = {};
       const hasFieldChanged = <K extends keyof SpecialistProfileData>(field: K) =>
         JSON.stringify(profileData[field]) !== JSON.stringify(originalData[field]);
       const avatarChanged = hasFieldChanged('avatar');
@@ -1098,11 +1150,12 @@ export function SpecialistProfileScreen() {
       assignIfChanged('showAge', 'showAge', profileData.showAge);
       assignIfChanged('yearsInPractice', 'yearsInPractice', experienceInput === '' ? null : Number(experienceInput));
 
+      if (hasFieldChanged('officeMunicipalityCode') || hasFieldChanged('officeCity')) {
+        updateData.officeMunicipalityCode = profileData.officeMunicipalityCode;
+      }
       if (profileData.offersInPerson) {
         assignIfChanged('officeAddress', 'officeAddress', profileData.officeAddress);
-        assignIfChanged('officeCity', 'officeCity', profileData.officeCity);
         assignIfChanged('officePostalCode', 'officePostalCode', profileData.officePostalCode);
-        assignIfChanged('officeCountry', 'officeCountry', profileData.officeCountry);
         assignIfChanged('officeLat', 'officeLat', profileData.officeLat);
         assignIfChanged('officeLng', 'officeLng', profileData.officeLng);
       }
@@ -1138,7 +1191,7 @@ export function SpecialistProfileScreen() {
       profileSaveRunning.current = false;
       setIsSaving(false);
     }
-  }, [confirmMatchingReview, hasChanges, originalData, profileData, refreshCompletion, updateUser, openConsultationInsurance, appAlert]);
+  }, [municipalitySearch, confirmMatchingReview, hasChanges, originalData, profileData, refreshCompletion, updateUser, openConsultationInsurance, appAlert]);
 
   const handleVideoSetup = async () => {
     if (!await handleSave(false)) return;
@@ -2243,6 +2296,32 @@ export function SpecialistProfileScreen() {
                 </View>
               ) : null}
             </View>
+            {renderFormField('Ciudad o municipio', profileData.officeCity, searchCity, {
+              optional: true, placeholder: 'Busca una localidad', maxLength: 120,
+              recommended: !originalData.officeCity.trim(),
+              helperText: 'Añade la localidad desde la que trabajas. En España, esto ayuda a que te encuentren en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
+            })}
+            {profileData.officeMunicipalityCode && !municipalitySearch && <Text style={styles.fieldHelper}>{profileData.officeCountry}</Text>}
+            {municipalitySearch && municipalitySearch.text.trim().length < 2 && <Text style={styles.fieldHelper}>Escribe al menos dos letras y elige una localidad.</Text>}
+            {municipalitySearch && municipalitySearch.text.trim().length >= 2 && <View style={styles.formField}>
+              {municipalityStatus === 'loading' && <Text style={styles.fieldHelper}>Buscando localidades…</Text>}
+              {municipalityStatus === 'error' && <Button variant="outline" size="small" onPress={() => {
+                setMunicipalityStatus('loading'); setMunicipalitySearch({...municipalitySearch});
+              }}>Reintentar búsqueda</Button>}
+              {municipalityStatus === 'ready' && !municipalityResults.length && <Text style={styles.fieldHelper}>No encontramos esa localidad. Prueba su nombre oficial.</Text>}
+              {municipalityResults.map(option => {
+                const area = [option.region !== option.name && option.region, option.country].filter(Boolean).join(' · ');
+                return <Pressable key={option.code} accessibilityRole="button" accessibilityLabel={option.name + ' · ' + area}
+                  onPress={() => chooseMunicipality(option)}
+                  style={({pressed}) => [styles.municipalityRow, pressed && {backgroundColor: palette.backgroundMuted}]}>
+                  <Ionicons name="location-outline" color={palette.primary} size={18} />
+                  <View style={styles.municipalityText}>
+                    <Text style={styles.fieldLabel}>{option.name}</Text>
+                    <Text style={styles.fieldHelper}>{area}</Text>
+                  </View>
+                </Pressable>;
+              })}
+            </View>}
           </View>
         </ProfileEditorSection>
 
@@ -2263,16 +2342,16 @@ export function SpecialistProfileScreen() {
                   <Text style={styles.fieldLabel}>Dirección de la consulta</Text>
                   <Text style={styles.fieldHelper}>
                     {profileData.locationVisibleToPatients
-                      ? 'Visible para clientes que reserven sesiones presenciales'
+                      ? 'Esta dirección puede verse en tu perfil público antes de reservar.'
                       : 'La ubicación sigue oculta para los pacientes.'}
                   </Text>
-                  <AddressAutocomplete
+                  <AddressAutocomplete international
                     onTextChange={value => editOfficeAddress('officeAddress', value)}
                     value={profileData.officeAddress}
                     placeholder="Buscar dirección..."
                     onAddressSelect={(details) => {
                       updateField('officeAddress', details.address);
-                      updateField('officeCity', details.city);
+                      searchCity(details.city, details.country, details.postalCode);
                       updateField('officePostalCode', details.postalCode);
                       updateField('officeCountry', details.country);
                       updateField('officeLat', details.lat);
@@ -2283,23 +2362,18 @@ export function SpecialistProfileScreen() {
 
                 <View style={styles.formRow}>
                   <View style={styles.formFieldHalf}>
-                    {renderFormField(
-                      'Ciudad',
-                      profileData.officeCity,
-                      (text) => editOfficeAddress('officeCity', text),
-                      { placeholder: 'Madrid' }
-                    )}
+                    <Text style={styles.fieldLabel}>País</Text>
+                    <Text style={styles.fieldHelper}>{profileData.officeCountry === 'Spain' ? 'España' : profileData.officeCountry}</Text>
                   </View>
                   <View style={styles.formFieldHalf}>
                     {renderFormField(
                       'Código postal',
                       profileData.officePostalCode,
                       (text) => editOfficeAddress('officePostalCode', text),
-                      { placeholder: '28001', keyboardType: 'numeric' }
+                      { placeholder: 'Código postal' }
                     )}
                   </View>
                 </View>
-                {renderFormField('País', profileData.officeCountry, country => editOfficeAddress('officeCountry', country))}
               </View>
 
               {/* Map Preview */}
@@ -3397,6 +3471,12 @@ function createStyles(
 
   // ===== FORM FIELDS =====
   formField: { marginBottom: 14 },
+  municipalityRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44,
+    paddingVertical: spacing.xs, paddingHorizontal: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.border,
+  },
+  municipalityText: { flex: 1 },
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',

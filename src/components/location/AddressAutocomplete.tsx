@@ -42,6 +42,7 @@ interface Prediction {
 
 interface AddressAutocompleteProps {
   localityOnly?: boolean;
+  international?: boolean;
   onTextChange?: (text: string) => void;
   value: string;
   onAddressSelect: (details: AddressDetails) => void;
@@ -119,6 +120,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
   value,
   onAddressSelect,
   localityOnly = false,
+  international = false,
   onTextChange,
   placeholder = 'Buscar dirección...',
   label,
@@ -231,7 +233,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
           await placesLibrary.AutocompleteSuggestion.fetchAutocompleteSuggestions({
             input,
             ...(localityOnly ? { includedPrimaryTypes: ['(cities)'] } : {}),
-            includedRegionCodes: ['es'],
+            ...(international ? {} : { includedRegionCodes: ['es'] }),
             language: 'es',
             region: 'es',
             sessionToken: sessionTokenRef.current,
@@ -262,7 +264,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
         setIsLoading(false);
       }
     },
-    [isReady, localityOnly, updateDropdownPosition],
+    [isReady, localityOnly, international, updateDropdownPosition],
   );
 
   const handleInputChange = useCallback(
@@ -325,7 +327,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
               getComponent('administrative_area_level_2') ||
               '',
             postalCode: getComponent('postal_code') || '',
-            country: getComponent('country') || 'España',
+            country: getComponent('country') || (international ? '' : 'España'),
             lat: location?.lat() ?? 0,
             lng: location?.lng() ?? 0,
           });
@@ -337,7 +339,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
         }
       })();
     },
-    [onAddressSelect, resetSessionToken],
+    [international, onAddressSelect, resetSessionToken],
   );
 
   const handleClear = useCallback(() => {

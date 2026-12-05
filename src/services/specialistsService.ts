@@ -187,7 +187,7 @@ export interface PublicSpecialistDirectoryCard extends PublicSpecialistCard {
 }
 
 export interface PublicSpecialistDirectoryFilters {
-  city?: 'barcelona';
+  city?: 'barcelona' | 'madrid';
   region?: 'cataluna';
   minExperienceYears?: number;
   minAge?: number;
