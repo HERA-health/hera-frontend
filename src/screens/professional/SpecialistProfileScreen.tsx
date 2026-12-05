@@ -2336,7 +2336,7 @@ export function SpecialistProfileScreen() {
               ? <MunicipalityCountry name={profileData.officeCountry} /> : undefined,
             helperText: profileData.offersInPerson
               ? 'Elige el municipio donde está tu consulta presencial.'
-              : 'Si trabajas en una localidad española, tu perfil puede aparecer en las páginas de tu ciudad o comunidad, aunque solo atiendas online.',
+              : 'Añadir tu ciudad puede ayudar a que nuevos pacientes encuentren tu perfil, aunque solo atiendas online.',
           })}
           {municipalitySearch && municipalitySearch.text.trim().length < 2 && <Text style={styles.fieldHelper}>Escribe al menos dos letras y elige una localidad.</Text>}
           {municipalitySearch && municipalitySearch.text.trim().length >= 2 && <View style={styles.formField}>
