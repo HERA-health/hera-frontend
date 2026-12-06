@@ -72,7 +72,7 @@ export const isPublicDiscoveryRequest = (url = '', method = 'get'): boolean => {
     '/specialists/search', '/specialists/directory/search',
   ].includes(path);
   if (verb !== 'get' && verb !== 'head') return false;
-  return /^\/specialists(?:\/(?:featured|directory|profile-options)|\/public\/[^/]+|\/[^/]+\/(?:available-slots|packages)|\/[^/]+\/certificates\/[^/]+\/document)?$/.test(path)
+  return /^\/specialists(?:\/(?:featured|map|directory|profile-options)|\/public\/[^/]+|\/[^/]+\/(?:available-slots|packages)|\/[^/]+\/certificates\/[^/]+\/document)?$/.test(path)
     || /^\/reviews\/specialist\/[^/]+$/.test(path)
     || /^\/hera-commissions\/directory-entry\/[^/]+$/.test(path);
 };

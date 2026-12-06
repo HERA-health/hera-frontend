@@ -1,0 +1,49 @@
+.cm-surface {
+  --cm-sea: #d8e9e9;
+  --cm-paper: #fffdf8;
+  --cm-ink: #00546a;
+  --cm-muted: #526561;
+  --cm-rule: #c5d3cf;
+  --cm-pin: #006884;
+  --cm-halo: #f9f8ed;
+  position: relative; isolation: isolate; overflow: hidden; width: 100%;
+  font-family: HeraSans, system-ui, sans-serif;
+}
+.cm-surface.cm-dark {
+  --cm-sea: #263c40; --cm-paper: #333831; --cm-ink: #d1e8e7;
+  --cm-muted: #c0cbc0; --cm-rule: #626e64; --cm-pin: #83d2df; --cm-halo: #363b34;
+}
+.cm-map { height: 100%; background: var(--cm-sea); font-family: inherit; }
+.cm-controls { position: absolute; z-index: 850; top: 12px; right: 12px; display: grid; gap: 7px; }
+.cm-controls button {
+  border: 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+  background: var(--cm-paper); color: var(--cm-ink); cursor: pointer; font: 24px/1 system-ui, sans-serif;
+}
+.cm-controls > button, .cm-zoom { border: 1px solid var(--cm-rule); border-radius: 12px; overflow: hidden; }
+.cm-zoom button + button { border-top: 1px solid var(--cm-rule); }
+.cm-controls button:disabled { opacity: .6; cursor: default; }
+.cm-controls svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.cm-surface :focus-visible { outline: 3px solid var(--cm-ink); outline-offset: -3px; }
+.cm-marker { display: grid !important; place-items: center; background: transparent; border: 0; border-radius: 50%; }
+.cm-marker span {
+  width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%;
+  background: var(--cm-pin); border: 2.5px solid var(--cm-paper); box-shadow: 0 1px 5px #25484666;
+}
+.cm-nearby span { outline: 3px solid color-mix(in srgb, var(--cm-pin) 30%, transparent); }
+.cm-label { pointer-events: none; background: none; border: none; white-space: nowrap; color: var(--cm-muted); }
+.cm-label span {
+  position: absolute; transform: translate(-50%, -50%); line-height: 1.15;
+  text-shadow: -1px 0 2px var(--cm-halo), 1px 0 2px var(--cm-halo), 0 1px 2px var(--cm-halo);
+}
+.cm-country { font: bold 12px HeraSans, system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
+.cm-region { font: 13px HeraSans, system-ui, sans-serif; color: var(--cm-ink); }
+.cm-province { font: 11px HeraSans, system-ui, sans-serif; color: var(--cm-ink); letter-spacing: .045em; text-transform: uppercase; }
+.cm-city { font: 12px HeraSans, system-ui, sans-serif; }
+.cm-sea { font: italic 15px Georgia, serif; }
+.cm-surface .leaflet-popup-content-wrapper, .cm-surface .leaflet-popup-tip { background: var(--cm-paper); color: var(--cm-ink); }
+.cm-surface .leaflet-popup-content { min-width: 155px; margin: 15px 25px 14px 15px; font: 15px/1.4 HeraSans, system-ui, sans-serif; }
+.cm-surface .leaflet-popup-content .cm-approximate { margin: 0 0 8px; color: var(--cm-muted); font-size: 13px; }
+.cm-entry + .cm-entry { border-top: 1px solid var(--cm-rule); margin-top: 10px; padding-top: 9px; }
+.cm-entry a { display: inline-block; padding: 7px 0; font-weight: bold; color: var(--cm-ink); }
+.cm-surface .leaflet-control-attribution { background: var(--cm-paper); color: var(--cm-muted); font: 10px/1.5 HeraSans, system-ui, sans-serif; }
+.cm-surface .leaflet-control-attribution a { color: inherit; white-space: nowrap; }

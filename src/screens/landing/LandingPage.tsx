@@ -106,6 +106,11 @@ const FeaturedSpecialistsSection = createWebDeferredComponent<FeaturedSpecialist
     exportName: 'FeaturedSpecialistsSection',
   }
 );
+const ConsultationMapSection = createWebDeferredComponent<Pick<FeaturedSpecialistsSectionProps, 'onOpenSpecialist' | 'onViewAll'>>(
+  () => require('./map/ConsultationMapSection'),
+  () => import('./map/ConsultationMapSection'),
+  { displayName: 'DeferredConsultationMapSection', exportName: 'ConsultationMapSection' }
+);
 const TrustIndicatorsSection = createWebDeferredComponent<DeferredSectionProps>(
   () => require('./components/TrustIndicatorsSection'),
   () => import('./components/TrustIndicatorsSection'),
@@ -472,6 +477,7 @@ export const LandingPage: React.FC = () => {
                 onQuestionnaire={() => navigation.navigate('Questionnaire')}
               />
             </View>
+            <ConsultationMapSection onOpenSpecialist={handleOpenPublicSpecialist} onViewAll={navigateToSpecialists} />
 
             <View
               nativeID={LANDING_SECTION_NATIVE_IDS.howItWorks}

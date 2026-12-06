@@ -100,6 +100,9 @@ jest.mock('../../../services/analyticsService', () => ({
 jest.mock('../components/FeaturedSpecialistsSection', () => ({
   FeaturedSpecialistsSection: () => null,
 }));
+jest.mock('../map/ConsultationMapSection', () => ({
+  ConsultationMapSection: () => null,
+}));
 
 jest.mock('react-native-reanimated', () => {
   const Reanimated = require('react-native-reanimated/mock');

@@ -95,7 +95,7 @@ describe('general rate limit transport recovery', () => {
   });
 
   const publicRoutes = [
-    ['/specialists', 'get'], ['/specialists/featured', 'get'],
+    ['/specialists', 'get'], ['/specialists/featured', 'get'], ['/specialists/map', 'get'],
     ['/specialists/directory/?page=2', 'get'], ['/specialists/profile-options', 'get'],
     ['/specialists/public/public-slug', 'get'], ['/specialists/id/available-slots?date=2026-10-27', 'get'],
     ['/specialists/id/packages', 'get'], ['/specialists/id/certificates/cert/document', 'get'],
