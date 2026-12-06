@@ -39,7 +39,7 @@ test("five distinct professional intents with crawlable actions and a single mai
       assert.match(html, /href="#proteccion-de-datos"/);
       assert.ok(html.includes('href="/legal/condiciones-profesionales"') && html.includes('href="/legal/privacidad"'));
     }
-    assert.match(html, /class="pro-mail" href="mailto:herahealthtech@gmail.com"/);
+    assert.doesNotMatch(html, /mailto:/);
     titles.add(page.title);
     assert.match(html, /Datos de demostración/);
     if (id !== "directory") assert.match(html, /width="1600" height="1000"/);

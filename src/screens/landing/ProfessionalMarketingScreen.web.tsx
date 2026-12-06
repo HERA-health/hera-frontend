@@ -2,6 +2,7 @@ import { getSubscriptionCatalog } from "../../services/subscriptionService";
 import { catalogOffer, publicOfferSchema, type PublicOffer } from "../../seo/subscriptionCatalog";
 import { takePublicBootstrap } from "../../seo/publicData";
 import { FooterSection } from './components/FooterSection';
+import { ProfessionalContact } from './components/ProfessionalContact';
 import { useProfessionalDemo } from "./useProfessionalDemo.web";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -241,6 +242,7 @@ export function PublicMarketingDocument({
       >
         <style>{professionalCss}</style>
         <div dangerouslySetInnerHTML={markup} />
+        <ProfessionalContact />
         <FooterSection
           professionalActionLabel={isAuthenticated ? 'Mi espacio' : 'Crear cuenta profesional'}
           professionalActionHref={isAuthenticated ? '/acceso' : professionalRegisterHref}

@@ -1,6 +1,5 @@
 import { professionalSceneCss } from "./professionalSceneStyles";
 import type { PublicOffer } from "./subscriptionCatalog";
-import { professionalContactCss, professionalContactHtml } from "./professionalContact";
 import { landingIcons } from "./landingIcons";
 import {
   professionalPages,
@@ -233,9 +232,9 @@ html[data-hera-theme=dark] .choice-calendar{background-image:url('/marketing/pro
 @media(max-width:760px){
 .pro-choices,.directory-steps ol{grid-template-columns:minmax(0,1fr);gap:16px}.choice-copy{padding:17px 20px}.choice-art{height:120px}.demo-bar{padding:10px 14px}.profile-person{gap:12px}.profile-person img{width:65px;height:74px}}
 @media(prefers-reduced-motion:reduce){.public-surface *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-` + professionalSceneCss + professionalContactCss + calendarSelectionCss + featureSelectionCss;
+` + professionalSceneCss + calendarSelectionCss + featureSelectionCss;
 export const professionalFrame = (body: string, pageClass = "") =>
-  `<div class="public-surface pro-page ${pageClass}">${publicHeaderHtml()}<main>${body}</main>${professionalContactHtml}</div>`;
+  `<div class="public-surface pro-page ${pageClass}">${publicHeaderHtml()}<main>${body}</main></div>`;
 export const professionalRegisterHref = "/register?userType=PROFESSIONAL";
 const primaryLink = (guest: boolean, className = "pub-button") =>
   `<a class="${className}" href="${guest ? professionalRegisterHref : "/planes"}">${guest ? "Crear mi cuenta profesional" : "Ver planes y precios"} <span aria-hidden="true">→</span></a>`;

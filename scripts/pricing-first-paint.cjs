@@ -36,7 +36,6 @@ const previewCss = `
 `;
 
 module.exports = function pricingFirstPaint(shell, { apiUrls, localHostname, header, themeBoot, navigationCss, offer, copy, light, dark }) {
-  const { professionalContactCss, professionalContactHtml } = require("../.seo-build/seo/professionalContact");
   const safeJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
   const { startPricingCatalog } = require('../.seo-build/seo/initialPricingCatalog');
   const { directoryFee, storageLabel, startingMonthlyPrice } = require('../.seo-build/seo/subscriptionCatalog');
@@ -60,8 +59,8 @@ module.exports = function pricingFirstPaint(shell, { apiUrls, localHostname, hea
     <section class="price-directory"><div class="price-copy"><span class="price-label">${copy.directoryLabel}</span><h2>${copy.directoryTitle}</h2><p>${copy.directoryIntro}</p><strong class="price-directory-terms">${copy.directoryTerms}</strong><a class="price-compare" href="#pricing-subscription-heading">${copy.compareLabel}</a></div>
     <div class="price-copy price-commissions"><strong>${copy.commissionTitle}</strong><div class="price-rates">${rates}</div><p class="price-note">${copy.commissionNote}</p></div>
     <div class="price-includes"><div class="price-capacity"><span aria-hidden="true">📁</span><strong class="price-storage">Almacenamiento</strong></div><p class="price-note">${copy.includes}</p></div><a class="pub-button price-register" href="/register?userType=PROFESSIONAL">Crear mi cuenta profesional</a><p class="price-scope price-note"></p></section>
-    </main>${professionalContactHtml}</div>`;
-  return shell.replace('</head>', themeBoot + preload + '<style>' + navigationCss + previewCss + professionalContactCss +
+    </main></div>`;
+  return shell.replace('</head>', themeBoot + preload + '<style>' + navigationCss + previewCss +
     ':root{--price-border:' + light.borderLight + '}html[data-hera-theme=dark]{--price-border:' + dark.borderLight +
     '}</style><noscript><style>#pricing-first-paint{display:none}</style></noscript></head>')
     .replace('<div id="root"></div>',preview + showTerms + '<div id="root"></div>');
