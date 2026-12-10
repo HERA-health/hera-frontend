@@ -25,7 +25,9 @@ let mockAdmin = false;
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
   useRoute: () => mockRoute,
+  useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]),
 }));
+jest.mock('../../../services/directoryContinuityService', () => ({ listCases: async () => ({ items: [], hasMore: false }) }));
 jest.mock('../../../contexts/ThemeContext', () => ({
   useTheme: () => ({ theme: require('../../../constants/theme').lightTheme }),
 }));

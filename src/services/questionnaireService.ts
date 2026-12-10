@@ -91,6 +91,7 @@ export const listAdvice = async (admin = false) =>
 export const sendAdvice = async (
   input: {
     submissionId: string;
+    continuityId?: string;
     reason: string;
     message: string;
     specialistId?: string;

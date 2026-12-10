@@ -59,7 +59,9 @@ test('recommendations opens the questionnaire when it is missing, without changi
   render(<SpecialistsScreen />);
   await screen.findByText('Elena Martín');
   fireEvent.press(screen.getByText('Ver recomendaciones'));
-  expect(mockNavigate).toHaveBeenCalledWith('Questionnaire');
+  const [destination, params] = mockNavigate.mock.lastCall ?? [];
+  expect(destination).toBe('Questionnaire');
+  expect(params).toBeUndefined();
 });
 
 test('explicit exploration never redirects a linked patient and offers a quiet return action', async () => {

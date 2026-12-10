@@ -1,3 +1,5 @@
+import { paymentAmount } from '../../services/sessionPaymentService';
+import { ProfessionalDirectoryReturn } from '../../screens/specialists/DirectoryContinuity';
 import { SESSION_PAYMENTS_VISIBLE } from '../../config/sessionPayments';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNavigationProp } from '../../constants/types';
@@ -264,6 +266,7 @@ export function AppointmentDetailSheet({
                   ) : null}
                 </View>
 
+                {mode === 'professional' && !isClinicManagedProfessionalSession && professionalSession && ['CONFIRMED','PENDING'].includes(professionalSession.status) && professionalSession.actions?.canCancel ? <ProfessionalDirectoryReturn clientId={professionalSession.clientId} sessionId={professionalSession.id} paymentId={professionalSession.paymentBooking?.id} onDone={onRetry} /> : null}
                 <Section title="Horario" icon="time-outline">
                   <InfoRow label="Fecha" value={formatDate(detail.date)} />
                   <InfoRow label="Hora" value={formatTimeRange(detail.date, duration)} />
@@ -291,6 +294,15 @@ export function AppointmentDetailSheet({
                   ) : null}
                 </Section>
 
+                {mode === 'professional' && professionalSession?.networkShare ? (
+                  <Section title="Red profesional" icon="people-outline">
+                    <InfoRow label="Acuerdo" value={'Versión ' + professionalSession.networkShare.version + ' · ' + professionalSession.networkShare.percentBps / 100 + '%'} />
+                    <InfoRow label="Comisión" value={paymentAmount(professionalSession.networkShare.originCents)} />
+                    <InfoRow label="Liquidado" value={paymentAmount(professionalSession.networkShare.settledCents)} />
+                    {professionalSession.networkShare.recipientCents !== null && <InfoRow label="Por atención" value={paymentAmount(professionalSession.networkShare.recipientCents)} />}
+                    <Button variant="outline" size="small" onPress={() => { onClose(); navigation.navigate('Collaborations', { id: professionalSession.networkShare!.agreementId, tab:'sessions' }); }}>Ver reparto de las sesiones</Button>
+                  </Section>
+                ) : null}
                 {SESSION_PAYMENTS_VISIBLE && professionalSession?.paymentBooking && <Button variant="outline" onPress={() => { onClose(); navigation.navigate('SessionPayment', { bookingId: professionalSession.paymentBooking!.id }); }}>Ver cobro, devoluciones y documentos</Button>}
                 <Section title="Precio" icon="cash-outline">
                   <InfoRow label="Importe" value={formatMoney(priceAmount, priceCurrency ?? 'EUR')} />
@@ -363,6 +375,7 @@ export function AppointmentDetailSheet({
                   </>
                 ) : (
                   <>
+
                     {!isClinicManagedProfessionalSession && professionalSession?.status === 'PENDING' && professionalSession.actions?.canConfirm && onConfirm ? <Button variant="primary" size="small" onPress={onConfirm} disabled={processing}>Confirmar</Button> : null}
                     {!isClinicManagedProfessionalSession && ['PENDING', 'CONFIRMED'].includes(professionalSession?.status ?? '') && professionalSession?.actions?.canCancel && onCancel ? <Button variant="outline" size="small" onPress={onCancel} disabled={processing}>{professionalSession.status === 'PENDING' ? 'Rechazar' : 'Cancelar cita'}</Button> : null}
                     {!isClinicManagedProfessionalSession && professionalSession?.status === 'CONFIRMED' && professionalSession.actions?.canModifySchedule && onReschedule ? <Button variant="outline" size="small" onPress={onReschedule} disabled={processing}>Modificar horario</Button> : null}

@@ -4,7 +4,7 @@ import { getProvenanceLabel } from '../../screens/professional/components/agenda
 test('patient provenance labels retain acquisition and additional relationship context', () => {
   expect(patientOriginLabel('HERA_DIRECTORY')).toBe('Directorio HERA');
   expect(patientOriginLabel('SPECIALIST_INVITED')).toBe('Cartera propia');
-  expect(patientOriginLabel('PROFESSIONAL_REFERRAL')).toBe('Cartera propia · Derivación');
+  expect(patientOriginLabel('PROFESSIONAL_REFERRAL')).toBe('Recibido por derivación');
   expect(patientOriginLabel('UNKNOWN')).toBe('Procedencia pendiente');
   expect(patientOriginLabel(undefined)).toBe('Procedencia pendiente');
   expect(getProvenanceLabel('DIRECTORY', ['COLLABORATION'])).toBe('Directorio HERA · Colaboración');

@@ -95,6 +95,10 @@ export function ProfessionalAgendaToolbar(props: Props) {
         </AnimatedPressable>
       </View>
     </View>
+    {!props.isMobile && <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:12,paddingHorizontal:20,paddingBottom:8}}>
+      <Text style={{color:theme.textSecondary,fontSize:12,fontFamily:theme.fontSansSemiBold}}>Procedencia</Text>
+      {([{value:'OWN',label:'Cartera propia',color:theme.agendaProvenance.own.border},{value:'DIRECTORY',label:'Directorio HERA',color:theme.agendaProvenance.directory.border},{value:'REFERRAL',label:'Derivación',color:theme.agendaProvenance.referral.border}] as const).map(item=><AnimatedPressable key={item.value} accessibilityRole="button" accessibilityLabel={'Filtrar agenda por '+item.label} accessibilityState={{selected:props.originFilter===item.value}} onPress={()=>props.onChangeOrigin(props.originFilter===item.value?'ALL':item.value)} style={{flexDirection:'row',gap:6,alignItems:'center',paddingHorizontal:6,minHeight:28,borderRadius:6,backgroundColor:props.originFilter===item.value?theme.primaryMuted:theme.bg}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:item.color}}/><Text style={{fontSize:12,color:theme.textPrimary,fontFamily:theme.fontSans}}>{item.label}</Text></AnimatedPressable>)}
+    </View>}
     {filtersOpen ? <View style={[styles.filters, { borderColor: theme.borderLight }]}>
       <View style={styles.filter}><Text style={[text, { fontSize: 12 }]}>Procedencia</Text><SimpleDropdown options={ORIGIN_FILTER_OPTIONS} value={props.originFilter} onSelect={props.onChangeOrigin} accessibilityLabel="Procedencia" presentation="portal" optionsMinWidth={240} selectionIndicator="radio" /></View>
       <View style={styles.filter}><Text style={[text, { fontSize: 12 }]}>Estado</Text><SimpleDropdown options={STATUS_FILTER_OPTIONS} value={props.statusFilter} onSelect={props.onChangeStatus} accessibilityLabel="Estado" presentation="portal" optionsMinWidth={190} selectionIndicator="radio" /></View>

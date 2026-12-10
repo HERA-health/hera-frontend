@@ -43,6 +43,7 @@ export const lightTheme = {
 
   agendaProvenance: {
     directory: { background: '#DDEFF5', border: '#006884', text: '#00546A' },
+    referral: { background: '#EFE8F7', border: '#83619C', text: '#58406C' },
     own: { background: '#E2EDDD', border: '#527647', text: '#38532F' },
   },
 
@@ -159,6 +160,7 @@ export const darkTheme: typeof lightTheme = {
 
   agendaProvenance: {
     directory: { background: '#193C48', border: '#65BDD4', text: '#C2E8F2' },
+    referral: { background: '#392C43', border: '#C3A8D9', text: '#E7D9F0' },
     own: { background: '#303F2A', border: '#A2BD87', text: '#DFECCE' },
   },
 

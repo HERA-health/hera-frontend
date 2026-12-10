@@ -123,7 +123,7 @@ const groupIcons: Record<string, ChoiceIcon> = {
   life: 'leaf-outline',
   growth: 'sparkles-outline',
 };
-export function QuestionnaireScreen() {
+export function QuestionnaireScreen({ route }: { route?: { params?: RootStackParamList['Questionnaire'] } } = {}) {
   const { theme } = useTheme();
   const { user } = useAuth();
   const navigation =
@@ -392,7 +392,8 @@ export function QuestionnaireScreen() {
       }
     }
     if (!definition) return;
-    draft.prepare(definition.noticeVersion);
+    if (route?.params?.continuityId) draft.prepare(definition.noticeVersion, route.params.continuityId);
+    else draft.prepare(definition.noticeVersion);
     if (!user) navigation.navigate(destination, { userType: 'CLIENT' });
   };
   const check = (label: string, checked: boolean, toggle: () => void) => (

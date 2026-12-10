@@ -76,6 +76,7 @@ interface ApiResponse<T> {
 }
 
 interface CreateSessionRequest {
+  continuityId?: string;
   patientIdentity?: { firstName: string; lastName: string };
   billing?: PackageBilling;
   paymentAcceptance?: PaymentAcceptance;

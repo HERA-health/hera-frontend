@@ -21,7 +21,7 @@ import * as payments from "../../services/sessionPaymentService";
 import { usePaymentPolling } from "../../components/payments/usePaymentPolling";
 
 export function SessionPaymentScreen() {
-  const { bookingId } = useRoute<AppRouteProp<"SessionPayment">>().params;
+  const { bookingId, continuityId } = useRoute<AppRouteProp<"SessionPayment">>().params;
   const navigation = useNavigation<AppNavigationProp>();
   const { user } = useAuth();
   const [recoverAsGuest, setRecoverAsGuest] = useState(false);
@@ -142,14 +142,14 @@ export function SessionPaymentScreen() {
               user?.type === "professional"
                 ? navigation.navigate("ProfessionalPayments")
                 : user
-                  ? navigation.navigate("Sessions")
+                  ? continuityId ? navigation.navigate("MatchingAdvice", { continuityId }) : navigation.navigate("Sessions")
                   : navigation.navigate("Landing")
             }
           >
             {user?.type === "professional"
               ? "Volver a Cobros"
               : user
-                ? "Volver a mis citas"
+                ? continuityId ? "Volver a mi cambio de profesional" : "Volver a mis citas"
                 : "Volver al inicio"}
           </Button>
           <Text style={[textStyle, { alignSelf: "center", fontSize: 13 }]}>

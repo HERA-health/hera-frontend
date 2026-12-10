@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { ReferralStatus } from '../../services/referralService';
 
-export const referralStatusLabels: Record<ReferralStatus, string> = { DRAFT: 'Borrador', PENDING_PATIENT: 'Pendiente de tu paciente', PENDING_RECIPIENT: 'Pendiente del receptor', ACCEPTED: 'Aceptada', REJECTED: 'Rechazada', CANCELLED: 'Cancelada', EXPIRED: 'Caducada' };
+export const referralStatusLabels: Record<ReferralStatus, string> = { DRAFT: 'Borrador', PENDING_PATIENT: 'Pendiente de tu paciente', PENDING_RECIPIENT: 'Pendiente del receptor', ACCEPTED: 'Aceptada', REJECTED: 'Rechazada', CANCELLED: 'Cancelada', EXPIRED: 'Caducada', FINISHED: 'Finalizada' };
 export const money = (cents: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'medium', timeStyle: 'short' }) : '';
 export function ReferralField({ label, required, hint, error, inputRef, ...props }: TextInputProps & { label: string; required?: boolean; hint?: string; error?: string; inputRef?: React.Ref<TextInput> }) {

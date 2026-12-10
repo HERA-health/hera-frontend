@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { getNetworkMetrics } from '../../../services/collaborationService';
 import { DashboardScreen } from '../DashboardScreen';
 import { getStatistics, StatisticsData } from '../../../services/statisticsService';
 import { integerChartAxis } from '../../../components/professional/statistics/StatisticsCharts';
@@ -16,7 +17,8 @@ it('uses distinct integer ticks that cover small, fractional and negative moneta
   expect(integerChartAxis([0, 50]).ticks).toEqual([0, 20, 40, 60]);
 });
 
-jest.mock('@react-navigation/native', () => ({ useFocusEffect: (effect: () => void | (() => void)) => {
+jest.mock('../../../services/collaborationService',()=>({getNetworkMetrics:jest.fn()}));
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn() }), useFocusEffect: (effect: () => void | (() => void)) => {
   const ReactModule = jest.requireActual<typeof React>('react'); ReactModule.useEffect(effect, [effect]);
 } }));
 jest.mock('../../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: jest.requireActual('../../../constants/theme').lightTheme, isDark: false }) }));
@@ -36,7 +38,7 @@ jest.mock('../../../services/dashboardService', () => {
     notifyProfessionalHomeChanged: () => listeners.forEach(listener => listener()),
   };
 });
-jest.mock('../../../services/statisticsService', () => ({ getStatistics: jest.fn() }));
+jest.mock('../../../services/statisticsService', () => ({ getStatistics: jest.fn(), getOriginBreakdown: jest.fn(async()=>({buckets:[],rows:[]})) }));
 
 const fixture: StatisticsData = {
   period: { period: 'month', year: 2026, month: 10, timeZone: 'Europe/Madrid', start: '2026-09-30T22:00:00Z', end: '2026-10-31T23:00:00Z',
@@ -60,6 +62,18 @@ it('renders all planned blocks and preserves secondary information', async () =>
   expect(view.getByText('↗ +24%')).toBeTruthy();
   fireEvent.press(view.getByLabelText('1 de octubre: 80,00 € cobrados · 2 sesiones completadas'));
   expect(view.getByText('1 de octubre · 80,00 € cobrados · 2 sesiones completadas')).toBeTruthy();
+});
+
+it('opens network statistics for the selected period independently of the general indicators', async () => {
+  jest.mocked(getNetworkMetrics).mockResolvedValue({partners:[],totals:[],months:[]});
+  const view = render(<DashboardScreen />);
+  await view.findByText('Ingresos cobrados');
+  fireEvent.press(view.getByLabelText('Ver estadísticas de la red profesional'));
+  await view.findByText('Sin actividad para los filtros seleccionados.');
+  expect(getNetworkMetrics).toHaveBeenCalledWith(expect.objectContaining({from:expect.stringMatching(/^\d{4}-\d{2}$/)}));
+  expect(view.queryByText('Ingresos cobrados')).toBeNull();
+  fireEvent.press(view.getByLabelText('Ver estadísticas generales'));
+  expect(view.getByText('Ingresos cobrados')).toBeTruthy();
 });
 
 it('keeps filters available on failure and retries the selected period', async () => {

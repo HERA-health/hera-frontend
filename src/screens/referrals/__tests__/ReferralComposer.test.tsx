@@ -3,9 +3,10 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ReferralComposer } from '../ReferralComposer';
 import * as service from '../../../services/referralService';
+import { getReferralCandidate, listEligibleAgreements } from '../../../services/collaborationService';
 import { getProfileOptions } from '../../../services/profileDiscoveryService';
 jest.mock('../../../services/referralService', () => ({ getReferralDirectoryOptions: jest.fn(), searchReferralDirectory: jest.fn(), createReferral: jest.fn(), editReferral: jest.fn() }));
-jest.mock('../../../services/collaborationService', () => ({ getReferralCandidate: jest.fn() }));
+jest.mock('../../../services/collaborationService', () => ({ getReferralCandidate: jest.fn(), listEligibleAgreements: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-command' }));
 jest.mock('../../../components/common/AnimatedPressable', () => ({
   AnimatedPressable: ({ children, onPress, accessibilityLabel, accessibilityRole, accessibilityState, disabled }: {
@@ -19,8 +20,13 @@ jest.mock('../../../components/common/AnimatedPressable', () => ({
 const profiles: service.ReferralCandidate[] = ['A', 'B', 'C', 'D'].map(id => ({ id, user: { name: `Profesional ${id}` }, publicSlug: null, specialization: 'Psicología', professionalType: null, pricePerSession: 60, languagesSpoken: ['spanish'], verificationStatus: 'VERIFIED', referralCapabilities: ['Adultos'], referralExclusions: [] }));
 const search = jest.mocked(service.searchReferralDirectory);
 const options = jest.mocked(service.getReferralDirectoryOptions);
-const save = jest.mocked(service.createReferral);
-const setup = () => render(<ReferralComposer clientId="patient-test" access={{}} onSaved={jest.fn()} onCancel={jest.fn()} />);
+const save = jest.mocked(service.editReferral);
+const legacy: service.ReferralDetail = {
+  id: 'legacy', revision: 1, purpose: 'TRANSFER', status: 'DRAFT', role: 'ORIGIN', origin: { id: 'origin', name: 'Sara' },
+  recipientId: null, client: { id: 'patient-test', name: 'Paciente' }, content: null, candidates: [], documents: [], authorizedAt: null, withdrawnAt: null,
+  acceptedAt: null, expiresAt: null, careContextId: null, agreementVersionId: null, previousId: null, milestones: { visible: false, booked: false, attended: false }, events: [], deliveries: [],
+};
+const setup = () => render(<ReferralComposer initial={legacy} clientId="patient-test" access={{}} onSaved={jest.fn()} onCancel={jest.fn()} />);
 beforeEach(() => {
   jest.clearAllMocks();
   options.mockResolvedValue({ specializations: ['Psicología'], languages: ['spanish'], capabilities: ['Adultos'] });
@@ -77,15 +83,25 @@ test('retries unavailable options without losing the explanation', async () => {
   await screen.findByLabelText('Especialidad');
   expect(screen.getByLabelText('Explicación para el paciente *').props.value).toBe('Se conserva');
 });
+test('offers the public directory for psychiatry without starting a private proposal', async () => {
+  jest.mocked(listEligibleAgreements).mockResolvedValueOnce({ items: [], hasMore: false, directoryOnly: true });
+  const openDirectory = jest.fn();
+  render(<ReferralComposer clientId="patient" access={{ clinicalToken: 'test' }} onCancel={jest.fn()} onSaved={jest.fn()} onOpenDirectory={openDirectory} />);
+  fireEvent.press(await screen.findByText('Explorar el Directorio'));
+  expect(openDirectory).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/No tienes acuerdos vigentes/)).toBeNull();
+});
+
 test('saves the proposal and selected profile without copying search filters into clinical content', async () => {
   const onSaved = jest.fn();
-  save.mockResolvedValueOnce({ id: 'draft-test' });
+  jest.mocked(listEligibleAgreements).mockResolvedValueOnce({ items: [{ id: 'version', name: 'María', number: 1, originShareBps: 4000, validUntil: '2027-01-01', scope: 'Consulta' }], hasMore: false });
+  jest.mocked(getReferralCandidate).mockResolvedValueOnce(profiles[0]);
+  jest.mocked(service.createReferral).mockResolvedValueOnce({ id: 'draft-test' });
   render(<ReferralComposer clientId="patient-test" access={{}} onSaved={onSaved} onCancel={jest.fn()} />);
-  await screen.findByLabelText('Idioma');
+  fireEvent.press(await screen.findByText('Seleccionar a María'));
+  await waitFor(() => expect(getReferralCandidate).toHaveBeenCalledWith('version'));
   fireEvent.changeText(screen.getByLabelText('Explicación para el paciente *'), 'Propuesta de prueba');
-  fireEvent.press(screen.getByText('Buscar profesionales'));
-  fireEvent.press(await screen.findByText('Añadir a Profesional A'));
   fireEvent.press(screen.getByText('Guardar borrador'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith('draft-test'));
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'patient-test', candidateIds: ['A'], content: { reason: 'PREFERENCE', explanation: 'Propuesta de prueba', summary: '', needs: '', transition: '' } }), {});
+  expect(service.createReferral).toHaveBeenCalledWith(expect.objectContaining({ agreementVersionId: 'version', clientId: 'patient-test', candidateIds: ['A'], content: { reason: 'PREFERENCE', explanation: 'Propuesta de prueba', summary: '', needs: '', transition: '' } }), {});
 });

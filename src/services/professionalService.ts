@@ -13,7 +13,7 @@ import { notifyProfessionalHomeChanged } from './dashboardService';
 import { z } from 'zod';
 
 export type ClientSource = 'REGISTERED' | 'MANAGED';
-export type ClientProvenanceFilter = 'ALL' | 'DIRECTORY' | 'OWN' | 'UNDETERMINED';
+export type ClientProvenanceFilter = 'ALL' | 'DIRECTORY' | 'OWN' | 'REFERRED' | 'UNDETERMINED';
 export type ClientLifecycleFilter = 'ACTIVE' | 'ARCHIVED' | 'ALL';
 export type ClinicalConsentStatus = 'PENDING' | 'GRANTED' | 'REVOKED';
 export type ClinicalConsentMethod = 'DIGITAL_SIGNATURE' | 'SPECIALIST_ATTESTATION' | 'EMAIL_LINK_OTP';
@@ -132,6 +132,8 @@ export interface Session {
 }
 
 export interface ProfessionalSessionDetail extends Session {
+  privateReferralAvailable?: boolean;
+  networkShare?: { agreementId: string; version: number; percentBps: number; originCents: number; recipientCents: number | null; settledCents: number } | null;
   billingReadiness?: BillingReadiness | null;
   invoiceCompletionIssue?: string | null;
   sessionPhone?: string | null;
@@ -154,6 +156,7 @@ export interface ProfessionalSessionDetail extends Session {
 }
 
 export interface Client {
+  referenceProfessional?: string | null; formalizedAt?: string | null; referralStatus?: string | null;
   activity?: 'ACTIVE' | 'INACTIVE' | 'NO_SESSIONS';
   sessionCount?: number;
   nextSessionDate?: string | null;

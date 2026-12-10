@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowNotice, WorkflowDate, WorkflowHint } from '../referrals/WorkflowUI';
+import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowNotice, WorkflowDate, WorkflowHint, workflow } from '../referrals/WorkflowUI';
 import * as service from '../../services/collaborationService';
 import { getMadridDateKey, parseMadridDateTime } from '../../utils/madridTime';
 import type { UploadAsset } from '../../utils/multipartUpload';
-import { ReferralCard as Card, ReferralField as Field, ReferralText as Text, money, styles } from '../referrals/ReferralElements';
+import { ReferralCard as Card, ReferralCheck, ReferralField as Field, ReferralText as Text, money, styles } from '../referrals/ReferralElements';
 import { type CollaborationRun, toCents } from './CollaborationAgreement';
 
 export function CollaborationInvoiceForm({ collaboration, period, busy, run, onDone, onCancel, generate = false }: { collaboration: service.Collaboration; period: service.CollaborationPeriodDetail; busy: boolean; run: CollaborationRun; onDone: () => Promise<void>; onCancel: () => void; generate?: boolean }) {
@@ -49,7 +49,7 @@ export function CollaborationInvoiceForm({ collaboration, period, busy, run, onD
     <WorkflowNotice>Importe de la colaboración que vas a facturar, antes de impuestos: {money(baseCents)} · Compensación aplicada: {money(period.documentable?.offsetCents ?? 0)}.</WorkflowNotice>
     <WorkflowColumns>
       <Card><WorkflowHeading number="01" title="Documento y emisor" subtitle="Tus datos fiscales como emisor de la factura." />
-        {generate ? <WorkflowHint>Número automático · Fecha de emisión: hoy.</WorkflowHint> : <><Field required label="Número de factura" placeholder="Ej. 2026-001" value={number} onChangeText={setNumber} editable={!busy && defaultsReady} /><WorkflowDate label="Fecha de emisión (AAAA-MM-DD)" value={day} onChangeText={setDay} disabled={busy} /></>}
+        {generate ? <WorkflowHint>Número automático · Fecha de emisión: hoy.</WorkflowHint> : <><Field required label="Número de factura" placeholder="Ej. 2026-001" value={number} onChangeText={setNumber} editable={!busy && defaultsReady} /><WorkflowDate label="Fecha de emisión" value={day} onChangeText={setDay} disabled={busy} /></>}
         {([['issuerName', 'Nombre fiscal de A'], ['issuerTaxId', 'Identificación fiscal de A'], ['issuerAddress', 'Dirección fiscal de A']] as const).map(([key, label]) => <Field required key={key} label={label} value={fields[key]} onChangeText={value => setFields(current => ({ ...current, [key]: value }))} editable={!busy && defaultsReady} maxLength={2000} />)}
       </Card>
       <Card><WorkflowHeading number="02" title="Destinatario y concepto" subtitle="Datos del profesional al que facturas y descripción de la colaboración." />
@@ -60,10 +60,12 @@ export function CollaborationInvoiceForm({ collaboration, period, busy, run, onD
       <View style={{ gap: 16 }}><Field required label="Tratamiento de los impuestos según la factura" value={fields.taxDescription} onChangeText={value => setFields(current => ({ ...current, taxDescription: value }))} multiline maxLength={2000} editable={!busy && defaultsReady} /><Field required label="Importe de impuestos (€)" value={tax} onChangeText={setTax} keyboardType="decimal-pad" editable={!busy && defaultsReady} /></View>
       <View style={{ gap: 16 }}><Field required label="Retención según la factura, o motivo por el que no procede" value={fields.withholdingDescription} onChangeText={value => setFields(current => ({ ...current, withholdingDescription: value }))} multiline maxLength={2000} editable={!busy && defaultsReady} /><Field required label="Importe de retención (€)" value={withholding} onChangeText={setWithholding} keyboardType="decimal-pad" editable={!busy && defaultsReady} /></View>
     </WorkflowColumns>
-    {!generate ? <Button variant="outline" disabled={busy} onPress={() => void run({ action: 'SELECT_INVOICE_PDF' }, async () => { const selected = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true }); if (!selected.canceled) setFile(selected.assets[0]); })}>{file ? file.name || 'PDF seleccionado' : 'Seleccionar PDF privado'}</Button> : <><WorkflowHint>Los impuestos se han precargado desde tu configuración. Revisa su aplicación a esta colaboración y especifica la retención o su ausencia.</WorkflowHint><Button variant="outline" disabled={busy || !defaultsReady} accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }} onPress={() => setConfirmed(value => !value)}>He revisado los datos, impuestos y retenciones y quiero emitir esta factura</Button></>}
+    {!generate ? <Button variant="outline" disabled={busy} onPress={() => void run({ action: 'SELECT_INVOICE_PDF' }, async () => { const selected = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true }); if (!selected.canceled) setFile(selected.assets[0]); })}>{file ? file.name || 'PDF seleccionado' : 'Seleccionar PDF privado'}</Button> : <><WorkflowHint>Los impuestos se han precargado desde tu configuración. Revisa su aplicación a esta colaboración y especifica la retención o su ausencia.</WorkflowHint><ReferralCheck label="He revisado los datos, impuestos y retenciones y quiero emitir esta factura" checked={confirmed} disabled={busy || !defaultsReady} onChange={setConfirmed} /></>}
     <WorkflowHint>{generate ? `La factura quedará disponible para ${collaboration.recipient.name}. Cuando recibas el dinero, podrás registrar el cobro en esta liquidación.` : 'El documento quedará pendiente de revisión del receptor. Puedes sustituir el archivo antes de guardar.'}</WorkflowHint>
-    <Text>{Number.isFinite(previewTotal) && previewTotal >= 0 ? `Total a pagar: ${money(previewTotal)}` : 'Revisa los importes de impuestos y retención.'}</Text>
-    <View style={styles.row}><Button loading={busy} disabled={(generate ? !confirmed || !defaultsReady : !file || !number.trim()) || Object.values(fields).some(value => !value.trim())} onPress={() => void save()}>{generate ? 'Emitir factura y generar PDF' : 'Guardar factura para revisión de B'}</Button><Button variant="ghost" disabled={busy} onPress={onCancel}>Volver</Button></View>
+    <View style={workflow.footer}>
+    <Text title>{Number.isFinite(previewTotal) && previewTotal >= 0 ? `Total a pagar: ${money(previewTotal)}` : 'Revisa los importes de impuestos y retención.'}</Text>
+    <View style={styles.row}><Button variant="ghost" disabled={busy} onPress={onCancel}>Volver</Button><Button loading={busy} disabled={(generate ? !confirmed || !defaultsReady : !file || !number.trim()) || Object.values(fields).some(value => !value.trim())} onPress={() => void save()}>{generate ? 'Emitir factura y generar PDF' : 'Guardar factura para revisión de B'}</Button></View>
+    </View>
     </Card>
   </>;
 }

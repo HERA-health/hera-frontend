@@ -2,29 +2,39 @@ import api from './api';
 import { buildMultipartFormData, type UploadAsset } from '../utils/multipartUpload';
 import type { ReferralCandidate } from './referralService';
 export interface Page<T> { items: T[]; hasMore: boolean }
+export type AccrualPolicy = 'ATTENDANCE_V2' | 'COLLECTION_V1';
 export interface CollaborationTerms {
+  settlementMode?: 'MONTHLY' | 'SESSION';
+  renewalMonths?: 6 | 12 | null; additionalConditions?: string | null; reciprocal?: boolean;
   templateId: string; contractText: string;
   territory: string; object: string; scope: string; terminationClause: string; sessionTypes: Array<'VIDEO_CALL' | 'IN_PERSON' | 'PHONE_CALL'>;
-  originShareBps: number; validFrom: string; validUntil: string; autonomousAndAuthorized: true;
+  originShareBps: number; validFrom: string; validUntil: string | null; autonomousAndAuthorized: true;
 }
 export interface CollaborationVersion extends Omit<CollaborationTerms, 'autonomousAndAuthorized'> {
   id: string; number: number; status: 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED'; templateId: string; contractText: string;
-  originAcceptedAt: string; recipientAcceptedAt: string | null; responseReason: string | null;
+  accrualPolicy?: AccrualPolicy; originAcceptedAt: string; recipientAcceptedAt: string | null; responseReason: string | null;
   originIdentity: { name: string; taxId: string; address: string }; recipientIdentity: { name: string; taxId: string; address: string } | null;
 }
 export interface Collaboration {
+  suspendedAt?: string | null; resumeRequestedBy?: string | null;
   terminatedBy?: string | null; successorId?: string | null;
   id: string; revision: number; origin: { id: string; name: string }; recipient: { id: string | null; name: string };
   role: 'ORIGIN' | 'RECIPIENT'; terminatedAt: string | null; terminationReason: string | null; versions: CollaborationVersion[];
   deliveries: Array<{ id: string; status: string; attempts: number }>;
 }
-export interface CollaborationListItem { id: string; originName: string; recipientName: string; role: 'ORIGIN' | 'RECIPIENT'; terminatedAt: string | null; version: Pick<CollaborationVersion, 'status' | 'originShareBps' | 'validUntil'> }
-export interface CollaborationPatient { id: string; clientId: string; referralId: string; activatedAt: string }
+export interface CollaborationListItem { effectiveVersion?: Pick<CollaborationVersion,'number'|'originShareBps'> | null; suspendedAt?: string | null; id: string; originName: string; recipientName: string; role: 'ORIGIN' | 'RECIPIENT'; terminatedAt: string | null; version: Pick<CollaborationVersion, 'status' | 'originShareBps' | 'validUntil'> }
+export interface CollaborationPatient { patientName?:string;id: string; clientId: string; referralId: string; activatedAt: string }
 export interface CollaborationMovement { id: string; kind: 'COLLECTION' | 'REFUND' | 'BASE_CORRECTION'; grossCents: number; baseCents: number; originalId: string | null; reference: string; occurredAt: string }
-export interface CollaborationSession { id: string; sessionId: string; clientId: string; referralId: string; date: string; type: string; status: string; attendanceOutcome: 'ATTENDED' | 'PATIENT_NO_SHOW' | null; versionNumber: number; originShareBps: number; bookedPriceCents: number; baseCents: number | null; exclusionReason: string | null; movements: CollaborationMovement[]; originAmountCents: number; netCollectedCents: number }
+export interface SessionCorrection {
+  id: string; requestedBy: string; decidedBy: string | null; createdAt: string; decidedAt: string | null;
+  kind: 'BASE' | 'ATTENDANCE'; previousBaseCents: number | null; proposedBaseCents: number | null;
+  previousOutcome: string | null; proposedOutcome: string | null; reason: string; decisionReason: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+}
+export interface CollaborationSession { patientName?:string;accrualPolicy?: AccrualPolicy; corrections?: SessionCorrection[]; recipientAmountCents?: number; settledCents?: number; id: string; sessionId: string; clientId: string; referralId: string; date: string; type: string; status: string; attendanceOutcome: 'ATTENDED' | 'PATIENT_NO_SHOW' | null; versionNumber: number; originShareBps: number; bookedPriceCents: number; currentPriceCents?: number; baseCents: number | null; sessionNumber?: number; exclusionReason: string | null; movements: CollaborationMovement[]; originAmountCents: number; netCollectedCents: number }
 export interface CollaborationTransfer { id: string; amountCents: number; reference: string; transferredAt: string; status: 'DECLARED' | 'CONFIRMED' | 'DISPUTED' | 'WITHDRAWN'; responseReason: string | null; confirmedAt: string | null }
 export interface CollaborationInvoice { generatedInHera?: boolean; id: string; number: number; status: 'UPLOADING' | 'READY' | 'FAILED' | 'ACCEPTED' | 'CORRECTION_REQUESTED'; originalId: string | null; invoiceNumber: string; issuedAt: string; baseCents: number; taxCents: number; withholdingCents: number; payableCents: number; fileName: string; responseReason: string | null; transfers: CollaborationTransfer[] }
-export interface CollaborationPeriod { id: string; month: string; status: 'OPEN' | 'SUBMITTED' | 'DISPUTED' | 'CLOSED'; revision: number; amountCents: number; discrepancy: string | null }
+export interface CollaborationPeriod { groupKey?: string; id: string; month: string; status: 'OPEN' | 'SUBMITTED' | 'DISPUTED' | 'CLOSED'; revision: number; amountCents: number; discrepancy: string | null }
 export interface CollaborationTransferBalance {
   closedBaseCents: number;
   documentedBaseCents: number;
@@ -37,10 +47,10 @@ export interface CollaborationTransferBalance {
   blockedReason: 'PENDING_ADJUSTMENTS' | 'INVOICE_CORRECTION_REQUIRED' | 'INVOICE_REVIEW_PENDING' | null;
   reviewPeriods: Array<{ id: string; month: string }>;
 }
-export interface CollaborationPeriodDetail extends CollaborationPeriod { transferBalance?: CollaborationTransferBalance; invoices: CollaborationInvoice[]; entries: Array<{ id: string; originAmountCents: number; reason: string; createdAt: string; snapshot: { sessionId: string; originShareBps: number; baseCents: number | null; attribution: { referralId: string } }; movement: CollaborationMovement | null }>; hasMore: boolean; documentable: { baseCents: number; offsetCents: number; totalClosedCents: number; documentedElsewhereCents: number } | null }
+export interface CollaborationPeriodDetail extends CollaborationPeriod { sessions?:number; recognizedBaseCents?:number|null; recipientCents?:number|null; transferBalance?: CollaborationTransferBalance; invoices: CollaborationInvoice[]; entries: Array<{ id: string; recipientAmountCents?:number|null; serviceBaseCents?:number|null; originAmountCents: number; reason: string; createdAt: string; snapshot: { sessionId: string; originShareBps: number; baseCents: number | null; attribution: { referralId: string } }; movement: CollaborationMovement | null }>; hasMore: boolean; documentable: { baseCents: number; offsetCents: number; totalClosedCents: number; documentedElsewhereCents: number } | null }
 export interface CollaborationFiscalMetadata { issuerName: string; issuerTaxId: string; issuerAddress: string; recipientName: string; recipientTaxId: string; recipientAddress: string; concept: string; taxDescription: string; withholdingDescription: string }
 export interface CollaborationInvoiceInput extends CollaborationFiscalMetadata { periodId: string; originalId?: string; invoiceNumber: string; issuedAt: string; baseCents: number; taxCents: number; withholdingCents: number; payableCents: number }
-export type AgreementAction = { action: 'VERSION'; version: CollaborationTerms } | { action: 'ACCEPT_VERSION'; versionId: string; autonomousAndAuthorized: true } | { action: 'REJECT_VERSION'; versionId: string; reason: string } | { action: 'TERMINATE'; cutOff: string; reason: string }
+export type AgreementAction = { action: 'SUSPEND'; revision: number; reason: string } | { action: 'RESUME'; revision: number } | { action: 'VERSION'; version: CollaborationTerms } | { action: 'ACCEPT_VERSION'; versionId: string; autonomousAndAuthorized: true } | { action: 'REJECT_VERSION'; versionId: string; reason: string } | { action: 'TERMINATE'; cutOff: string; reason: string }
   | { action: 'RESCHEDULE_TERMINATION'; expectedCutOff: string; cutOff: string; reason: string }
   | { action: 'CANCEL_TERMINATION'; expectedCutOff: string; reason: string }
   | { action: 'RESTART'; expectedCutOff: string; version: CollaborationTerms };
@@ -48,6 +58,7 @@ export type FinanceAction =
   | { action: 'COLLECT'; snapshotId: string; grossCents: number; eligibleBaseCents: number; serviceBaseCents: number; reference: string; occurredAt: string }
   | { action: 'REFUND'; snapshotId: string; originalId: string; grossCents: number; reference: string; occurredAt: string }
   | { action: 'CORRECT_BASE'; snapshotId: string; serviceBaseCents: number; reason: string }
+  | { action: 'REVIEW_CORRECTION'; snapshotId: string; correctionId: string; accept: boolean; reason: string }
   | { action: 'ATTENDANCE'; snapshotId: string; outcome: 'ATTENDED' | 'PATIENT_NO_SHOW'; reason: string }
   | { action: 'SUBMIT_PERIOD'; periodId: string; revision: number }
   | { action: 'ACCEPT_PERIOD'; periodId: string; revision: number; amountCents: number }
@@ -59,6 +70,9 @@ export type FinanceAction =
   | { action: 'RECORD_RECEIPT'; invoiceId: string; amountCents: number; reference: string; transferredAt: string }
   | { action: 'DISPUTE_TRANSFER' | 'WITHDRAW_TRANSFER'; transferId: string; reason: string };
 const path = (id: string) => `/collaborations/${encodeURIComponent(id)}`;
+export interface EligibleReferralAgreement { id: string; name: string; number: number; originShareBps: number; validUntil: string | null; scope: string }
+export const listEligibleAgreements = async (clientId: string, page: number) =>
+  (await api.get<Page<EligibleReferralAgreement> & { directoryOnly?: boolean }>('/collaborations/eligible-referrals/' + encodeURIComponent(clientId), { params: { page } })).data;
 export const listCollaborations = async (page: number, status?: string): Promise<Page<CollaborationListItem> & { eligibility: Array<{ territory: string; professions: string[] }>; unavailableReason?: 'PSYCHIATRY' | 'PROFESSION_REQUIRED' | null }> => (await api.get('/collaborations', { params: { page, status } })).data;
 export const createCollaboration = async (recipientEmail: string, version: CollaborationTerms, commandKey: string): Promise<{ id: string }> => (await api.post('/collaborations', { recipientEmail, version, commandKey })).data;
 export const getCollaboration = async (id: string): Promise<Collaboration> => (await api.get(path(id))).data;
@@ -79,6 +93,13 @@ export const uploadInvoice = async (id: string, metadata: CollaborationInvoiceIn
 };
 export const retryNotifications = (id: string) => api.post(`${path(id)}/retry-notifications`);
 export const getReferralCandidate = async (versionId: string): Promise<ReferralCandidate> => (await api.get(`/collaborations/referral-versions/${encodeURIComponent(versionId)}`)).data;
-export const getConfiguration = async (): Promise<Array<{ territory: string; professions: string[]; templateId: string; contractText: string }>> => (await api.get('/collaborations/configuration')).data;
+export interface NetworkMetricRow {
+  partnerId?: string | null;
+  role: 'ORIGIN' | 'RECIPIENT'; month: string | null; patients: number; active: number; finished: number; sessions: number;
+  generatedCents: number; includedCents: number; settledCents: number; recipientCents: number | null;
+}
+export interface NetworkMetrics { cases?:Array<NetworkMetricRow & {referralId:string;startedAt:string;patientName?:string}>;partners: Array<{id: string; name: string}>; totals: NetworkMetricRow[]; months: NetworkMetricRow[]; byPartner?: NetworkMetricRow[] }
+export const getNetworkMetrics = async (params: Record<string, string | undefined>) => (await api.get<NetworkMetrics>('/collaborations/statistics', { params })).data;
+export const getConfiguration = async (): Promise<Array<{ territory: string; professions: string[]; templateId: string; contractText: string; accrualPolicy?: AccrualPolicy }>> => (await api.get('/collaborations/configuration')).data;
 
 export const retryIssuedInvoice = (id: string, invoiceId: string) => api.post(`${path(id)}/issued-invoices/${encodeURIComponent(invoiceId)}/retry`);

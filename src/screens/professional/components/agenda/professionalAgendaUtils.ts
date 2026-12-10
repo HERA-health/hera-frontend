@@ -71,6 +71,7 @@ export function getProvenanceLabel(provenance: ProfessionalSession['provenance']
 }
 
 export function getProvenancePalette(theme: Theme, session: ProfessionalSession): AgendaStatusPalette {
+  if (session.status !== 'cancelled' && (session.provenance==='REFERRAL' || session.relationshipContext?.includes('REFERRAL'))) return theme.agendaProvenance.referral;
   if (session.status === 'cancelled' || !session.provenance || !['DIRECTORY', 'OWN'].includes(session.provenance)) {
     return { background: theme.bgMuted, border: theme.borderStrong, text: theme.textSecondary };
   }

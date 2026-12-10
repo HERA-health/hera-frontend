@@ -6,6 +6,7 @@ import { navigateProfessionalSection } from '../../navigation/professionalNaviga
 import { useGeneralRateLimit } from '../../hooks/useGeneralRateLimit';
 import { rateLimitMessage } from '../../services/generalRateLimit';
 import { showAppAlert, useAppAlert, useAppAlertState } from '../../components/common/alert';
+import { NetworkStatistics } from '../collaborations/NetworkStatistics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -210,6 +211,7 @@ export function ProfessionalSessionsScreen() {
     goToToday,
   } = agenda;
   const agendaLoading = initialLoading || refreshing;
+  const directoryRequests=sessions.filter(session=>session.status==='pending' && session.provenance==='DIRECTORY');
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
   const [schedulableClients, setSchedulableClients] = useState<professionalService.Client[]>([]);
   const [loadingSchedulableClients, setLoadingSchedulableClients] = useState(false);
@@ -916,6 +918,7 @@ export function ProfessionalSessionsScreen() {
     <>
     <View style={styles.container}>
       {(agenda.externalLoadError || calendarVerificationNeedsAttention(agenda.externalVerification)) && <Text accessibilityRole="alert" style={{ padding: 12, color: theme.textSecondary, backgroundColor: theme.bgMuted, fontFamily: theme.fontSans }}>{agenda.externalLoadError || PROFESSIONAL_CALENDAR_WARNING}</Text>}
+      <NetworkStatistics />
       <ProfessionalAgendaToolbar
         viewMode={viewMode}
         selectedDate={selectedDate}
@@ -949,6 +952,11 @@ export function ProfessionalSessionsScreen() {
       <View style={styles.body}>
         <View style={styles.main}>
           {renderLoadErrorNotice()}
+          {!agendaLoading && !loadError && directoryRequests.length>0 && <View style={{margin:10,padding:12,borderRadius:10,flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:10,backgroundColor:theme.agendaProvenance.directory.background}}>
+            <Ionicons name="compass-outline" size={22} color={theme.agendaProvenance.directory.text}/>
+            <View style={{flex:1,minWidth:160}}><Text style={{fontFamily:theme.fontSansSemiBold,color:theme.textPrimary}}>{directoryRequests.length===1?'Solicitud del Directorio HERA':directoryRequests.length+' solicitudes del Directorio HERA'}</Text>
+            <Text style={{fontFamily:theme.fontSans,fontSize:13,color:theme.textSecondary}}>Pendiente de confirmación · {directoryRequests[0].clientName}</Text></View>
+            <Button size="small" variant="outline" onPress={()=>void openSessionDetail(directoryRequests[0].id)}>Ver solicitud</Button></View>}
           {preferenceError ? <Text accessibilityRole="alert" style={{ color: theme.warning, padding: 12 }}>{preferenceError}</Text> : null}
           {!agendaLoading && !loadError && sessions.length === 0 && agenda.externalEvents.length === 0 ? <View style={{ paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans }}>{rawSessionCount ? 'No hay citas con estos filtros.' : 'No hay citas en este periodo.'}</Text>
@@ -1011,7 +1019,7 @@ export function ProfessionalSessionsScreen() {
           void openManagedSessionEditor({ id: selectedSessionDetail.id, clientName: selectedSessionDetail.client?.displayName ?? 'Paciente', clientAvatar: selectedSessionDetail.client?.user?.avatar ?? undefined }).then((opened) => { if (opened) closeSessionDetail(); });
         } : undefined}
         onOpenPatient={selectedSessionDetail ? openSelectedSessionPatient : undefined}
-        onProposeReferral={selectedSessionDetail && !selectedSessionDetail.clinicContext ? () => { const clientId = selectedSessionDetail.clientId; setSelectedSessionId(null); navigation.navigate('Referrals', { clientId }); } : undefined}
+        onProposeReferral={selectedSessionDetail?.privateReferralAvailable && !selectedSessionDetail.clinicContext ? () => { const clientId = selectedSessionDetail.clientId; setSelectedSessionId(null); navigation.navigate('Referrals', { clientId }); } : undefined}
         onOpenNotes={selectedSessionDetail?.clinicalTarget ? openSelectedSessionNotes : undefined}
         onOpenInvoice={selectedSessionDetail?.status === 'COMPLETED' && selectedSessionDetail.invoice
           ? () => void openSelectedSessionInvoice()

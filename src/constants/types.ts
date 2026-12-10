@@ -139,8 +139,8 @@ export type RootStackParamList = {
   EmailSentVerification: { email: string; userType: 'CLIENT' | 'PROFESSIONAL' };
   EmailVerification: { token: string };
   ClinicalConsent: { requestId: string; token: string };
-  Referrals: { id?: string; clientId?: string; token?: string; agreementVersionId?: string } | undefined;
-  Collaborations: { id?: string } | undefined;
+  Referrals: { choosePatient?:boolean; id?: string; clientId?: string; token?: string; agreementVersionId?: string } | undefined;
+  Collaborations: { id?: string; tab?: 'sessions' | 'periods'; periodId?: string } | undefined;
   HeraCommissions: { accountId?: string; admin?: boolean; specialistId?: string; clientId?: string } | undefined;
   ClinicConsent: { requestId: string; token: string };
   PublicReview: { token: string };
@@ -164,14 +164,15 @@ export type RootStackParamList = {
   MainStack: undefined;
   Home: undefined;
   Specialists: undefined;
-  SpecialistsDirectory: undefined;
+  SpecialistsDirectory: { continuityId?: string } | undefined;
   PublicSpecialists: { specialty?: ProfessionalSpecialtyValue; topic?: Exclude<PsychologyTopic, 'madrid' | 'barcelona' | 'cataluna'>; page?: number; professionalTypes?: string; modality?: string } | undefined;
   Sessions: undefined;
   OnDutyPsychologist: undefined;
   Profile: undefined;
   ProfileCompletion: undefined;
-  SpecialistDetail: { adviceId?: string; specialistId: string; intentToken?: string; optionId?: string };
+  SpecialistDetail: { continuityId?: string; adviceId?: string; specialistId: string; intentToken?: string; optionId?: string };
   Booking: {
+    continuityId?: string;
     patientPackageId?: string;
     optionId?: string;
     intentToken?: string;
@@ -181,10 +182,10 @@ export type RootStackParamList = {
     initialSlotEndTime?: string;
     initialVisitSchedule?: 'first' | 'regular';
   };
-  Questionnaire: undefined;
-  QuestionnaireResults: { adviceId?: string } | undefined;
-  MatchingAdvice: { id?: string; specialistId?: string } | undefined;
-  AdminMatchingAdvice: { id?: string } | undefined;
+  Questionnaire: { continuityId?: string } | undefined;
+  QuestionnaireResults: { continuityId?: string; adviceId?: string } | undefined;
+  MatchingAdvice: { id?: string; specialistId?: string; continuityId?: string } | undefined;
+  AdminMatchingAdvice: { id?: string; continuityId?: string } | undefined;
   ProfessionalHome: undefined;
   ProfessionalHelp: {
     section?: 'help' | 'feedback';
@@ -194,7 +195,7 @@ export type RootStackParamList = {
   ResourceLibrary: undefined;
   ProfessionalSubscription: { plan?: 'CALMA' | 'CRECIMIENTO' | 'HORIZONTE' } | undefined;
   AdminSubscriptions: { specialistId?: string } | undefined;
-  ProfessionalClients: { openCreatePatient?: boolean } | undefined;
+  ProfessionalClients: { openCreatePatient?: boolean; returnToReferral?: boolean; agreementVersionId?: string } | undefined;
   ProfessionalClinicPatientDetail: {
     clinicId: string;
     clinicPatientId: string;
@@ -214,9 +215,9 @@ export type RootStackParamList = {
     initialSection?: ProfessionalProfileSection;
   } & (NavigatorScreenParams<ProfileEditorParamList> | { screen?: never })) | undefined;
   ProfessionalPayments: undefined;
-  SessionPayment: { bookingId: string };
+  SessionPayment: { bookingId: string; continuityId?: string };
   PackagePayment: { patientPackageId: string };
-  ProfessionalBilling: { initialSection?: ProfessionalBillingSection } | undefined;
+  ProfessionalBilling: { initialSection?: ProfessionalBillingSection; collaboratorId?: string; agreementId?: string; referralId?: string; month?: string; periodId?: string } | undefined;
   CreateInvoice: {
     invoiceId?: string;
     clientId?: string;

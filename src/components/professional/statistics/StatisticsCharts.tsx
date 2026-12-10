@@ -104,38 +104,43 @@ export function OriginChart({ data }: { data: StatisticsData }) {
     { label: 'Derivaciones', count: data.origins.referrals, color: theme.secondary },
     { label: 'Otros / sin determinar', count: data.origins.other, color: theme.warning },
   ];
+  return <DistributionChart total={total} items={items} unit="pacientes" detail="nuevos" empty="Sin nuevos pacientes en este periodo." />;
+}
+export function DistributionChart({total,items,unit,detail,empty,monetary=false}:{total:number;items:{label:string;count:number;color:string}[];unit:string;detail:string;empty:string;monetary?:boolean}) {
+  const {theme}=useTheme();
+  const canSplit = total>0 && items.every(item=>item.count>=0);
   const radius = 48, circumference = 2 * Math.PI * radius;
   let offset = 0;
   return <View>
     <View style={{ alignItems: 'center', marginVertical: 6 }}>
-      <Svg width={142} height={142} accessibilityLabel={`${total} pacientes nuevos`} accessibilityRole="image">
+      <Svg width={142} height={142} accessibilityLabel={`${total} ${unit} ${detail}`} accessibilityRole="image">
         <Circle cx={71} cy={71} r={radius} stroke={theme.borderLight} strokeWidth={19} fill="none" />
         {items.map(item => {
-          const length = total ? item.count / total * circumference : 0;
+          const length = canSplit ? item.count / total * circumference : 0;
           const start = offset; offset += length;
           return length > 0 ? <Circle key={item.label} cx={71} cy={71} r={radius} fill="none" stroke={item.color} strokeWidth={19}
             strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start} transform="rotate(-90 71 71)" /> : null;
         })}
-        <SvgText x={71} y={66} textAnchor="middle" fontFamily={theme.fontSansBold} fontSize={24} fill={theme.textPrimary}>{total}</SvgText>
-        <SvgText x={71} y={82} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>pacientes</SvgText>
-        <SvgText x={71} y={95} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>nuevos</SvgText>
+        <SvgText x={71} y={66} textAnchor="middle" fontFamily={theme.fontSansBold} fontSize={monetary?15:24} fill={theme.textPrimary}>{monetary?money(total):total}</SvgText>
+        <SvgText x={71} y={82} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>{unit}</SvgText>
+        <SvgText x={71} y={95} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>{detail}</SvgText>
       </Svg>
     </View>
     {items.map(item => <View key={item.label} style={[styles.legendItem, { marginVertical: 5 }]}>
       <View style={[styles.dot, { backgroundColor: item.color }]} /><Text style={{ flex: 1, fontSize: 12, fontFamily: theme.fontSans, color: theme.textSecondary }}>{item.label}</Text>
-      <Text style={{ fontSize: 12, fontFamily: theme.fontSans, color: theme.textSecondary }}>{total ? Math.round(item.count / total * 100) : 0}%</Text>
-      <Text style={{ minWidth: 22, textAlign: 'right', fontSize: 12, fontFamily: theme.fontSansBold, color: theme.textPrimary }}>{item.count}</Text>
+      <Text style={{ fontSize: 12, fontFamily: theme.fontSans, color: theme.textSecondary }}>{canSplit ? Math.round(item.count / total * 100)+'%' : '—'}</Text>
+      <Text style={{ minWidth: 22, textAlign: 'right', fontSize: 12, fontFamily: theme.fontSansBold, color: theme.textPrimary }}>{monetary?money(item.count):item.count}</Text>
     </View>)}
-    {total === 0 && <Text style={{ marginTop: 8, fontSize: 12, color: theme.textSecondary }}>Sin nuevos pacientes en este periodo.</Text>}
+    {total === 0 && <Text style={{ marginTop: 8, fontSize: 12, color: theme.textSecondary }}>{empty}</Text>}
   </View>;
 }
 
-export function Meter({ label, count, max, color }: { label: string; count: number; max: number; color: string }) {
+export function Meter({ label, count, max, color, valueLabel }: { label: string; count: number; max: number; color: string; valueLabel?: string }) {
   const { theme } = useTheme();
-  return <View style={{ gap: 7 }} accessibilityLabel={`${label}: ${count}`} accessible>
+  return <View style={{ gap: 7 }} accessibilityLabel={`${label}: ${valueLabel ?? count}`} accessible>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
       <Text style={{ fontFamily: theme.fontSans, fontSize: 13, color: theme.textSecondary }}>{label}</Text>
-      <Text style={{ fontFamily: theme.fontSansBold, fontSize: 13, color: theme.textPrimary }}>{count}</Text>
+      <Text style={{ fontFamily: theme.fontSansBold, fontSize: 13, color: theme.textPrimary }}>{valueLabel ?? count}</Text>
     </View>
     <View style={{ height: 8, backgroundColor: theme.borderLight, borderRadius: 4, overflow: 'hidden' }}>
       <View style={{ height: '100%', width: `${max ? count / max * 100 : 0}%`, backgroundColor: color, borderRadius: 4 }} />

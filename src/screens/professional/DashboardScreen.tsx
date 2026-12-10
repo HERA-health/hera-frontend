@@ -1,3 +1,6 @@
+import { OriginActivityPanel } from '../../components/professional/statistics/OriginActivityPanel';
+import { WorkflowTabs } from '../referrals/WorkflowUI';
+import { NetworkStatistics } from '../collaborations/NetworkStatistics';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -46,6 +49,7 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
 export function DashboardScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const [view,setView] = useState<'general'|'network'|'origins'|'activity'>('general');
   const [availableWidth, setAvailableWidth] = useState(0);
   const today = currentStatisticsMonth();
   const [period, setPeriod] = useState<StatisticsPeriod>({ period: 'month', ...today });
@@ -120,6 +124,12 @@ export function DashboardScreen() {
             value={period.month} onSelect={month => changePeriod({ period: 'month', year: period.year, month })} /></View>}
         </View>
       </View>
+      <WorkflowTabs value={view} onSelect={setView} options={[
+        {value:'general',label:'General',accessibilityLabel:'Ver estadísticas generales'},
+        {value:'origins',label:'Origen de ingresos',icon:'pie-chart-outline'},{value:'activity',label:'Actividad de la consulta',icon:'pulse-outline'},
+        {value:'network',label:'Red profesional',accessibilityLabel:'Ver estadísticas de la red profesional'},
+      ]} />
+      {view==='origins' || view==='activity' ? <OriginActivityPanel key={view} period={period} activity={view==='activity'} summary={visible?.current} /> : view === 'network' ? <NetworkStatistics dashboard expanded from={String(period.year) + '-' + (period.period === 'month' ? String(period.month).padStart(2,'0') : '01')} until={String(period.year) + '-' + (period.period === 'month' ? String(period.month).padStart(2,'0') : '12')} /> : <>
       <View style={styles.periodLine}>
         <Text style={styles.periodLabel}>{periodLabel}{visible?.period.inProgress ? ' · En curso' : ''}</Text>
         <Text style={styles.caption}>Comparación con el {period.period === 'month' ? 'mes' : 'año'} anterior completo</Text>
@@ -143,6 +153,7 @@ export function DashboardScreen() {
             </View>;
           })}</View>
         </TourTarget>
+        <OriginActivityPanel period={period} activity={false} compact />
         <View style={styles.mainRow}>
           <View style={{ width: wide ? '45%' : '100%', flexGrow: 1 }}>
             <TourTarget id="professional.dashboard.income-chart" fill style={{ width: '100%', flex: 1 }}><View style={{ flex: 1 }}><Panel title="Ingresos y sesiones" subtitle={period.period === 'month' ? 'Evolución diaria' : 'Evolución mensual'}><StatisticsTimeChart key={`${periodLabel}-income`} data={visible} kind="income" /></Panel></View></TourTarget>
@@ -171,6 +182,7 @@ export function DashboardScreen() {
             <View style={{ gap: 10 }}>{visible.weekdays.map(row => <Meter key={row.day} label={['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][row.day - 1]} count={row.count} max={Math.max(...visible.weekdays.map(d => d.count), 1)} color={theme.secondary} />)}</View>
           </Panel></View>
         </View>
+      </>}
       </>}
     </ScrollView>
   </View>;

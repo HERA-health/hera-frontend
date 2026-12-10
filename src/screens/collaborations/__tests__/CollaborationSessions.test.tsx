@@ -1,4 +1,10 @@
 import React from 'react';
+jest.mock('../../../components/scheduling/SchedulerCalendar', () => ({
+  SchedulerCalendar: ({onSelectDate}: {onSelectDate:(day:string)=>void}) => {
+    const {Button} = require('react-native');
+    return <Button title="Elegir día del movimiento" onPress={() => onSelectDate('2026-09-09')} />;
+  },
+}));
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CollaborationSessions } from '../CollaborationSessions';
 import type { Collaboration } from '../../../services/collaborationService';
@@ -14,8 +20,12 @@ it('links a refund to the selected original collection and preserves the entered
   const view=render(<CollaborationSessions collaboration={collaboration} busy={false} run={run} />);
   fireEvent.press(await view.findByText('Registrar devolución'));
   fireEvent.changeText(view.getByLabelText('Importe recibido o devuelto, incluidos impuestos (€)'), '12,50');
-  fireEvent.changeText(view.getByLabelText('Fecha del movimiento (AAAA-MM-DD)'), '2026-09-09');
-  fireEvent.changeText(view.getByLabelText('Hora de Madrid (HH:MM)'), '14:30');
+  fireEvent.press(view.getByRole('button',{name:'Fecha del movimiento'}));
+  fireEvent.press(view.getByText('Elegir día del movimiento'));
+  fireEvent.press(view.getByLabelText('Hora de Madrid'));
+  fireEvent.press(view.getByRole('radio',{name:'14'}));
+  fireEvent.press(view.getByLabelText('Minutos'));
+  fireEvent.press(view.getByRole('radio',{name:'30'}));
   fireEvent.changeText(view.getByLabelText('Referencia externa o motivo de la corrección'), 'Justificante de prueba');
   fireEvent.press(view.getByLabelText('Cobro original *'));
   fireEvent.press(view.getByRole('radio', { name: /Referencia original/ }));

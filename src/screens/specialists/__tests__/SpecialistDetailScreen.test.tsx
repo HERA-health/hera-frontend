@@ -8,6 +8,7 @@ import { useDiscoveryRevalidation } from '../../../hooks/useDiscoveryRevalidatio
 import { ProfilePackages } from '../../../components/packages/ProfilePackages';
 
 jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
   CommonActions: jest.requireActual('@react-navigation/native').CommonActions,
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual<typeof React>('react').useEffect(effect, [effect]),
 }));
@@ -51,7 +52,8 @@ const data = (id: string): SpecialistData => ({
     { specialistId: id, optionId: 'phone', serviceId: 'general', serviceName: 'General', modality: 'PHONE_CALL', durationMinutes: 30, priceCents: 3000 },
   ],
 });
-const navigation = { navigate: jest.fn(), goBack: jest.fn(), dispatch: jest.fn() };
+const mockNavigate = jest.fn();
+const navigation = { navigate: mockNavigate, goBack: jest.fn(), dispatch: jest.fn() };
 const slot = { startTime: '11:00', endTime: '11:30', available: true };
 const summary = () => within(screen.getByTestId('public-booking-summary'));
 const refreshProfile = () => act(async () => {

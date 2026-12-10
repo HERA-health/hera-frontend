@@ -1,4 +1,5 @@
-import { getPatientDirectory, activityLabels, type ActivityFilter } from '../../services/patientDirectoryService';
+import { getPatientDirectory, activityLabels, type ActivityFilter, type ConsentFilter } from '../../services/patientDirectoryService';
+import { WorkflowTabs } from '../referrals/WorkflowUI';
 import { patientOriginLabel } from '../../utils/patientProvenance';
 import { CommissionInfoLink } from '../commissions/CommissionLinks';
 import { useGeneralRateLimit, useRateLimitRecovery } from '../../hooks/useGeneralRateLimit';
@@ -58,6 +59,7 @@ const FILTERS: Array<{ label: string; value: SourceFilter }> = [
   { label: 'Todos', value: 'ALL' },
   { label: 'Directorio HERA', value: 'DIRECTORY' },
   { label: 'Cartera propia', value: 'OWN' },
+  { label: 'Recibidos por derivación', value: 'REFERRED' },
   { label: 'Procedencia pendiente', value: 'UNDETERMINED' },
 ];
 
@@ -230,6 +232,7 @@ export function ProfessionalClientsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [lifecycleFilter, setLifecycleFilter] = useState<LifecycleFilter>('ACTIVE');
+  const [consentFilter, setConsentFilter] = useState<ConsentFilter>('ALL');
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('ALL');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [nextPage, setNextPage] = useState<number | null>(null);
@@ -269,7 +272,7 @@ export function ProfessionalClientsScreen() {
 
   useEffect(() => { const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300); return () => clearTimeout(timer); }, [searchQuery]);
   const loadClients = useCallback(async (afterMutation = false) => {
-    const key = JSON.stringify([sourceFilter, lifecycleFilter, activityFilter, debouncedSearch]);
+    const key = JSON.stringify([sourceFilter, lifecycleFilter, activityFilter, consentFilter, debouncedSearch]);
     if (clientsInFlight.current === key) {
       if (afterMutation) clientsMutationPending.current = true;
       return;
@@ -279,7 +282,7 @@ export function ProfessionalClientsScreen() {
     try {
       setLoading(true);
       setError(null);
-      const response = await getPatientDirectory({ provenance: sourceFilter, archive: lifecycleFilter === 'ACTIVE' ? 'OPEN' : lifecycleFilter, activity: activityFilter, q: debouncedSearch });
+      const response = await getPatientDirectory({ provenance: sourceFilter, archive: lifecycleFilter === 'ACTIVE' ? 'OPEN' : lifecycleFilter, activity: activityFilter, ...(consentFilter !== 'ALL' && {consent: consentFilter}), q: debouncedSearch });
       const data = response.items;
       if (sequence !== clientsRequestSequence.current || clientsMutationPending.current) return;
       setClientsDataKey(key);
@@ -298,7 +301,7 @@ export function ProfessionalClientsScreen() {
         }
       }
     }
-  }, [lifecycleFilter, sourceFilter, activityFilter, debouncedSearch]);
+  }, [lifecycleFilter, sourceFilter, activityFilter, consentFilter, debouncedSearch]);
   loadClientsRef.current = loadClients;
 
   const loadClinicalAccessStatus = useCallback(async (sessionToken?: string | null) => {
@@ -346,14 +349,14 @@ export function ProfessionalClientsScreen() {
     !loading && !error && !modalVisible && !sessionModalVisible && !isAppAlertVisible,
   );
 
-  const hasCurrentClientsData = clientsDataKey === JSON.stringify([sourceFilter, lifecycleFilter, activityFilter, debouncedSearch]);
+  const hasCurrentClientsData = clientsDataKey === JSON.stringify([sourceFilter, lifecycleFilter, activityFilter, consentFilter, debouncedSearch]);
   const filteredClients = hasCurrentClientsData ? clients : [];
   const loadMore = async () => {
     if (!hasCurrentClientsData || loading || !nextPage || moreInFlight.current) return;
     moreInFlight.current = true; setLoadingMore(true);
     const sequence = clientsRequestSequence.current;
     try {
-      const response = await getPatientDirectory({ page: nextPage, provenance: sourceFilter, archive: lifecycleFilter === 'ACTIVE' ? 'OPEN' : lifecycleFilter, activity: activityFilter, q: debouncedSearch });
+      const response = await getPatientDirectory({ page: nextPage, provenance: sourceFilter, archive: lifecycleFilter === 'ACTIVE' ? 'OPEN' : lifecycleFilter, activity: activityFilter, ...(consentFilter !== 'ALL' && {consent: consentFilter}), q: debouncedSearch });
       if (sequence !== clientsRequestSequence.current) return;
       setClients(previous => [...previous, ...response.items.filter(row => !previous.some(p => p.id === row.id))]);
       setNextPage(response.pageInfo.nextPage); setError(null);
@@ -648,6 +651,11 @@ export function ProfessionalClientsScreen() {
         return;
       }
 
+      if (route.params?.returnToReferral) {
+        navigation.setParams({ returnToReferral: undefined, agreementVersionId: undefined });
+        navigation.navigate('Referrals', { clientId: result.client.id, agreementVersionId: route.params.agreementVersionId });
+        return;
+      }
       if (result.consentCompleted) {
         showAppAlert(
           appAlert,
@@ -755,6 +763,7 @@ export function ProfessionalClientsScreen() {
               <Text style={[stylesForTheme.sourceBadgeText, stylesForTheme.sourceLabel, { color: theme.textSecondary }]} numberOfLines={1}>
                 {patientOriginLabel(client.heraOrigin?.origin)}
               </Text>
+              {client.referenceProfessional && client.formalizedAt ? <Text style={{ color: theme.textSecondary }}>Referencia · {client.referenceProfessional} · {new Date(client.formalizedAt).toLocaleDateString('es-ES')} · {client.referralStatus === 'FINISHED' ? 'Finalizada' : 'Activa'}</Text> : null}
               {client.archivedAt ? (
                 <View
                   style={[
@@ -868,6 +877,114 @@ export function ProfessionalClientsScreen() {
     );
   };
 
+  const renderPatientTable = () => {
+    const columns = [
+      ['Paciente', 2],
+      ['Procedencia', 1.2],
+      ['Profesional de referencia', 1.45],
+      ['Consentimiento', 1.05],
+      ['Actividad', 1.15],
+      ['Sesiones', 0.65],
+      ['Próxima cita', 0.95],
+    ] as const;
+    return (
+      <Card variant="outlined" padding="medium">
+        <View
+          style={{
+            flexDirection: 'row',
+            gap: 10,
+            padding: 10,
+            backgroundColor: theme.bgMuted,
+            alignItems: 'center',
+            borderRadius: 8,
+          }}
+        >
+          {columns.map(([label, flex]) => (
+            <Text
+              key={label}
+              style={{ flex, color: theme.textSecondary, fontSize: 12, fontFamily: theme.fontSansSemiBold }}
+            >
+              {label}
+            </Text>
+          ))}
+          <Text
+            style={{
+              width: 96,
+              color: theme.textSecondary,
+              fontSize: 12,
+              fontFamily: theme.fontSansSemiBold,
+            }}
+          >
+            Acciones
+          </Text>
+        </View>
+        {filteredClients.map((client) => {
+          const values = [
+            client.displayName || client.user?.name || 'Paciente',
+            patientOriginLabel(client.heraOrigin?.origin),
+            client.referenceProfessional || '—',
+            client.treatmentConsentStatus === 'GRANTED'
+              ? 'Firmado'
+              : client.treatmentConsentStatus === 'REVOKED'
+                ? 'Retirado'
+                : 'Pendiente',
+            client.archivedAt ? 'Archivado' : client.activity ? activityLabels[client.activity] : '—',
+            String(client.sessionCount ?? 0),
+            client.nextSessionDate ? formatDate(client.nextSessionDate) : 'Sin cita',
+          ];
+          return (
+            <View
+              key={client.id}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                padding: 10,
+                borderBottomWidth: 1,
+                borderColor: theme.borderLight,
+              }}
+            >
+              {columns.map(([label, flex], index) => (
+                <View key={label} style={{ flex, minWidth: 0, gap: 3 }}>
+                  <Text
+                    style={{
+                      alignSelf: 'flex-start',
+                      fontFamily: index === 0 ? theme.fontSansSemiBold : theme.fontSans,
+                      color: index === 3 ? getConsentTone(client, theme).color : theme.textPrimary,
+                      fontSize: 13,
+                    }}
+                  >
+                    {values[index]}
+                  </Text>
+                  {index === 2 && client.referenceProfessional && client.formalizedAt && (
+                    <Text style={{ color: theme.textSecondary, fontSize: 12 }}>
+                      {formatDate(client.formalizedAt)} ·{' '}
+                      {client.referralStatus === 'FINISHED' ? 'Finalizada' : 'Activa'}
+                    </Text>
+                  )}
+                </View>
+              ))}
+              <View style={{ width: 96, gap: 4 }}>
+                <Button
+                  size="small"
+                  variant="outline"
+                  onPress={() => navigation.navigate('ClientProfile', { clientId: client.id })}
+                >
+                  Ver ficha
+                </Button>
+                {!client.archivedAt && (
+                  <Button size="small" variant="ghost" onPress={() => openSessionScheduler(client)}>
+                    Crear cita
+                  </Button>
+                )}
+              </View>
+            </View>
+          );
+        })}
+      </Card>
+    );
+  };
+
   const renderClientGrid = () => {
     const rows = [];
 
@@ -905,7 +1022,10 @@ export function ProfessionalClientsScreen() {
           fill
           style={[stylesForTheme.fullWidthTourTarget, stylesForTheme.filtersTourTarget]}
         >
-          <Card variant="default" padding="medium" style={[stylesForTheme.toolbarCard, ...(isDesktop ? [stylesForTheme.toolbarCardDesktop] : [])]}>
+          <Card variant="default" padding="medium" style={stylesForTheme.toolbarCard}>
+          <Text accessibilityRole="header" style={{fontFamily:theme.fontHeading,color:theme.textPrimary,fontSize:26}}>Mis pacientes</Text>
+          {isDesktop ? <WorkflowTabs options={FILTERS} value={sourceFilter} onSelect={setSourceFilter} /> : null}
+          <View style={stylesForTheme.filtersBar}>
           <View style={[stylesForTheme.searchRow, isDesktop && stylesForTheme.searchRowDesktop]}>
             <View style={[stylesForTheme.searchField, { borderColor: theme.border, backgroundColor: theme.bgMuted }]}>
               <Ionicons name="search-outline" size={18} color={theme.textMuted} />
@@ -920,21 +1040,25 @@ export function ProfessionalClientsScreen() {
             <CommissionInfoLink compact />
           </View>
 
-          <View style={stylesForTheme.filtersBar}>
             <View style={[stylesForTheme.filterDropdown, isDesktop && stylesForTheme.filterDropdownDesktop]}>
               <Text style={[stylesForTheme.contextLabel, { color: theme.textSecondary }]}>Actividad</Text>
               <SimpleDropdown options={[{label:'Todas',value:'ALL'}, {label:'Activos · últimos 60 días',value:'ACTIVE'}, {label:'Inactivos',value:'INACTIVE'}, {label:'Sin primera sesión',value:'NO_SESSIONS'}]} value={activityFilter} onSelect={setActivityFilter} maxHeight={220} />
             </View>
             <View style={[stylesForTheme.filterDropdown, isDesktop && stylesForTheme.filterDropdownDesktop]}>
+              <Text style={[stylesForTheme.contextLabel, { color: theme.textSecondary }]}>Consentimiento</Text>
+              <SimpleDropdown accessibilityLabel="Filtrar por consentimiento" options={[{value:'ALL',label:'Todos'},{value:'GRANTED',label:'Firmado'},{value:'PENDING',label:'Pendiente'},{value:'REVOKED',label:'Retirado'}]} value={consentFilter} onSelect={setConsentFilter} presentation="portal" />
+            </View>
+            {!isDesktop && <View style={stylesForTheme.filterDropdown}>
               <Text style={[stylesForTheme.contextLabel, { color: theme.textSecondary }]}>Origen</Text>
               <SimpleDropdown
+                accessibilityLabel="Filtrar por procedencia"
                 options={FILTERS}
                 value={sourceFilter}
                 onSelect={setSourceFilter}
                 placeholder="Origen"
                 maxHeight={180}
               />
-            </View>
+            </View>}
             <View style={[stylesForTheme.filterDropdown, isDesktop && stylesForTheme.filterDropdownDesktop]}>
               <Text style={[stylesForTheme.contextLabel, { color: theme.textSecondary }]}>Archivo</Text>
               <SimpleDropdown
@@ -996,7 +1120,7 @@ export function ProfessionalClientsScreen() {
                 style={stylesForTheme.clientsGrid}
                 onLayout={({ nativeEvent }) => setGridWidth(nativeEvent.layout.width)}
               >
-                {renderClientGrid()}
+                {gridWidth >= 940 ? renderPatientTable() : renderClientGrid()}
               </View>
               {error && <Button variant="ghost" onPress={() => { void loadClients(); }}>Reintentar</Button>}
               {nextPage && <Button loading={loadingMore} onPress={() => { void loadMore(); }}>Cargar más fichas</Button>}
@@ -1455,10 +1579,6 @@ const createStyles = (theme: Theme, isDark: boolean) =>
       position: 'relative',
       zIndex: 40,
     },
-    toolbarCardDesktop: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-    },
     contextLabel: {
       ...textStyles.caption,
       fontFamily: theme.fontSansBold,
@@ -1477,10 +1597,10 @@ const createStyles = (theme: Theme, isDark: boolean) =>
       zIndex: 1,
     },
     searchRowDesktop: {
-      flex: 1,
+      flexGrow: 1, flexBasis: 290, minWidth: 240, alignSelf: 'flex-end',
     },
     searchRow: {
-      minWidth: 0,
+      width:'100%', minWidth: 0,
       flexDirection: 'row',
       gap: spacing.md,
       flexWrap: 'wrap',
@@ -1519,7 +1639,7 @@ const createStyles = (theme: Theme, isDark: boolean) =>
       zIndex: 60,
     },
     filterDropdownDesktop: {
-      width: 180,
+      width: 165,
       minWidth: 0,
     },
     errorCard: {

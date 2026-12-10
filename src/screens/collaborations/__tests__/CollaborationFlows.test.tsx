@@ -1,15 +1,46 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CollaborationAgreement, CollaborationTermsForm } from '../CollaborationAgreement';
+import { NetworkStatistics } from '../NetworkStatistics';
 import { CollaborationPeriods } from '../CollaborationPeriods';
 import { CollaborationInvoiceForm } from '../CollaborationInvoiceForm';
 import * as service from '../../../services/collaborationService';
 import { openPrivateDocument } from '../../../utils/openPrivateDocument';
+jest.mock('../../../components/scheduling/SchedulerCalendar', () => ({
+  SchedulerCalendar: ({onSelectDate}: {onSelectDate:(day:string)=>void}) => {
+    const {Button} = require('react-native');
+    return <Button title="Elegir día de vigencia" onPress={() => onSelectDate('2099-01-01')} />;
+  },
+}));
 jest.mock('../../../utils/openPrivateDocument', () => ({ openPrivateDocument: jest.fn() }));
 
-jest.mock('../../../services/collaborationService', () => ({ decideCollaboration: jest.fn(), decideFinance: jest.fn(), listPeriods: jest.fn(), getPeriod: jest.fn(), getConfiguration: jest.fn(), getInvoice: jest.fn(), downloadSettlement: jest.fn(), getInvoiceDefaults: jest.fn(), issueInvoice: jest.fn(), retryIssuedInvoice: jest.fn() }));
+jest.mock('../../../services/collaborationService', () => ({ getNetworkMetrics: jest.fn(), decideCollaboration: jest.fn(), decideFinance: jest.fn(), listPeriods: jest.fn(), getPeriod: jest.fn(), getConfiguration: jest.fn(), getInvoice: jest.fn(), downloadSettlement: jest.fn(), getInvoiceDefaults: jest.fn(), issueInvoice: jest.fn(), retryIssuedInvoice: jest.fn() }));
 jest.mock('../../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../../constants/theme').lightTheme }) }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+it('abre el mes del caso en Facturación con los importes de la red', async () => {
+  const values: service.NetworkMetricRow = {role:'ORIGIN',month:null,patients:1,active:1,finished:0,sessions:1,generatedCents:2400,includedCents:0,settledCents:0,recipientCents:3600};
+  jest.mocked(service.getNetworkMetrics).mockResolvedValue({partners:[],totals:[values],months:[{...values,month:'2026-12'}]});
+  const openMonth=jest.fn();
+  const view=render(<NetworkStatistics expanded referralId="case-one" onBillingMonth={openMonth}/>);
+  fireEvent.press(await view.findByRole('button',{name:'Ver 2026-12 en Facturación'}));
+  expect(service.getNetworkMetrics).toHaveBeenCalledWith(expect.objectContaining({referralId:'case-one'}));
+  expect(openMonth).toHaveBeenCalledWith('2026-12');
+});
+
+it('conserva el signo de un ajuste y permite consultar ambos meses del gráfico', async () => {
+  const values: service.NetworkMetricRow = {role:'ORIGIN',month:null,patients:1,active:1,finished:0,sessions:0,generatedCents:-400,includedCents:0,settledCents:0,recipientCents:-600};
+  jest.mocked(service.getNetworkMetrics).mockResolvedValue({
+    partners:[], totals:[values], months:[{...values,month:'2027-01'}, {...values,month:'2026-12',generatedCents:2400,settledCents:2400,sessions:1}]
+  });
+  const openMonth = jest.fn();
+  const view = render(<NetworkStatistics expanded accounting onBillingMonth={openMonth}/>);
+  expect(await view.findByText('Este periodo incluye ajustes negativos.')).toBeTruthy();
+  expect(view.getByText(/2027-01 · 0 sesiones · -4,00/)).toBeTruthy();
+  fireEvent.press(view.getByRole('button',{name:'Ver 2027-01 en Facturación'}));
+  expect(openMonth).toHaveBeenCalledWith('2027-01');
+  expect(view.getByRole('button',{name:'Ver 2026-12 en Facturación'})).toBeTruthy();
+});
+
 const collaboration: service.Collaboration = { id: 'agreement', revision: 1, origin: { id: 'a', name: 'Profesional A' }, recipient: { id: 'b', name: 'Profesional B' }, role: 'RECIPIENT', terminatedAt: null, terminationReason: null, deliveries: [], versions: [{ id: 'v1', number: 1, status: 'PROPOSED', templateId: 'fixture', contractText: 'Texto contractual exacto de la versión propuesta', territory: 'ES', object: 'Objeto fixture', scope: 'Servicios fixture', terminationClause: 'Fin prospectivo', sessionTypes: ['VIDEO_CALL'], originShareBps: 2000, validFrom: '2026-09-01T00:00:00Z', validUntil: '2027-09-01T00:00:00Z', originAcceptedAt: '2026-09-01T00:00:00Z', recipientAcceptedAt: null, responseReason: null, originIdentity: { name: 'A fixture', taxId: 'FA', address: 'A' }, recipientIdentity: null }] };
 const run = jest.fn(async (_values: unknown, operation: (key: string) => Promise<unknown>) => { await operation('command-fixture'); return true; });
 
@@ -120,10 +151,17 @@ it('uses Spain and the current exact contract, and requires renewed acceptance a
   expect(view.getByText(template.contractText)).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('Objeto real de la colaboración'), 'Continuidad de la atención');
   fireEvent.changeText(view.getByLabelText('Alcance de los servicios'), 'Consultas individuales online');
-  fireEvent.changeText(view.getByLabelText('Último día de vigencia (AAAA-MM-DD)'), '2099-01-01');
+  fireEvent.press(view.getByRole('radio',{name:'Por periodo'}));
+  fireEvent.press(view.getByRole('button',{name:'Último día de vigencia'}));
+  fireEvent.press(view.getByText('Elegir día de vigencia'));
   const accept = () => fireEvent.press(view.getByRole('checkbox', { name: 'Actúo como profesional autónomo habilitado en el territorio indicado y acepto el texto contractual y estas condiciones como origen' }));
+  fireEvent.changeText(view.getByLabelText('Mi comisión por derivación (%)'), '20');
+  const review = () => fireEvent.press(view.getByRole('button', {name:'Continuar a revisión'}));
+  review();
   accept();
-  fireEvent.changeText(view.getByLabelText('Porcentaje para A (%)'), '15');
+  fireEvent.press(view.getByRole('button', {name:'Editar condiciones'}));
+  fireEvent.changeText(view.getByLabelText('Mi comisión por derivación (%)'), '15');
+  review();
   expect(view.getByRole('button', { name: 'Proponer estas condiciones' }).props.accessibilityState.disabled).toBe(true);
   accept();
   fireEvent.press(view.getByRole('button', { name: 'Proponer estas condiciones' }));
@@ -134,7 +172,7 @@ it('keeps submission unavailable after contract loading fails and recovers on re
   jest.mocked(service.getConfiguration).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ territory: 'ES', professions: ['PSYCHOLOGIST_HEALTH'], templateId: 'recovered', contractText: 'Contrato recuperado' }]);
   const view = render(<CollaborationTermsForm busy={false} onSubmit={jest.fn()} onCancel={jest.fn()} />);
   await view.findByText('No se pudo cargar el texto contractual vigente. Reintenta la consulta.');
-  expect(view.getByRole('button', { name: 'Proponer estas condiciones' }).props.accessibilityState.disabled).toBe(true);
+  expect(view.getByRole('button', { name: 'Continuar a revisión' }).props.accessibilityState.disabled).toBe(true);
   fireEvent.press(view.getByRole('button', { name: 'Reintentar consulta del texto' }));
   await view.findByRole('button', { name: 'Leer contrato completo' });
   expect(view.queryByText('No se pudo cargar el texto contractual vigente. Reintenta la consulta.')).toBeNull();

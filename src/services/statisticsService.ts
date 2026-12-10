@@ -18,6 +18,17 @@ export const statisticsSchema = z.object({
 }).strict();
 export type StatisticsData = z.infer<typeof statisticsSchema>;
 
+const originBreakdownSchema = z.object({
+  recent:z.array(z.object({clientId:z.string(),name:z.string(),lastVisit:z.iso.datetime(),sessions:count,origin:z.enum(['own','directory','referrals','other'])})).optional(),
+  buckets:z.array(z.string()),rows:z.array(z.object({bucket:z.string(),origin:z.enum(['own','directory','referrals','other']),
+    income:z.number(),patients:count,sessions:count,online:count,inPerson:count,phone:count}))
+});
+export type OriginBreakdown = z.infer<typeof originBreakdownSchema>;
+export async function getOriginBreakdown(period:StatisticsPeriod,recent=false):Promise<OriginBreakdown> {
+  const response = await api.get('/dashboard/statistics/origins',{params:{...period,...(recent && {recent:'1'})}});
+  return originBreakdownSchema.parse(response.data.data);
+}
+
 export async function getStatistics(period: StatisticsPeriod): Promise<StatisticsData> {
   try {
     const response = await api.get('/dashboard/statistics', { params: { ...period, schemaVersion: '2' } });

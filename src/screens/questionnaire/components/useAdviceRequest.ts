@@ -8,10 +8,12 @@ import { getErrorMessage } from '../../../constants/errors';
 
 export function useAdviceRequest({
   draftId,
+  continuityId,
   specialistId,
   onSent,
 }: {
   draftId?: string;
+  continuityId?: string;
   specialistId?: string;
   onSent?: (result: AdviceRequest) => void | Promise<void>;
 }) {
@@ -28,11 +30,12 @@ export function useAdviceRequest({
     sending.current = true;
     setBusy(true);
     setError('');
-    command.current ??= createSecureRandomUuid();
+    const requestId = continuityId ?? (command.current ??= createSecureRandomUuid());
     try {
       const saved = await sendAdvice(
         {
-          submissionId: command.current,
+          submissionId: requestId,
+          ...(continuityId ? { continuityId } : {}),
           reason,
           message,
           shareQuestionnaire: share,

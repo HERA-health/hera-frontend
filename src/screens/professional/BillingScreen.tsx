@@ -2,6 +2,7 @@ import { FocusedActionSheet } from '../../components/finance/FocusedActionSheet'
 import { useBillingRefresh } from '../../hooks/useBillingRefresh';
 import { SESSION_PAYMENTS_VISIBLE } from '../../config/sessionPayments';
 import { useFocusedRateLimitRecovery } from '../../hooks/useGeneralRateLimit';
+import { NetworkStatistics } from '../collaborations/NetworkStatistics';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -1515,6 +1516,8 @@ export function BillingScreen() {
         {/* Stats */}
         {renderStats()}
 
+        <NetworkStatistics accounting periodId={route.params?.periodId} key={route.params?.periodId ?? route.params?.agreementId ?? route.params?.referralId ?? 'all'} expanded={!!(route.params?.agreementId || route.params?.month || route.params?.referralId)} collaboratorId={route.params?.collaboratorId} agreementId={route.params?.agreementId} referralId={route.params?.referralId} from={route.params?.month} until={route.params?.month} />
+        {route.params?.agreementId ? <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Collaborations', { id: route.params?.agreementId, tab: 'periods', periodId: route.params?.periodId })}><Text>Revisar liquidación y documentos</Text></Pressable> : null}
         {/* Desktop: two columns */}
         {isDesktop ? (
           <View style={styles.desktopColumns} onLayout={event => { invoiceSectionOffset.current = event.nativeEvent.layout.y; }}>

@@ -19,6 +19,15 @@ const detail: service.ReferralDetail = {
 };
 describe('decisión de paciente en derivación', () => {
   beforeEach(() => { jest.resetAllMocks(); jest.mocked(service.getReferral).mockResolvedValue(detail); });
+  it('registra la información al paciente antes de enviar una derivación con reparto por asistencia', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail,role:'ORIGIN',status:'DRAFT',economicInterest:{accrualPolicy:'ATTENDANCE_V2',originShareBps:4000,billingProfessional:'RECIPIENT'}});
+    const view=render(<ReferralDetailView id="referral-1" access={{}} onBack={jest.fn()}/>);
+    const send=await view.findByRole('button',{name:'Enviar al paciente'});
+    expect(send.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(view.getByRole('checkbox',{name:/He informado al paciente/}));
+    fireEvent.press(send);
+    await waitFor(()=>expect(service.decideReferral).toHaveBeenCalledWith('referral-1',expect.objectContaining({action:'SEND',patientInformed:true}),{}));
+  });
   it('requires explicit adult and sharing decisions before sending the chosen recipient and revision', async () => {
     const view = render(<ReferralDetailView id="referral-1" access={{}} onBack={jest.fn()} />);
     await view.findByText('Resumen exacto');

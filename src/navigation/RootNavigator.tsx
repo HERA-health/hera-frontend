@@ -5,7 +5,7 @@ import { RESOURCES_VISIBLE } from '../config/resources';
 import { subscribeLegalUpdate } from '../services/legalEvents';
 import { hasPendingClinicalPinReset, subscribeClinicalPinReset } from '../services/clinicalPinResetIntent';
 import { getCalendarIntent } from '../services/googleCalendarIntent';
-import { getPendingReferralIntent, getPendingCollaborationIntent } from '../services/pendingReferralIntent';
+import { getPendingReferralIntent, getPendingCollaborationIntent, getPendingContinuityIntent } from '../services/pendingReferralIntent';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import {
@@ -307,6 +307,7 @@ const QuestionnaireRoute = createDeferredRoute<'Questionnaire'>(
   () => Platform.OS === 'web' ? import('../screens/questionnaire/QuestionnaireScreen') : require('../screens/questionnaire/QuestionnaireScreen'),
   { displayName: 'QuestionnaireRoute', exportName: 'QuestionnaireScreen' }
 );
+const GuestContinuityRoute = createDeferredRoute<'MatchingAdvice'>(() => import('../screens/specialists/DirectoryContinuity'), { displayName: 'GuestContinuityRoute', exportName: 'DirectoryGuestEntry' });
 const MatchingAdviceRoute = createDeferredLayoutRoute<'MatchingAdvice'>(() => import('../screens/questionnaire/MatchingAdviceScreen'), { displayName: 'MatchingAdviceRoute', exportName: 'MatchingAdviceScreen' });
 const AdminMatchingAdviceRoute = createDeferredLayoutRoute<'AdminMatchingAdvice'>(() => import('../screens/questionnaire/MatchingAdviceScreen'), { displayName: 'AdminMatchingAdviceRoute', exportName: 'MatchingAdviceScreen' });
 const QuestionnaireResultsRoute = createDeferredLayoutRoute<'QuestionnaireResults'>(
@@ -474,6 +475,9 @@ const ClientHomeRoute: React.FC<StackRouteProps<'Home'>> = (props) => {
       const questionnaire = user ? await takeQuestionnaireDestination(user.id) : null;
       if (!active) return;
       if (questionnaire) { props.navigation.navigate('QuestionnaireResults', questionnaire); return; }
+      const continuityId = await getPendingContinuityIntent();
+      if (!active) return;
+      if (continuityId) { props.navigation.navigate('MatchingAdvice', { continuityId }); return; }
       const referralId = await getPendingReferralIntent();
       if (!active) return;
       if (referralId) { props.navigation.navigate('Referrals', { id: referralId }); return; }
@@ -762,6 +766,7 @@ export function RootNavigator() {
             component={PublicBookingRoute}
             options={{ headerTitle: 'Reservar sesión', headerShown: false }}
           />
+          <Stack.Screen name="MatchingAdvice" component={GuestContinuityRoute} />
           <Stack.Screen
             name="Referrals" component={ReferralsRoute} />
           <Stack.Screen name="Collaborations" component={CollaborationsRoute} />

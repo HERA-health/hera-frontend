@@ -2,7 +2,7 @@ import { ReferralPagination } from '../referrals/ReferralControls';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowEmpty, WorkflowNotice, WorkflowBadge, WorkflowDate, WorkflowSelect } from '../referrals/WorkflowUI';
+import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowEmpty, WorkflowNotice, WorkflowBadge, WorkflowDate, WorkflowSelect, WorkflowMetric, workflow } from '../referrals/WorkflowUI';
 import type { AppNavigationProp } from '../../constants/types';
 import { getErrorMessage } from '../../constants/errors';
 import * as service from '../../services/collaborationService';
@@ -19,11 +19,18 @@ export const exclusionLabel = (reason: string | null) => reason ? ({
   ATTENDANCE_NOT_CONFIRMED: 'Pendiente de confirmar la atención realizada', SERVICE_BASE_NOT_CONFIRMED: 'Pendiente de confirmar la base del servicio',
 } as Record<string, string>)[reason] ?? 'Sesión excluida; revisa sus condiciones' : 'Asistencia elegible';
 
-function SessionActions({ session, collaborationId, busy, run, refresh }: { session: service.CollaborationSession; collaborationId: string; busy: boolean; run: CollaborationRun; refresh: () => Promise<void> }) {
+const clockOptions = (count:number) => Array.from({length:count}, (_,i) => {
+  const value = String(i).padStart(2,'0');
+  return {value,label:value};
+});
+const hours = clockOptions(24);
+const minutes = clockOptions(60);
+
+function SessionActions({ session, collaborationId, origin, busy, run, refresh }: { origin: boolean; session: service.CollaborationSession; collaborationId: string; busy: boolean; run: CollaborationRun; refresh: () => Promise<void> }) {
   const [invoiceBlocked, setInvoiceBlocked] = useState(true);
-  const needsInvoiceCheck = session.bookedPriceCents > 40000;
+  const needsInvoiceCheck = !origin && !session.attendanceOutcome && (session.currentPriceCents ?? session.bookedPriceCents) > 40000;
   const [mode, setMode] = useState<'COLLECT' | 'REFUND' | 'CORRECT_BASE' | 'ATTENDANCE' | null>(null);
-  const [gross, setGross] = useState(''); const [base, setBase] = useState(''); const [serviceBase, setServiceBase] = useState(String((session.baseCents ?? session.bookedPriceCents) / 100)); const [reference, setReference] = useState('');
+  const [gross, setGross] = useState(''); const [base, setBase] = useState(''); const [serviceBase, setServiceBase] = useState(String((session.baseCents ?? session.currentPriceCents ?? session.bookedPriceCents) / 100)); const [reference, setReference] = useState('');
   const [original, setOriginal] = useState(''); const [outcome, setOutcome] = useState<'ATTENDED' | 'PATIENT_NO_SHOW'>('ATTENDED');
   const [day, setDay] = useState(getMadridDateKey()); const [time, setTime] = useState(formatMadridInstant(new Date(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
   const save = async () => {
@@ -42,16 +49,35 @@ function SessionActions({ session, collaborationId, busy, run, refresh }: { sess
       return service.decideFinance(collaborationId, action, key);
     })) { setMode(null); setGross(''); setBase(''); setReference(''); await refresh(); }
   };
-  return <><View style={styles.row}>{([['COLLECT', 'Registrar cobro'], ['REFUND', 'Registrar devolución'], ['CORRECT_BASE', 'Corregir base'], ['ATTENDANCE', 'Confirmar asistencia']] as const).map(([value, label]) => <Button key={value} size="small" variant={mode === value ? 'secondary' : 'outline'} disabled={busy} onPress={() => setMode(value)}>{label}</Button>)}</View>
+  return <><View style={styles.row}>{([['COLLECT', 'Registrar cobro'], ['REFUND', 'Registrar devolución'], ['CORRECT_BASE', 'Corregir base'], ['ATTENDANCE', 'Confirmar asistencia']] as const).filter(([value]) => !origin || value === 'CORRECT_BASE' || (value === 'ATTENDANCE' && !!session.attendanceOutcome)).map(([value, label]) => <Button key={value} size="small" variant={mode === value ? 'secondary' : 'outline'} disabled={busy} onPress={() => setMode(value)}>{value === 'ATTENDANCE' && session.attendanceOutcome ? 'Revisar asistencia' : label}</Button>)}</View>
+    {session.accrualPolicy === 'ATTENDANCE_V2' && (mode === 'CORRECT_BASE' || (mode === 'ATTENDANCE' && session.attendanceOutcome)) ? <Text>El otro profesional debe validar el cambio para aplicar el ajuste.</Text> : null}
     {mode ? <Card><Text title>{mode === 'COLLECT' ? 'Cobro externo del paciente' : mode === 'REFUND' ? 'Devolución vinculada al cobro original' : mode === 'CORRECT_BASE' ? 'Corrección de la base del servicio' : 'Resultado de la atención'}</Text>
       {mode === 'ATTENDANCE' && outcome === 'ATTENDED' && needsInvoiceCheck ? <SessionInvoiceCompletionNotice sessionId={session.sessionId} onBlockedChange={setInvoiceBlocked} /> : null}
-      {mode === 'COLLECT' || mode === 'REFUND' ? <><Field label="Importe recibido o devuelto, incluidos impuestos (€)" keyboardType="decimal-pad" value={gross} onChangeText={setGross} /><WorkflowDate label="Fecha del movimiento (AAAA-MM-DD)" value={day} onChangeText={setDay} disabled={busy} /><Field required label="Hora de Madrid (HH:MM)" placeholder="Ej. 16:30" maxLength={5} value={time} onChangeText={setTime} editable={!busy} /></> : null}
+      {mode === 'COLLECT' || mode === 'REFUND' ? <><View style={workflow.fieldRow}><View style={workflow.field}><Field label="Importe recibido o devuelto, incluidos impuestos (€)" keyboardType="decimal-pad" value={gross} onChangeText={setGross} /></View><View style={workflow.field}><WorkflowDate label="Fecha del movimiento" value={day} onChangeText={setDay} disabled={busy} /></View></View><View style={workflow.filterbar}><View style={workflow.filterItem}><WorkflowSelect disabled={busy} label="Hora de Madrid" value={time.slice(0,2)} options={hours} onSelect={hour => setTime(hour + time.slice(2))} /></View><View style={workflow.filterItem}><WorkflowSelect disabled={busy} label="Minutos" value={time.slice(3)} options={minutes} onSelect={minute => setTime(time.slice(0,3) + minute)} /></View></View></> : null}
       {mode === 'COLLECT' ? <><Field label="Parte del cobro que corresponde a base, sin impuestos (€)" keyboardType="decimal-pad" value={base} onChangeText={setBase} /><Text>El anticipo queda registrado. Solo libera reparto cuando se confirme la atención realizada.</Text></> : null}
       {mode === 'COLLECT' || mode === 'CORRECT_BASE' ? <Field label="Base total del servicio tras descuentos, excluidos impuestos (€)" keyboardType="decimal-pad" value={serviceBase} onChangeText={setServiceBase} /> : null}
       {mode === 'REFUND' ? <WorkflowSelect label="Cobro original *" value={original} options={[{ value: '', label: 'Selecciona el cobro que devuelves' }, ...session.movements.filter(m => m.kind === 'COLLECTION').map(m => ({ value: m.id, label: `${dateTime(m.occurredAt)} · ${money(m.grossCents)} · ${m.reference}` }))]} onSelect={value => { if (!busy) setOriginal(value); }} /> : null}
       {mode === 'ATTENDANCE' ? <WorkflowSelect label="Resultado de la atención *" value={outcome} options={[{ value: 'ATTENDED', label: 'Atención realizada' }, { value: 'PATIENT_NO_SHOW', label: 'Paciente ausente' }]} onSelect={value => { if (!busy) setOutcome(value); }} /> : null}
-      <Field label="Referencia externa o motivo de la corrección" value={reference} onChangeText={setReference} maxLength={2000} multiline /><View style={styles.row}><Button loading={busy} disabled={!reference.trim() || (mode === 'REFUND' && !original) || (mode === 'ATTENDANCE' && outcome === 'ATTENDED' && needsInvoiceCheck && invoiceBlocked)} onPress={() => void save()}>Guardar registro</Button><Button variant="ghost" disabled={busy} onPress={() => setMode(null)}>Cancelar</Button></View>
+      <Field label="Referencia externa o motivo de la corrección" value={reference} onChangeText={setReference} maxLength={2000} multiline /><View style={workflow.actionEnd}><Button variant="ghost" disabled={busy} onPress={() => setMode(null)}>Cancelar</Button><Button loading={busy} disabled={!reference.trim() || (mode === 'REFUND' && !original) || (mode === 'ATTENDANCE' && outcome === 'ATTENDED' && needsInvoiceCheck && invoiceBlocked)} onPress={() => void save()}>Guardar registro</Button></View>
     </Card> : null}</>;
+}
+
+function CorrectionReview({ correction, session, collaboration, run, refresh, busy }: { correction: service.SessionCorrection; session: service.CollaborationSession; collaboration: service.Collaboration; run: CollaborationRun; refresh: () => Promise<void>; busy: boolean }) {
+  const [reason, setReason] = useState('');
+  const requester = correction.requestedBy === collaboration.origin.id ? collaboration.origin : collaboration.recipient;
+  const mine = collaboration.role === 'ORIGIN' ? collaboration.origin : collaboration.recipient;
+  const outcome = (value: string | null) => value === 'ATTENDED' ? 'Atendida' : value === 'PATIENT_NO_SHOW' ? 'Ausencia' : 'Pendiente';
+  async function decide(accept: boolean) {
+    const action: service.FinanceAction = { action: 'REVIEW_CORRECTION', snapshotId: session.id, correctionId: correction.id, accept, reason };
+    if (await run(action, key => service.decideFinance(collaboration.id, action, key))) await refresh();
+  }
+  return <Card><Text title>Corrección {correction.status === 'PENDING' ? 'pendiente' : correction.status === 'ACCEPTED' ? 'aprobada' : 'rechazada'}</Text>
+    <Text>{requester.name} · {dateTime(correction.createdAt)} · {correction.reason}</Text>
+    <Text>{correction.kind === 'BASE' ? (correction.previousBaseCents === null ? 'Sin base' : money(correction.previousBaseCents)) + ' → ' + money(correction.proposedBaseCents ?? 0) : outcome(correction.previousOutcome) + ' → ' + outcome(correction.proposedOutcome)}</Text>
+    {correction.decidedAt ? <Text>{dateTime(correction.decidedAt)} · {correction.decisionReason}</Text> : mine.id !== correction.requestedBy ? <>
+      <Field label="Motivo de tu decisión" value={reason} onChangeText={setReason} maxLength={2000} />
+      <View style={styles.row}><Button disabled={busy || !reason.trim()} onPress={() => void decide(true)}>Aprobar corrección</Button><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void decide(false)}>Rechazar corrección</Button></View>
+    </> : null}</Card>;
 }
 
 export function CollaborationSessions({ collaboration, busy, run }: { collaboration: service.Collaboration; busy: boolean; run: CollaborationRun }) {
@@ -62,8 +88,8 @@ export function CollaborationSessions({ collaboration, busy, run }: { collaborat
   return <><WorkflowHeader title="Sesiones y cobros" subtitle="Nuevas reservas de pacientes incorporados al acuerdo." /><WorkflowNotice>Los importes reflejan registros manuales de cobros externos y no una conciliación bancaria.</WorkflowNotice>
     {loading ? <ActivityIndicator accessibilityLabel="Cargando sesiones" /> : null}{error ? <><Text error>{error}</Text><Button onPress={() => void load()}>Reintentar</Button></> : null}
     {!loading && !error && !data.items.length ? <WorkflowEmpty icon="calendar-outline" title="Aún no hay sesiones" description="Las nuevas reservas de pacientes incorporados aparecerán aquí. Podrás consultar su elegibilidad y los importes declarados." /> : null}
-    {data.items.map(session => <Card key={session.id}><WorkflowColumns><View style={{ gap: 16 }}><Text title>{dateTime(session.date)} · {session.type === 'VIDEO_CALL' ? 'Online' : session.type === 'PHONE_CALL' ? 'Llamada' : 'Presencial'}</Text><Text>Versión {session.versionNumber} · {session.originShareBps / 100}% para A · Precio al reservar: {money(session.bookedPriceCents)}</Text><WorkflowBadge label={exclusionLabel(session.exclusionReason)} /><Text>Base del servicio: {session.baseCents === null ? 'pendiente de confirmar' : money(session.baseCents)} · Cobro neto registrado: {money(session.netCollectedCents)} · Parte de A: {money(session.originAmountCents)}</Text><Button variant="ghost" onPress={() => navigation.navigate('Referrals', { id: session.referralId })}>Ver incorporación autorizada</Button>
+    {data.items.map(session => <Card key={session.id}><WorkflowColumns><View style={{ gap: 16 }}><Text title>{dateTime(session.date)} · {session.type === 'VIDEO_CALL' ? 'Online' : session.type === 'PHONE_CALL' ? 'Llamada' : 'Presencial'}</Text><Text>Versión {session.versionNumber} · {session.originShareBps / 100}% para A · Precio al reservar: {money(session.bookedPriceCents)}{session.currentPriceCents !== undefined && session.currentPriceCents !== session.bookedPriceCents ? ' · Precio actualizado: ' + money(session.currentPriceCents) : ''}</Text><WorkflowBadge label={exclusionLabel(session.exclusionReason)} tone={session.exclusionReason ? 'neutral' : 'success'} /><Text>Base del servicio: {session.baseCents === null ? 'pendiente de confirmar' : money(session.baseCents)} · Cobro neto registrado: {money(session.netCollectedCents)}</Text></View><View style={{gap:16}}><View style={styles.row}><WorkflowMetric label={'Comisión · ' + collaboration.origin.name} value={money(session.originAmountCents)} icon="swap-horizontal-outline" />{session.recipientAmountCents !== undefined && <WorkflowMetric label={'Por atención · ' + collaboration.recipient.name} value={money(session.recipientAmountCents)} icon="person-outline" />}</View><Text>Sesión {session.sessionNumber ?? session.sessionId.slice(-8)} · {session.patientName || "Referencia · "+session.referralId.slice(-8)} · Liquidado {money(session.settledCents ?? 0)} · Pendiente {money(session.originAmountCents - (session.settledCents ?? 0))}</Text><Button variant="ghost" onPress={() => navigation.navigate('Referrals', { id: session.referralId })}>Ver incorporación autorizada</Button>
       {session.movements.map(m => <Text key={m.id}>{dateTime(m.occurredAt)} · {m.kind === 'COLLECTION' ? 'Cobro' : m.kind === 'REFUND' ? 'Devolución' : 'Corrección de base'} · {money(m.grossCents)} · Base {money(m.baseCents)} · {m.reference}</Text>)}
-      </View><View style={{ gap: 16 }}><WorkflowHeading icon="receipt-outline" title="Registros de la sesión" subtitle={collaboration.role === 'RECIPIENT' ? 'Declara solo operaciones ya realizadas. Todos los campos del registro son obligatorios.' : 'El receptor registra los cobros y confirma la atención.'} />{collaboration.role === 'RECIPIENT' ? <SessionActions session={session} collaborationId={collaboration.id} busy={busy} run={run} refresh={load} /> : null}</View></WorkflowColumns>
+      </View></WorkflowColumns><WorkflowHeading icon="receipt-outline" title="Registros de la sesión" subtitle={collaboration.role === 'RECIPIENT' ? 'Declara solo operaciones ya realizadas. Todos los campos del registro son obligatorios.' : 'El receptor registra los cobros y confirma la atención.'} />{session.corrections?.map(c => <CorrectionReview key={c.id} correction={c} session={session} collaboration={collaboration} run={run} refresh={load} busy={busy} />)}{collaboration.role === 'RECIPIENT' || session.accrualPolicy === 'ATTENDANCE_V2' ? <SessionActions origin={collaboration.role === 'ORIGIN'} session={session} collaborationId={collaboration.id} busy={busy} run={run} refresh={load} /> : null}
     </Card>)}{!error && (data.items.length > 0 || page > 0) ? <ReferralPagination page={page} hasMore={data.hasMore} loading={loading || busy} onChange={setPage} /> : null}</>;
 }

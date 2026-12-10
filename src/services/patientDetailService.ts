@@ -97,7 +97,9 @@ const summarySchema = z.object({
     .optional(),
   professionalName: z.string(),
   relationshipSince: text,
-  provenance: z.enum(["DIRECTORY", "OWN", "UNDETERMINED"]),
+  privateReferralAvailable: z.boolean().optional(),
+  referrals: z.array(z.object({id:z.string(),status:z.string(),formalizedAt:text,received:z.boolean(),professional:text})).optional(),
+  provenance: z.enum(["DIRECTORY", "OWN", "REFERRED", "UNDETERMINED"]),
 });
 export type PatientSummary = z.infer<typeof summarySchema>;
 export const getPatientSummary = async (id: string): Promise<PatientSummary> =>

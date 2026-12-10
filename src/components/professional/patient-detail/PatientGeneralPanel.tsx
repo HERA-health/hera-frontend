@@ -239,6 +239,7 @@ export function PatientGeneralPanel({
                   ? {
                       DIRECTORY: "Directorio HERA",
                       OWN: "Cartera propia",
+                      REFERRED: "Recibido por derivación",
                       UNDETERMINED: "Sin determinar",
                     }[summary.provenance]
                   : null

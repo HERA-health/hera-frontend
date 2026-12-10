@@ -1,3 +1,5 @@
+import { clearPendingContinuityIntent } from '../../services/pendingReferralIntent';
+import { DirectoryCasesPanel } from '../specialists/DirectoryContinuity';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -44,6 +46,9 @@ export function MatchingAdviceScreen() {
       RouteProp<RootStackParamList, 'MatchingAdvice' | 'AdminMatchingAdvice'>
     >();
   const admin = route.name === 'AdminMatchingAdvice';
+  useEffect(() => {
+    if (!admin && route.params?.continuityId) void clearPendingContinuityIntent();
+  }, [admin, route.params?.continuityId]);
   const [items, setItems] = useState<AdviceRequest[]>([]);
   const [definition, setDefinition] = useState<QuestionnaireDefinition | null>(
     null,
@@ -56,6 +61,7 @@ export function MatchingAdviceScreen() {
   const [sent, setSent] = useState(false);
   const current = items.find((item) => item.id === selected);
   const composer = useAdviceRequest({
+    continuityId: current?.status === 'DRAFT' ? undefined : route.params?.continuityId,
     draftId: current?.status === 'DRAFT' ? current.id : undefined,
     specialistId: route.params && 'specialistId' in route.params ? route.params.specialistId : undefined,
     onSent: async (result) => { setSelected(result.id); setSent(true); await load(); },
@@ -98,7 +104,7 @@ export function MatchingAdviceScreen() {
     composer.reset();
     setSelected(route.params?.id);
     void load();
-  }, [admin, route.params?.id]);
+  }, [admin, route.params?.id, route.params?.continuityId]);
   useEffect(() => { setShowAnswers(false); }, [selected]);
   if (admin && !user?.isAdmin)
     return <Text style={text}>No tienes acceso a esta bandeja.</Text>;
@@ -108,6 +114,7 @@ export function MatchingAdviceScreen() {
       contentContainerStyle={{ padding: !admin && width < 600 ? 16 : 28, alignItems: 'center' }}
     >
       <View style={{ width: '100%', maxWidth: 850, gap: admin ? 20 : 16 }}>
+        <DirectoryCasesPanel key={route.params?.continuityId??'list'} admin={admin} caseId={route.params?.continuityId} />
         {!admin ? <Text style={{ ...text, fontSize: 12, lineHeight: 18, color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>ORIENTACIÓN HERA</Text> : null}
         <Text
           accessibilityRole="header"
@@ -301,6 +308,7 @@ export function MatchingAdviceScreen() {
                   variant="outline"
                   onPress={() =>
                     navigation.navigate('QuestionnaireResults', {
+                      continuityId: route.params?.continuityId,
                       adviceId: current.id,
                     })
                   }

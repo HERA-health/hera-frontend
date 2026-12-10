@@ -60,7 +60,7 @@ it('requests acquisition categories instead of account types when changing the o
   await waitFor(() => expect(getClients).toHaveBeenLastCalledWith({ provenance: 'ALL', archive: 'OPEN', activity: 'ALL', q: '' }));
   expect(view.queryByText(/Pacientes activos · últimos 60 días:/)).toBeNull();
   expect(view.queryByText('Actualizar actividad')).toBeNull();
-  fireEvent.press(view.getAllByText('Todos')[0]);
+  fireEvent.press(view.getByLabelText('Filtrar por procedencia'));
   expect(view.queryByText('Autoregistrados')).toBeNull();
   expect(view.queryByText('Añadidos por mí')).toBeNull();
   fireEvent.press(view.getByText('Directorio HERA'));

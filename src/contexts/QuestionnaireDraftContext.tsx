@@ -24,7 +24,7 @@ const destinationKey = '@hera_questionnaire_destination_v2';
 // Only the destination and account scope persist. Answers never enter browser storage.
 export async function takeQuestionnaireDestination(
   userId: string,
-): Promise<{ adviceId?: string } | null> {
+): Promise<{ adviceId?: string; continuityId?: string } | null> {
   const raw = await AsyncStorage.getItem(destinationKey);
   if (!raw) return null;
   await AsyncStorage.removeItem(destinationKey);
@@ -36,9 +36,10 @@ export async function takeQuestionnaireDestination(
       'userId' in parsed &&
       parsed.userId === userId
     ) {
-      return 'adviceId' in parsed && typeof parsed.adviceId === 'string'
-        ? { adviceId: parsed.adviceId }
-        : {};
+      return {
+        ...('adviceId' in parsed && typeof parsed.adviceId === 'string' ? { adviceId: parsed.adviceId } : {}),
+        ...('continuityId' in parsed && typeof parsed.continuityId === 'string' ? { continuityId: parsed.continuityId } : {}),
+      };
     }
   } catch {
     /* Ignore an invalid destination; the server still holds saved answers. */
@@ -55,7 +56,7 @@ interface DraftState {
   adult: boolean;
   setAdult: (value: boolean) => void;
   ready: boolean;
-  prepare: (notice: string) => void;
+  prepare: (notice: string, continuityId?: string) => void;
   save: () => Promise<void>;
   clear: () => void;
 }
@@ -72,6 +73,7 @@ export function QuestionnaireDraftProvider({
   const [adult, setAdult] = useState(false);
   const [ready, setReady] = useState(false);
   const notice = useRef('');
+  const continuity = useRef<string | undefined>(undefined);
   const preparedContent = useRef('');
   const submission = useRef(createSecureRandomUuid());
   const owner = useRef<string | null>(user?.id ?? null);
@@ -80,6 +82,7 @@ export function QuestionnaireDraftProvider({
   const clear = useCallback(() => {
     generation.current++;
     inFlight.current = null;
+    continuity.current = undefined;
     setAnswers(emptyQuestionnaire());
     setStep(0);
     setAccepted(false);
@@ -121,6 +124,7 @@ export function QuestionnaireDraftProvider({
           destinationKey,
           JSON.stringify({
             userId,
+            ...(continuity.current ? { continuityId: continuity.current } : {}),
             ...(result.adviceId ? { adviceId: result.adviceId } : {}),
           }),
         );
@@ -144,7 +148,8 @@ export function QuestionnaireDraftProvider({
         accepted,
         setAccepted,
         ready,
-        prepare: (version) => {
+        prepare: (version, continuityId) => {
+          continuity.current = continuityId;
           const content = JSON.stringify({ answers, version });
           if (content !== preparedContent.current)
             submission.current = createSecureRandomUuid();

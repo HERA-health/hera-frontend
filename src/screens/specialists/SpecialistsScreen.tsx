@@ -1,3 +1,4 @@
+import { PatientChangeEntry } from './DirectoryContinuity';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -37,7 +38,7 @@ const APPROACHES = PROFESSIONAL_THERAPEUTIC_APPROACH_OPTIONS.map(option => ({ ..
 const EMPTY_SPECIALISTS: SpecialistData[] = [];
 const EMPTY_IDS: string[] = [];
 
-function PatientSpecialistsScreen({ isClient }: { isClient: boolean }) {
+function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolean; continuityId?: string }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'Specialists'>>();
   const { theme } = useTheme();
   const { options, error: optionsError, retry: retryOptions } = useProfileOptions();
@@ -142,7 +143,7 @@ function PatientSpecialistsScreen({ isClient }: { isClient: boolean }) {
     { label: 'Precio: menor primero', value: 'price_low' }, { label: 'Precio: mayor primero', value: 'price_high' },
     ...(filters.near ? [{ label: 'Más cercanos', value: 'distance' as const }] : []),
   ];
-  const openProfile = (card: PatientDirectoryCard) => navigation.navigate('SpecialistDetail', { specialistId: card.id, optionId: card.matchedOptionId ?? undefined });
+  const openProfile = (card: PatientDirectoryCard) => navigation.navigate('SpecialistDetail', { ...(continuityId ? { continuityId } : {}), specialistId: card.id, optionId: card.matchedOptionId ?? undefined });
   const original = (id: string): SpecialistData | undefined => source.find(item => item.id === id) ?? favorites.find(item => item.id === id)
     ?? (data.personalization?.primarySpecialist?.specialist.id === id ? data.personalization.primarySpecialist.specialist : undefined);
   const favoriteState = (id: string): DirectoryFavoriteState => ({ selected: favoriteIds.includes(id), busy: data.pendingIds.has(id),
@@ -208,7 +209,7 @@ function PatientSpecialistsScreen({ isClient }: { isClient: boolean }) {
         <View style={styles.heading}><Text accessibilityRole="header" style={[styles.title, label, mobile && styles.mobileTitle]}>Encuentra tu especialista</Text>
           <Text style={[text, styles.subtitle]}>Compara perfiles verificados y encuentra el apoyo que necesitas.</Text></View>
         {isClient ? <View style={styles.headerActions}><Button variant="primary" icon={<Ionicons aria-hidden name="sparkles-outline" size={20} color={theme.actionPrimaryText} />} disabled={!data.matches || data.matchesError} onPress={() => data.matches?.hasCompletedQuestionnaire
-          ? navigation.navigate('QuestionnaireResults', { adviceId: undefined }) : navigation.navigate('Questionnaire')}>
+          ? navigation.navigate('QuestionnaireResults', { ...(continuityId ? { continuityId } : {}), adviceId: undefined }) : navigation.navigate('Questionnaire', continuityId ? { continuityId } : undefined)}>
           Ver recomendaciones</Button>
           {primary && !data.personalError ? <Button variant="outline" icon={<Ionicons aria-hidden name="person-outline" size={20} color={theme.primary} />}
             onPress={() => navigatePatientSpecialists(navigation, 'Specialists')}>
@@ -216,6 +217,7 @@ function PatientSpecialistsScreen({ isClient }: { isClient: boolean }) {
           </Button> : null}
         </View> : null}
       </View>
+      {isClient ? <View style={styles.headerActions}><PatientChangeEntry /><Button variant="outline" onPress={()=>navigation.navigate('MatchingAdvice', continuityId ? { continuityId } : undefined)}>{continuityId ? 'Volver a mi solicitud de cambio' : 'Mis solicitudes de cambio'}</Button></View> : null}
       {data.matchesError ? <View style={styles.notice}><Text style={text}>No se pudieron cargar tus recomendaciones.</Text>
         <Button variant="outline" onPress={data.retryMatches}>Reintentar recomendaciones</Button></View> : null}
       <View style={[styles.searchControls, desktop && styles.searchControlsDesktop]}>
@@ -278,9 +280,9 @@ function PatientSpecialistsScreen({ isClient }: { isClient: boolean }) {
   </View>;
 }
 
-export function SpecialistsDirectoryScreen() {
+export function SpecialistsDirectoryScreen({ route }: { route?: { params?: RootStackParamList['SpecialistsDirectory'] } } = {}) {
   const { user } = useAuth();
-  return <PatientSpecialistsScreen key={`${user?.type ?? 'guest'}:${user?.id ?? ''}`} isClient={user?.type === 'client'} />;
+  return <PatientSpecialistsScreen continuityId={route?.params?.continuityId} key={`${user?.type ?? 'guest'}:${user?.id ?? ''}`} isClient={user?.type === 'client'} />;
 }
 
 const ENTRY_FILTERS: SpecialistFilters = {};

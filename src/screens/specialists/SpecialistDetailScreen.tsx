@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../constants/types';
 import { navigatePatientSpecialists } from '../../navigation/patientSpecialistsNavigation';
+import { DirectoryCasesPanel, PatientChangeEntry } from './DirectoryContinuity';
 import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/common';
@@ -25,7 +26,7 @@ import type {
 } from '../specialist-profile/types';
 
 interface SpecialistDetailScreenProps {
-  route: { params?: { adviceId?: string; specialistId?: string; intentToken?: string; optionId?: string } };
+  route: { params?: { continuityId?: string; adviceId?: string; specialistId?: string; intentToken?: string; optionId?: string } };
   navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate' | 'goBack' | 'dispatch'>;
 }
 
@@ -114,9 +115,10 @@ export const SpecialistProfileContent: React.FC<SpecialistDetailScreenProps & { 
       return;
     }
 
-    if (route.params?.adviceId) { navigation.navigate('MatchingAdvice', { id: route.params.adviceId, specialistId: specialist.id }); return; }
+    if (route.params?.adviceId) { navigation.navigate('MatchingAdvice', { id: route.params.adviceId, specialistId: specialist.id, ...(route.params?.continuityId ? {continuityId:route.params.continuityId} : {}) }); return; }
     analyticsService.track('booking_initiated');
     navigation.navigate('Booking', {
+      ...(route.params?.continuityId ? { continuityId: route.params.continuityId } : {}),
       specialistId: specialist.id,
       optionId,
       initialVisitSchedule,
@@ -127,7 +129,7 @@ export const SpecialistProfileContent: React.FC<SpecialistDetailScreenProps & { 
         initialSlotEndTime: selectedSlot.slot.endTime,
       } : {}),
     });
-  }, [appAlert, canBook, navigation, specialist, route.params?.intentToken, route.params?.adviceId]);
+  }, [appAlert, canBook, navigation, specialist, route.params?.intentToken, route.params?.adviceId, route.params?.continuityId]);
 
   const handleOpenCertificate = useCallback(async (certificate: CertificateItem) => {
     if (!specialist) return;
@@ -173,12 +175,12 @@ export const SpecialistProfileContent: React.FC<SpecialistDetailScreenProps & { 
         <ProfilePackages presentation="dialog" specialistId={specialist.id} intentToken={route.params?.intentToken}
           onModalVisibilityChange={onModalVisibilityChange} />
       )}
-      notice={refreshError ? (
+      notice={<>{user?.type === 'client' ? <>{continuity ? <PatientChangeEntry specialistId={specialist.id} /> : null}<DirectoryCasesPanel caseId={route.params?.continuityId} profileId={specialist.id} /></> : null}{refreshError ? (
         <View style={styles.refreshNotice} accessibilityRole="alert">
           <Text style={styles.refreshText}>No hemos podido actualizar el perfil. Mostramos la última información disponible.</Text>
           <Button variant="outline" size="small" onPress={() => void loadSpecialistDetails()}>Reintentar</Button>
         </View>
-      ) : undefined}
+      ) : null}</>}
       initialOptionId={route.params?.optionId}
       specialist={specialist}
       reviews={reviews}

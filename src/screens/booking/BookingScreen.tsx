@@ -911,6 +911,7 @@ const BookingExperience: React.FC<BookingExperienceProps> = ({
       }
 
       const createdSession = await sessionsService.createSession({
+        continuityId: route.params.continuityId,
         patientIdentity,
         ...(needsExternalBilling ? { billing: sessionBilling } : {}),
         paymentAcceptance,
@@ -925,16 +926,19 @@ const BookingExperience: React.FC<BookingExperienceProps> = ({
       });
 
       if (createdSession.kind === 'payment') {
-          if (createdSession.accessToken) await storePaymentAccess(createdSession.bookingId, createdSession.accessToken);
-          bookingCompletedRef.current = true; navigation.navigate('SessionPayment', { bookingId: createdSession.bookingId }); return;
-        }
+        if (createdSession.accessToken) await storePaymentAccess(createdSession.bookingId, createdSession.accessToken);
         bookingCompletedRef.current = true;
+        navigation.navigate('SessionPayment', { bookingId: createdSession.bookingId, continuityId: route.params.continuityId });
+        return;
+      }
+      bookingCompletedRef.current = true;
       analyticsService.track('session_booked', {
         audience: 'authenticated',
         modality: sessionType === 'IN_PERSON' ? 'in_person' : sessionType === 'PHONE_CALL' ? 'phone' : 'video',
       });
 
-      navigation.navigate('Sessions', { refresh: true, showSuccess: true });
+      if (route.params.continuityId) navigation.navigate('MatchingAdvice', { continuityId: route.params.continuityId });
+      else navigation.navigate('Sessions', { refresh: true, showSuccess: true });
 
       setTimeout(() => {
         const formattedDate = formatMadridDateKey(selectedDate, {

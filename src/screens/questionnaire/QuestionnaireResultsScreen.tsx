@@ -41,6 +41,8 @@ export function QuestionnaireResultsScreen() {
   const route =
     useRoute<RouteProp<RootStackParamList, 'QuestionnaireResults'>>();
   const adviceId = route.params?.adviceId;
+  const continuityId = route.params?.continuityId;
+  const caseParams = continuityId ? { continuityId } : {};
   const [specialists, setSpecialists] = useState<SpecialistData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,7 +57,7 @@ export function QuestionnaireResultsScreen() {
   const orientationButton = useRef<AnimatedPressableHandle>(null);
   const returnFocus = useRef<AnimatedPressableHandle | null>(null);
   const openAdvice = (specialistId?: string, trigger = orientationButton.current) => {
-    if (adviceId && !privateDraft) { navigation.navigate('MatchingAdvice', { id: adviceId, specialistId }); return; }
+    if (adviceId && !privateDraft) { navigation.navigate('MatchingAdvice', { ...caseParams, id: adviceId, specialistId }); return; }
     returnFocus.current = trigger;
     setAdvice({ key: (adviceId ?? 'new') + ':' + (specialistId ?? 'none'), draftId: adviceId, specialistId, visible: true });
   };
@@ -163,7 +165,7 @@ export function QuestionnaireResultsScreen() {
             icon={!adviceId ? <Ionicons aria-hidden name="refresh-outline" size={18} color={theme.actionPrimaryText} /> : undefined}
             onPress={() =>
               adviceId
-                ? navigation.navigate('MatchingAdvice', { id: adviceId })
+                ? navigation.navigate('MatchingAdvice', { ...caseParams, id: adviceId })
                 : navigation.navigate('Questionnaire')
             }
           >
@@ -185,7 +187,7 @@ export function QuestionnaireResultsScreen() {
             size="small"
             style={{ minHeight: 44 }}
             variant="outline"
-            onPress={() => navigation.navigate('MatchingAdvice')}
+            onPress={() => navigation.navigate('MatchingAdvice', caseParams)}
           >
             Mis solicitudes
           </Button>
@@ -194,7 +196,7 @@ export function QuestionnaireResultsScreen() {
             variant="outline"
             style={{ minHeight: 44, ...(width >= 600 ? { marginLeft: 'auto' } : {}) }}
             icon={<Ionicons aria-hidden name="grid-outline" size={18} color={theme.primary} />}
-            onPress={() => navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
+            onPress={() => continuityId ? navigation.navigate('SpecialistsDirectory', {continuityId}) : navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
           >
             Ver todos los especialistas
           </Button>
@@ -246,7 +248,7 @@ export function QuestionnaireResultsScreen() {
             {needsClarification && adviceId ? <Button variant="outline" onPress={() => navigation.navigate('Questionnaire')}>Iniciar otro cuestionario</Button> : null}
             <Button
               variant="outline"
-              onPress={() => navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
+              onPress={() => continuityId ? navigation.navigate('SpecialistsDirectory', {continuityId}) : navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
             >
               Explorar directorio
             </Button>
@@ -271,8 +273,9 @@ export function QuestionnaireResultsScreen() {
             onRetryAvailability={() => void load(specialist.id)}
             onChoose={(trigger) => adviceId
               ? openAdvice(specialist.id, trigger)
+              : continuityId ? navigation.navigate('SpecialistDetail', { continuityId, specialistId: specialist.id, optionId: specialist.matchedOptionId ?? undefined })
               : navigation.navigate('Booking', { specialistId: specialist.id, optionId: specialist.matchedOptionId ?? undefined })}
-            onProfile={() => navigation.navigate('SpecialistDetail', { adviceId, specialistId: specialist.id, optionId: specialist.matchedOptionId ?? undefined })}
+            onProfile={() => navigation.navigate('SpecialistDetail', { ...caseParams, adviceId, specialistId: specialist.id, optionId: specialist.matchedOptionId ?? undefined })}
           />
           </View>
         )) : null}
@@ -284,7 +287,7 @@ export function QuestionnaireResultsScreen() {
         ) : null}
       </View>
     </ScrollView>
-    {advice ? <AdviceRequestModal key={advice.key} visible={advice.visible} draftId={advice.draftId} specialistId={advice.specialistId} onClose={closeAdvice} onDismiss={() => requestAnimationFrame(() => returnFocus.current?.focus?.())} onSent={() => { if (adviceId) setPrivateDraft(false); }} onViewRequest={(id) => { closeAdvice(); navigation.navigate('MatchingAdvice', { id }); }} /> : null}
+    {advice ? <AdviceRequestModal key={advice.key} visible={advice.visible} draftId={advice.draftId} specialistId={advice.specialistId} onClose={closeAdvice} onDismiss={() => requestAnimationFrame(() => returnFocus.current?.focus?.())} onSent={() => { if (adviceId) setPrivateDraft(false); }} onViewRequest={(id) => { closeAdvice(); navigation.navigate('MatchingAdvice', { ...caseParams, id }); }} /> : null}
     </>
   );
 }

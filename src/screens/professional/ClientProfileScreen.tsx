@@ -18,6 +18,7 @@ import type {
   ClinicalPatientSection,
 } from "../../components/professional/clinicalPatientTypes";
 import type { PatientPackage } from "../../services/packageService";
+import { ProfessionalDirectoryReturn } from '../specialists/DirectoryContinuity';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRef } from "react";
 import {
@@ -760,6 +761,10 @@ export function ClientProfileScreen() {
           setContentHeight(height);
         }}
       >
+        {summary?.referrals?.map(r => <Button key={r.id} variant="outline" onPress={() => navigation.navigate('Referrals', {id:r.id})}>
+          {r.received ? 'Derivación de ' : 'Derivación a '}{r.professional} · {r.status === 'FINISHED' ? 'Finalizada' : 'Activa'}{r.formalizedAt ? ' · ' + new Date(r.formalizedAt).toLocaleDateString('es-ES') : ''}
+        </Button>)}
+        {summary?.provenance === 'DIRECTORY' ? <ProfessionalDirectoryReturn clientId={clientId} /> : null}
         <TourTarget id="professional.client-profile.hero" fill>
           <Card padding="small" style={styles.patientHero}>
             <View
@@ -921,16 +926,16 @@ export function ClientProfileScreen() {
                             );
                         },
                       },
-                      {
+                      ...(summary?.privateReferralAvailable ? [{
                         label: "Proponer derivación",
-                        icon: "people-outline",
+                        icon: "people-outline" as const,
                         disabled: isClientArchived,
                         hint: "Paciente archivado",
                         onPress: () =>
                           navigation.navigate("Referrals", {
                             clientId: client.id,
                           }),
-                      },
+                      }] : []),
                       ...(isManagedClient
                         ? [
                             {

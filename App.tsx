@@ -178,6 +178,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
         },
         stringify: { dashboardFilters: serializeDashboardFilters },
       },
+      ProfessionalClients: { path: 'mis-pacientes', alias: ['ProfessionalClients'] },
       Referrals: { path: 'derivaciones/:id?' },
       Collaborations: { path: 'colaboradores/:id?' },
       HeraCommissions: { path: 'comisiones-hera/:accountId?', parse: { admin: (value: string) => value === 'true' } },

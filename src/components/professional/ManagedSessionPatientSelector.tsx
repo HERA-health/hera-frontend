@@ -21,6 +21,7 @@ const PATIENT_RESULT_LIMIT = 50;
 interface ManagedSessionPatientSelectorProps {
   clients: Client[];
   remote?: boolean;
+  onlyOwn?: boolean;
   onSelectClient?: (client: Client) => void;
   selectedClient: Client | null;
   selectedClientId: string;
@@ -83,6 +84,7 @@ export function ManagedSessionPatientAvatar({
 export function ManagedSessionPatientSelector({
   clients,
   remote = false,
+  onlyOwn = false,
   onSelectClient,
   selectedClient,
   selectedClientId,
@@ -98,7 +100,7 @@ export function ManagedSessionPatientSelector({
   const rootRef = useRef<View>(null);
   const searchInputRef = useRef<TextInput>(null);
   const [search, setSearch] = useState('');
-  const directory = usePatientDirectory({ q: search, archive: 'OPEN' }, remote && open);
+  const directory = usePatientDirectory({ q: search, archive: 'OPEN', ...(onlyOwn ? { provenance: 'OWN' as const } : {}) }, remote && open);
 
   const filteredClients = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('es-ES');
