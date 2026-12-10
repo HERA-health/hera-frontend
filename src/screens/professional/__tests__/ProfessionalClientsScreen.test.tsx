@@ -86,6 +86,42 @@ it('shows a load failure, then a genuine empty result after a successful retry',
   view.unmount();
 });
 
+it('opens with cards on desktop and switches the filtered results between cards and table', async () => {
+  const client: professionalService.Client = {
+    id: 'referred-patient', userId: null, source: 'MANAGED', displayName: 'Luz Prueba',
+    user: { id: null, email: '', name: 'Luz Prueba', userType: 'CLIENT' }, sessions: [],
+    heraOrigin: { origin: 'PROFESSIONAL_REFERRAL' }, referenceProfessional: 'Ana Ejemplo',
+    formalizedAt: '2026-12-01T12:00:00Z', referralStatus: 'ACTIVE',
+  };
+  mockDirectoryRead.mockResolvedValue([client]);
+  const view = render(<ProfessionalClientsScreen />);
+  const results = await view.findByTestId('patient-directory-results');
+  fireEvent(results, 'layout', { nativeEvent: { layout: { width: 1200 } } });
+  expect(view.getByRole('button', { name: 'Vista de cuadrícula', selected: true })).toBeTruthy();
+  expect(view.getByLabelText('Iniciales de Luz Prueba: LP')).toBeTruthy();
+  expect(view.queryByText('Profesional de referencia')).toBeNull();
+
+  fireEvent.press(view.getByLabelText('Filtrar por procedencia'));
+  fireEvent.press(view.getByText('Recibidos por derivación'));
+  await waitFor(() => expect(mockDirectoryRead).toHaveBeenLastCalledWith(
+    expect.objectContaining({ provenance: 'REFERRED' }),
+  ));
+  expect(await view.findByText(/Referencia · Ana Ejemplo/)).toBeTruthy();
+  const readsAfterFilter = mockDirectoryRead.mock.calls.length;
+
+  fireEvent.press(view.getByRole('button', { name: 'Vista de lista' }));
+  expect(view.getByRole('button', { name: 'Vista de lista', selected: true })).toBeTruthy();
+  expect(view.getByText('Profesional de referencia')).toBeTruthy();
+  expect(view.getByText('Ana Ejemplo')).toBeTruthy();
+  expect(view.getByText('Luz Prueba')).toBeTruthy();
+  expect(view.queryByLabelText('Iniciales de Luz Prueba: LP')).toBeNull();
+
+  fireEvent.press(view.getByRole('button', { name: 'Vista de cuadrícula' }));
+  expect(view.getByLabelText('Iniciales de Luz Prueba: LP')).toBeTruthy();
+  expect(view.getByText('Recibidos por derivación')).toBeTruthy();
+  expect(mockDirectoryRead).toHaveBeenCalledTimes(readsAfterFilter);
+});
+
 it('keeps initials while photos load, recovers from image errors and retries a changed photo', async () => {
   const client: professionalService.Client = {
     id: 'avatar-test', userId: null, source: 'MANAGED', displayName: 'Sara Prueba', initials: 'SP',

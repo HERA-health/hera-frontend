@@ -1,5 +1,6 @@
 import { getPatientDirectory, activityLabels, type ActivityFilter, type ConsentFilter } from '../../services/patientDirectoryService';
 import { WorkflowTabs } from '../referrals/WorkflowUI';
+import { ViewToggle, type ViewMode } from '../specialists/components/ViewToggle';
 import { patientOriginLabel } from '../../utils/patientProvenance';
 import { CommissionInfoLink } from '../commissions/CommissionLinks';
 import { useGeneralRateLimit, useRateLimitRecovery } from '../../hooks/useGeneralRateLimit';
@@ -223,6 +224,7 @@ export function ProfessionalClientsScreen() {
   const isDesktop = width >= 1180;
   const isMobile = width < 768;
   const [gridWidth, setGridWidth] = useState(0);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   const [clientsDataKey, setClientsDataKey] = useState('');
   const [clients, setClients] = useState<professionalService.Client[]>([]);
@@ -752,7 +754,6 @@ export function ProfessionalClientsScreen() {
               <Text style={[stylesForTheme.sourceBadgeText, stylesForTheme.sourceLabel, { color: theme.textSecondary }]} numberOfLines={1}>
                 {patientOriginLabel(client.heraOrigin?.origin)}
               </Text>
-              {client.referenceProfessional && client.formalizedAt ? <Text style={{ color: theme.textSecondary }}>Referencia · {client.referenceProfessional} · {new Date(client.formalizedAt).toLocaleDateString('es-ES')} · {client.referralStatus === 'FINISHED' ? 'Finalizada' : 'Activa'}</Text> : null}
               {client.archivedAt ? (
                 <View
                   style={[
@@ -766,6 +767,11 @@ export function ProfessionalClientsScreen() {
                 </View>
               ) : null}
             </View>
+            {client.referenceProfessional && client.formalizedAt ? (
+              <Text style={[stylesForTheme.clientActivity, { color: theme.textSecondary }]}>
+                Referencia · {client.referenceProfessional} · {new Date(client.formalizedAt).toLocaleDateString('es-ES')} · {client.referralStatus === 'FINISHED' ? 'Finalizada' : 'Activa'}
+              </Text>
+            ) : null}
             <Text style={[stylesForTheme.clientActivity, { color: theme.textSecondary }]} numberOfLines={1}>
               {client.activity ? activityLabels[client.activity] : ' '}
             </Text>
@@ -877,7 +883,7 @@ export function ProfessionalClientsScreen() {
       ['Próxima cita', 0.95],
     ] as const;
     return (
-      <Card variant="outlined" padding="medium">
+      <Card variant="outlined" padding="medium" style={stylesForTheme.patientTable}>
         <View
           style={{
             flexDirection: 'row',
@@ -1012,7 +1018,10 @@ export function ProfessionalClientsScreen() {
           style={[stylesForTheme.fullWidthTourTarget, stylesForTheme.filtersTourTarget]}
         >
           <Card variant="default" padding="medium" style={stylesForTheme.toolbarCard}>
-          <Text accessibilityRole="header" style={{fontFamily:theme.fontHeading,color:theme.textPrimary,fontSize:26}}>Mis pacientes</Text>
+          <View style={stylesForTheme.toolbarHeading}>
+            <Text accessibilityRole="header" style={stylesForTheme.screenTitle}>Mis pacientes</Text>
+            <ViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+          </View>
           {isDesktop ? <WorkflowTabs options={FILTERS} value={sourceFilter} onSelect={setSourceFilter} /> : null}
           <View style={stylesForTheme.filtersBar}>
           <View style={[stylesForTheme.searchRow, isDesktop && stylesForTheme.searchRowDesktop]}>
@@ -1106,10 +1115,15 @@ export function ProfessionalClientsScreen() {
             <View>
               {loading && <ActivityIndicator accessibilityLabel="Actualizando fichas" color={theme.primary} />}
               <View
+                testID="patient-directory-results"
                 style={stylesForTheme.clientsGrid}
                 onLayout={({ nativeEvent }) => setGridWidth(nativeEvent.layout.width)}
               >
-                {gridWidth >= 940 ? renderPatientTable() : renderClientGrid()}
+                {viewMode === 'grid' ? renderClientGrid() : (
+                  <ScrollView horizontal contentContainerStyle={stylesForTheme.tableScrollContent}>
+                    {renderPatientTable()}
+                  </ScrollView>
+                )}
               </View>
               {error && <Button variant="ghost" onPress={() => { void loadClients(); }}>Reintentar</Button>}
               {nextPage && <Button loading={loadingMore} onPress={() => { void loadMore(); }}>Cargar más fichas</Button>}
@@ -1564,6 +1578,18 @@ const createStyles = (theme: Theme, isDark: boolean) =>
       position: 'relative',
       zIndex: 40,
     },
+    toolbarHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    screenTitle: {
+      flexShrink: 1,
+      fontFamily: theme.fontHeading,
+      color: theme.textPrimary,
+      fontSize: 26,
+    },
     contextLabel: {
       ...textStyles.caption,
       fontFamily: theme.fontSansBold,
@@ -1669,6 +1695,13 @@ const createStyles = (theme: Theme, isDark: boolean) =>
     },
     clientsGrid: {
       gap: spacing.md,
+    },
+    tableScrollContent: {
+      flexGrow: 1,
+    },
+    patientTable: {
+      flexGrow: 1,
+      minWidth: 940,
     },
     gridRow: {
       flexDirection: 'row',
