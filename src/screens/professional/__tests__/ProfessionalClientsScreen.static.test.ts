@@ -10,6 +10,12 @@ const screenPath = path.join(
 describe('ProfessionalClientsScreen private patient boundary', () => {
   const source = fs.readFileSync(screenPath, 'utf8');
 
+  it('labels email as required and phone as optional in the creation form', () => {
+    expect(source).toContain('>Correo electrónico (obligatorio)</Text>');
+    expect(source).toContain('>Teléfono (opcional)</Text>');
+    expect(source).not.toContain('Email opcional');
+  });
+
   it('keeps API access inside services and excludes clinic patient integrations', () => {
     expect(source).not.toMatch(/\bapi\.(get|post|patch|put|delete)\b/);
     expect(source).toContain('getPatientDirectory({ provenance: sourceFilter, archive:');

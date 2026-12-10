@@ -32,7 +32,6 @@ import type { AppRouteProp, RootStackParamList } from '../../constants/types';
 import type { Theme } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
-  CONTACT_METHOD_REQUIRED_MESSAGE,
   getErrorCode,
   getErrorMessage,
 } from '../../constants/errors';
@@ -265,10 +264,6 @@ export function ProfessionalClientsScreen() {
   const canAttachInitialConsent = clinicalSessionActive || Boolean(clinicalAccessStatus?.hasPin);
   const initialConsentPinRequired =
     form.consentCaptureMode === 'UPLOAD_NOW' && !clinicalSessionActive;
-  const contactMethodError =
-    formErrors.email === CONTACT_METHOD_REQUIRED_MESSAGE
-      ? formErrors.email
-      : undefined;
 
   useEffect(() => { const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300); return () => clearTimeout(timer); }, [searchQuery]);
   const loadClients = useCallback(async (afterMutation = false) => {
@@ -384,13 +379,7 @@ export function ProfessionalClientsScreen() {
 
   const updateFormField = <K extends keyof ManagedClientForm>(field: K, value: ManagedClientForm[K]) => {
     setForm((current) => ({ ...current, [field]: value }));
-    setFormErrors((current) => {
-      const nextErrors = { ...current, [field]: undefined };
-      if (field === 'phone' && current.email === CONTACT_METHOD_REQUIRED_MESSAGE) {
-        nextErrors.email = undefined;
-      }
-      return nextErrors;
-    });
+    setFormErrors((current) => ({ ...current, [field]: undefined }));
   };
 
   const updateConsentCaptureMode = (mode: ConsentCaptureMode) => {
@@ -1164,8 +1153,9 @@ export function ProfessionalClientsScreen() {
 
               <View style={[stylesForTheme.formGrid, isMobile ? stylesForTheme.formGridMobile : null]}>
                 <View style={stylesForTheme.field}>
-                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Nombre</Text>
+                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Nombre (obligatorio)</Text>
                   <TextInput
+                    accessibilityLabel="Nombre (obligatorio)"
                     value={form.firstName}
                     onChangeText={(value) => updateFormField('firstName', value)}
                     style={[stylesForTheme.input, { color: theme.textPrimary, borderColor: formErrors.firstName ? theme.error : theme.border }]}
@@ -1178,8 +1168,9 @@ export function ProfessionalClientsScreen() {
                 </View>
 
                 <View style={stylesForTheme.field}>
-                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Apellidos</Text>
+                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Apellidos (obligatorios)</Text>
                   <TextInput
+                    accessibilityLabel="Apellidos (obligatorios)"
                     value={form.lastName}
                     onChangeText={(value) => updateFormField('lastName', value)}
                     style={[stylesForTheme.input, { color: theme.textPrimary, borderColor: formErrors.lastName ? theme.error : theme.border }]}
@@ -1192,45 +1183,39 @@ export function ProfessionalClientsScreen() {
                 </View>
 
                 <View style={stylesForTheme.field}>
-                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Email</Text>
+                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Correo electrónico (obligatorio)</Text>
                   <TextInput
+                    accessibilityLabel="Correo electrónico (obligatorio)"
                     value={form.email}
                     onChangeText={(value) => updateFormField('email', value)}
                     style={[stylesForTheme.input, { color: theme.textPrimary, borderColor: formErrors.email ? theme.error : theme.border }]}
-                    placeholder="Email opcional"
+                    placeholder="nombre@ejemplo.com"
                     autoCapitalize="none"
                     keyboardType="email-address"
                     placeholderTextColor={theme.textMuted}
                   />
-                  {formErrors.email && !contactMethodError ? (
+                  {formErrors.email ? (
                     <Text style={[stylesForTheme.fieldError, { color: theme.error }]}>{formErrors.email}</Text>
                   ) : null}
                 </View>
 
                 <View style={stylesForTheme.field}>
-                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Teléfono</Text>
+                  <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>Teléfono (opcional)</Text>
                   <TextInput
+                    accessibilityLabel="Teléfono (opcional)"
                     value={form.phone}
                     onChangeText={(value) => updateFormField('phone', value)}
-                    style={[stylesForTheme.input, { color: theme.textPrimary, borderColor: formErrors.phone || contactMethodError ? theme.error : theme.border }]}
-                    placeholder="Teléfono opcional"
+                    style={[stylesForTheme.input, { color: theme.textPrimary, borderColor: formErrors.phone ? theme.error : theme.border }]}
+                    placeholder="Teléfono"
                     keyboardType="phone-pad"
                     placeholderTextColor={theme.textMuted}
                   />
-                  {formErrors.phone && !contactMethodError ? (
+                  {formErrors.phone ? (
                     <Text style={[stylesForTheme.fieldError, { color: theme.error }]}>
                       {formErrors.phone}
                     </Text>
                   ) : null}
                 </View>
-
-                {contactMethodError ? (
-                  <View style={stylesForTheme.contactErrorBlock}>
-                    <Text style={[stylesForTheme.fieldError, { color: theme.error }]}>
-                      {contactMethodError}
-                    </Text>
-                  </View>
-                ) : null}
 
                 <View style={[stylesForTheme.field, { flexBasis: '100%' }]}>
                   <Text style={[stylesForTheme.fieldLabel, { color: theme.textSecondary }]}>
@@ -1907,10 +1892,6 @@ const createStyles = (theme: Theme, isDark: boolean) =>
       minWidth: 220,
       flex: 1,
       gap: 8,
-    },
-    contactErrorBlock: {
-      flexBasis: '100%',
-      marginTop: -spacing.xs,
     },
     fieldLabel: {
       ...textStyles.caption,
