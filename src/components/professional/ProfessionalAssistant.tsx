@@ -52,6 +52,7 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
   const compact = width < 600;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollView>(null);
@@ -142,10 +143,11 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
         </ScrollView>
         <View style={[s.footer, { borderTopColor: theme.border }]}>
           <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Escribe tu duda sin incluir datos de pacientes.</Text>
-          <View style={[s.compose, { borderColor: theme.border, backgroundColor: theme.bgMuted }]}>
+          <View style={[s.compose, { borderColor: inputFocused ? theme.focus : theme.border, backgroundColor: theme.bgMuted }]}>
             <TextInput ref={inputRef} value={draft} onChangeText={setDraft} maxLength={600} accessibilityLabel="Pregunta para HERA IA"
+              onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
               placeholder="Escribe una pregunta…" placeholderTextColor={theme.textMuted} returnKeyType="send" onSubmitEditing={() => { void send(draft); }}
-              style={[s.input, { color: theme.textPrimary, fontFamily: theme.fontSans }]} />
+              style={[s.input, Platform.OS === 'web' && { outlineStyle: 'solid', outlineWidth: 0 }, { color: theme.textPrimary, fontFamily: theme.fontSans }]} />
             <Pressable accessibilityRole="button" accessibilityLabel="Enviar pregunta" disabled={busy || !canSend(draft)}
               onPress={() => { void send(draft); }} style={[s.send, { backgroundColor: theme.actionPrimary, opacity: busy || !canSend(draft) ? .5 : 1 }]}>
               <Ionicons name="arrow-up" size={20} color={theme.actionPrimaryText}/></Pressable>
