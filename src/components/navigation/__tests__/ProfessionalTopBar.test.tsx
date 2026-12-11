@@ -2,10 +2,15 @@ import React, { useState } from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Modal } from 'react-native';
 import { ProfessionalTopBar } from '../ProfessionalTopBar';
+import { askAssistant } from '../../../services/professionalAssistantService';
 import { ProfessionalWorkspaceProvider } from '../../../contexts/ProfessionalWorkspaceContext';
 import { acceptLegalDocuments, dismissLegalNotice, type LegalNotice } from '../../../services/legalService';
 
 const mockNavigate = jest.fn();
+let mockOptionalFeatures = true;
+jest.mock('../../../config/sessionPayments', () => ({ get SESSION_PAYMENTS_VISIBLE() { return mockOptionalFeatures; } }));
+jest.mock('../../../config/resources', () => ({ get RESOURCES_VISIBLE() { return mockOptionalFeatures; } }));
+jest.mock('../../../services/professionalAssistantService', () => ({ askAssistant: jest.fn() }));
 const mockDispatch = jest.fn();
 const mockRefreshAttention = jest.fn();
 const mockRefreshProfile = jest.fn();
@@ -47,6 +52,7 @@ jest.mock('../ProfessionalQuickSearch', () => ({ ProfessionalQuickSearch: () => 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOptionalFeatures = true;
   mockWorkspace = {
     ...mockWorkspace,
     legalNotices: { items: [], onDismissed: jest.fn() },
@@ -61,6 +67,108 @@ test('opens my subscription from the account menu', () => {
   fireEvent.press(view.getByText('Mi suscripción'));
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'NAVIGATE', payload: { name: 'ProfessionalSubscription', pop: true } });
   expect(view.queryByText('Mi suscripción')).toBeNull();
+});
+
+test.each([
+  ['¿Cómo creo un nuevo paciente?', 'PAC-01', 'Abrir nuevo paciente', 'ProfessionalClients', { openCreatePatient: true }],
+  ['¿Cómo bloqueo vacaciones?', 'DIS-03', 'Abrir Disponibilidad', 'ProfessionalAvailability', undefined],
+  ['¿Cómo cambio el precio de una sesión?', 'SER-01', 'Abrir Servicios y bonos', 'ProfessionalTariffs', undefined],
+] as const)('opens HERA IA from the header and follows the guide for %s', async (question, id, label, name, params) => {
+  jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Instrucciones del catálogo.', sources:[{id,question}], choices:[]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.press(view.getByText(question));
+  expect(await view.findByText('Ayuda de HERA')).toBeTruthy();
+  expect(askAssistant).toHaveBeenCalledWith(question, [], 'ProfessionalHome', expect.anything(), false);
+  fireEvent.press(view.getByText(label));
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name, params, pop:true}});
+  expect(view.queryByLabelText('Pregunta para HERA IA')).toBeNull();
+});
+
+test('preserves a failed question for retry, clarifies and clears the conversation on close', async () => {
+  const question = '¿Me devuelven el dinero?';
+  const option = {id:'SER-14',question:'¿Era un bono?'};
+  jest.mocked(askAssistant).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({kind:'clarify', text:'Aclara el tipo de pago.', choices:[option], sources:[]})
+    .mockResolvedValueOnce({kind:'generated', text:'Revisa los movimientos del bono.', choices:[], sources:[{...option,answer:"Texto original para cotejar."}]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  const retry = await view.findByText('Reintentar');
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Mi siguiente pregunta');
+  fireEvent.press(retry);
+  fireEvent.press(await view.findByText(option.question));
+  expect(await view.findByText('HERA IA · Respuesta generada')).toBeTruthy();
+  fireEvent.press(view.getByText('Ver los pasos de HERA'));
+  expect(view.getByText('Texto original para cotejar.')).toBeTruthy();
+  fireEvent.press(view.getByText('Ocultar los pasos de HERA'));
+  expect(view.queryByText('Texto original para cotejar.')).toBeNull();
+  expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true);
+  expect(view.getByDisplayValue('Mi siguiente pregunta')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Cerrar HERA IA'));
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  expect(view.queryByText(question)).toBeNull();
+});
+
+test('renders inline bold in the answer and original steps, preserving the question and line breaks', async () => {
+  const question = '¿Dónde está **Google**?';
+  const answer = '1. Abre **Editar perfil → Google**.\n2. Comprueba **Conectado**.\n* Nota: **pendiente';
+  jest.mocked(askAssistant).mockResolvedValueOnce({
+    kind: 'generated', text: answer, choices: [],
+    sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'Selecciona **Guardar**.' }],
+  });
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  expect(await view.findByText('Editar perfil → Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  expect(view.getByText('Conectado')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  const body = view.getByText('1. Abre Editar perfil → Google.\n2. Comprueba Conectado.\n* Nota: **pendiente', { normalizer: value => value });
+  expect(body.props.selectable).toBe(true);
+  expect(view.getByText(question)).toBeTruthy();
+  fireEvent.press(view.getByText('Ver los pasos de HERA'));
+  expect(view.getByText('Guardar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+});
+
+test('opens the agenda to schedule a session bought with a pack', async () => {
+  const question = '¿Ya me reserva el bono las sesiones?';
+  jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Programa la cita.', choices:[], sources:[{id:'SER-11',question}]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  fireEvent.press(await view.findByText('Programar cita'));
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSessions', params:{openCreateSession:true}, pop:true}});
+});
+
+test('cancels the request when closing and keeps clinic navigation restricted', async () => {
+  jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa tus asignaciones.', choices:[], sources:[{id:'CLI-01',question:'¿Qué veo en Mi clínica?'}]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Mi clínica');
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  await view.findByText('Revisa tus asignaciones.');
+  expect(view.queryByText('Abrir Mi clínica')).toBeNull();
+  jest.mocked(askAssistant).mockImplementationOnce(() => new Promise(() => {}));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Otra duda');
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  const signal = jest.mocked(askAssistant).mock.calls.at(-1)?.[3];
+  fireEvent.press(view.getByLabelText('Cerrar HERA IA'));
+  expect(signal?.aborted).toBe(true);
+});
+
+test.each([['COB-01', 'Abrir Cobros'], ['SUS-08', 'Abrir recursos']])('respects disabled destinations for %s', async (id, label) => {
+  mockOptionalFeatures = false;
+  jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Consulta si está disponible en tu cuenta.', choices:[], sources:[{id,question:'¿Está disponible?'}]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), '¿Está disponible?');
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  await view.findByText('Ayuda de HERA');
+  expect(view.queryByText(label)).toBeNull();
+  fireEvent.press(view.getByText('Soporte'));
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalHelp', params:{section:'help'}, pop:true}});
 });
 
 test('shows sent legal notices only inside the bell and combines their count with existing pending items', () => {
