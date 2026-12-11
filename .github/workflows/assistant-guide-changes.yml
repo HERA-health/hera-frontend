@@ -1,0 +1,17 @@
+name: HERA IA - Cambios de producto
+run-name: guias ${{ github.event.pull_request.number || 0 }} ${{ github.event.before || github.event.pull_request.base.sha }} ${{ github.event.after || github.event.pull_request.head.sha }}
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, edited]
+permissions:
+  contents: read
+
+jobs:
+  registrar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Registrar el cambio para la revisión de guías
+        run: echo 'Cambio registrado. El equipo recibe la revisión en el repositorio privado del backend.' >> "$GITHUB_STEP_SUMMARY"
