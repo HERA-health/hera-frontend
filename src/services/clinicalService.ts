@@ -170,7 +170,11 @@ export interface ClinicalSessionFolder {
   documents: ClinicalDocument[];
 }
 
+// A malformed optional capability disables AI, never the existing manual editor.
+// The clinical access and consent fields themselves remain mandatory.
+const aiCapabilities = z.object({ notes: z.boolean().optional() }).optional().catch(undefined);
 export interface ClinicalRecord {
+  aiCapabilities?: z.infer<typeof aiCapabilities>;
   access?: { canReadClinicalContent: boolean; canWriteClinicalContent: boolean };
   informedConsent?: import('./treatmentConsentService').TreatmentSummary;
   consentRenewalRequiredAfter?: string | null;
@@ -351,7 +355,7 @@ export const getClinicalRecord = async (
       params: options,
     });
     const access = z.object({ canReadClinicalContent: z.boolean(), canWriteClinicalContent: z.boolean() }).parse(response.data.data.access);
-    return { ...response.data.data, access };
+    return { ...response.data.data, access, aiCapabilities: aiCapabilities.parse(response.data.data.aiCapabilities) };
   } catch (error: unknown) {
     throw new ClinicalRequestError(error, 'No se pudo cargar el historial clínico');
   }
@@ -758,9 +762,29 @@ export const getClinicalContentHistory = async (clientId: string, token: string,
   } catch (error) { throw new ClinicalRequestError(error, 'No se pudo cargar el historial de cambios.'); }
 };
 
+export type ClinicalNoteAction = 'organize' | 'rewrite' | 'proofread';
+type ClinicalNoteDraftInput = {
+  action: ClinicalNoteAction;
+  content: string;
+  sessionId?: string;
+} & ({ noteId: string; expectedUpdatedAt: string } | { noteId?: never; expectedUpdatedAt?: never });
+
+export async function requestClinicalNoteDraft(clientId: string, token: string, input: ClinicalNoteDraftInput, signal: AbortSignal) {
+  try {
+    const response = await api.post<{ data: unknown }>('/clinical/ai/note-draft', { ...input, clientId }, {
+      headers: buildClinicalHeaders(token), timeout: 25000, signal,
+    });
+    return z.object({
+      draft: z.string().max(10000).trim().min(1), reviewRequired: z.literal(true),
+    }).strict().parse(response.data.data).draft;
+  } catch (error) {
+    throw new ClinicalRequestError(error, 'HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí.');
+  }
+}
+
 export const getClinicalAuthorization = async (clientId: string, token: string) => {
   try {
     const response = await api.get(`/clinical/records/${clientId}/authorization`, { headers: buildClinicalHeaders(token) });
-    return z.object({ treatmentConsentStatus: z.enum(['PENDING', 'GRANTED', 'REVOKED']), closedAt: z.string().nullable(), treatmentConsentEventId: z.string().nullable() }).parse(response.data.data);
+    return z.object({ treatmentConsentStatus: z.enum(['PENDING', 'GRANTED', 'REVOKED']), closedAt: z.string().nullable(), treatmentConsentEventId: z.string().nullable(), aiCapabilities }).parse(response.data.data);
   } catch (error: unknown) { throw new ClinicalRequestError(error, 'No se pudo comprobar el acceso clínico.'); }
 };

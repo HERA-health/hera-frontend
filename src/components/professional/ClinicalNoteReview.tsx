@@ -1,0 +1,334 @@
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { getErrorCode } from "../../constants/errors";
+import { spacing } from "../../constants/colors";
+import { useTheme } from "../../contexts/ThemeContext";
+import { requestClinicalNoteDraft, type ClinicalNoteAction } from "../../services/clinicalService";
+import { Button } from "../common";
+
+interface Context {
+  enabled: boolean;
+  clientId: string;
+  token: string;
+  sessionId: string;
+  noteId?: string;
+  version?: string;
+  content: string;
+  onChange: (value: string) => void;
+  onError: (error: unknown) => void;
+}
+
+type Review =
+  | { kind: "idle" | "options" | "pending" | "unchanged" }
+  | { kind: "error"; message: string }
+  | { kind: "review"; text: string }
+  | { kind: "applied"; original: string };
+
+export function useClinicalNoteReview(context: Context) {
+  const { enabled, clientId, token, noteId, version, sessionId, content } = context;
+  const tooLong = content.trim().length > 10000;
+  const [state, setState] = useState<Review>({ kind: "idle" });
+  const [action, setAction] = useState<ClinicalNoteAction>("organize");
+  const editor = useRef<TextInput>(null);
+  const request = useRef<AbortController | null>(null);
+  const invalidate = () => {
+    request.current?.abort();
+    request.current = null;
+  };
+  useLayoutEffect(() => {
+    setState({ kind: "idle" });
+    return invalidate;
+  }, [enabled, clientId, token, noteId, version, sessionId]);
+
+  function reset() {
+    invalidate();
+    if (state.kind !== "idle") setState({ kind: "idle" });
+  }
+
+  function changeContent(value: string) {
+    // When opened on an empty note, the options stay visible as the first text is entered.
+    if (state.kind !== "options") reset();
+    context.onChange(value);
+  }
+
+  async function generate() {
+    if (!enabled || request.current || tooLong || !content.trim() || (noteId && !version)) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setState({ kind: "pending" });
+    try {
+      const input = { action, content, ...(sessionId ? { sessionId } : {}) };
+      const text = await requestClinicalNoteDraft(clientId, token,
+        noteId && version ? { ...input, noteId, expectedUpdatedAt: version } : input, controller.signal);
+      // The transport can complete even after abort. Only this editor's current attempt may publish a result.
+      if (request.current === controller) {
+        if (text.trim() === content.trim()) {
+          setState({ kind: "unchanged" });
+          editor.current?.focus();
+        } else setState({ kind: "review", text });
+      }
+    } catch (error) {
+      if (request.current !== controller) return;
+      const code = getErrorCode(error);
+      if (["CLINICAL_VERSION_CONFLICT", "CLINICAL_UNLOCK_REQUIRED", "CLINICAL_DPA_REQUIRED",
+        "CLINICAL_AI_DENIED", "CLINICAL_RECORD_NOT_FOUND"].includes(code ?? "")) context.onError(error);
+      setState({ kind: "error", message: code === "CLINICAL_AI_LIMIT"
+        ? "Se ha alcanzado el límite de HERA IA. Puedes seguir escribiendo y guardar la nota."
+        : code === "CLINICAL_AI_TIMEOUT"
+          ? "HERA IA ha tardado demasiado. Tus apuntes siguen aquí."
+          : "HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí." });
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  function discard() {
+    reset();
+    editor.current?.focus();
+  }
+
+  function apply() {
+    if (enabled && state.kind === "review" && state.text.trim() && state.text.length <= 10000) {
+      setState({ kind: "applied", original: content });
+      context.onChange(state.text);
+      editor.current?.focus();
+    }
+  }
+
+  function undo() {
+    if (state.kind !== "applied") return;
+    context.onChange(state.original);
+    discard();
+  }
+
+  return { enabled, state, setState, editor, action, setAction, reset, changeContent, discard, generate, apply, undo, content, tooLong };
+}
+
+const operations = [
+  ["organize", "Organizar por apartados", "list-outline"],
+  ["rewrite", "Mejorar redacción", "create-outline"],
+  ["proofread", "Corregir ortografía", "checkmark-done-outline"],
+] as const;
+
+export function ClinicalNoteHeading({ onOpen, example = false }: { onOpen?: () => void; example?: boolean }) {
+  const { theme } = useTheme();
+  const label = __DEV__ && example ? "HERA IA · Ver ejemplo" : "Organizar con HERA IA";
+  return (
+    <View style={styles.heading}>
+      <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>
+        Contenido de la nota · Obligatorio
+      </Text>
+      {onOpen && (
+        <Button size="small" variant="ghost" onPress={onOpen}
+          accessibilityLabel={label}
+          style={{ backgroundColor: theme.primaryMuted, borderColor: theme.primaryAlpha20, minHeight: 40 }}
+          icon={<Ionicons name="sparkles-outline" size={18} color={theme.primary} />}>
+          {label}
+        </Button>
+      )}
+    </View>
+  );
+}
+
+export function NoteOptions({ action, select, children }: React.PropsWithChildren<{
+  action: ClinicalNoteAction;
+  select: (action: ClinicalNoteAction) => void;
+}>) {
+  const { theme } = useTheme();
+  return (
+    <View style={[styles.options, { backgroundColor: theme.primaryAlpha12, borderColor: theme.primaryAlpha20 }]}>
+      <View style={styles.line}>
+        <Ionicons name="sparkles-outline" size={19} color={theme.primary} />
+        <Text style={{ flexShrink: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 15 }}>
+          ¿Qué quieres hacer con HERA IA?
+        </Text>
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Opciones de HERA IA" style={styles.choices}>
+        {operations.map(([value, name, icon]) => {
+          const selected = action === value;
+          return (
+            <Pressable key={value} onPress={() => select(value)} accessibilityRole="radio"
+              accessibilityLabel={name} accessibilityState={{ checked: selected }} aria-checked={selected}
+              style={({ pressed }) => [styles.choice, {
+                backgroundColor: pressed ? theme.primaryAlpha20 : theme.bgCard,
+                borderColor: selected ? theme.primary : theme.border, borderWidth: selected ? 2 : 1,
+              }]}>
+              <Ionicons name={icon} color={selected ? theme.primary : theme.textSecondary} size={17} />
+              <Text style={[styles.copy, { flexShrink: 1, color: selected ? theme.primary : theme.textPrimary,
+                fontFamily: selected ? theme.fontSansSemiBold : theme.fontSans }]}>{name}</Text>
+              {selected && <Ionicons name="checkmark-circle" size={16} color={theme.primary} />}
+            </Pressable>
+          );
+        })}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function ProposalField({ text, onEdit }: { text: string; onEdit: (text: string) => void }) {
+  const { theme } = useTheme();
+  const [contentHeight, setContentHeight] = useState(0);
+  const height = Math.min(320, Math.max(180, Math.ceil(contentHeight) + 2));
+  return (
+    <View style={styles.column}>
+      <View style={styles.line}>
+        <Ionicons name="sparkles-outline" size={18} color={theme.primary} />
+        <Text style={{ fontSize: 14, fontFamily: theme.fontSansSemiBold, color: theme.primary }}>Borrador de HERA IA</Text>
+      </View>
+      <TextInput accessibilityLabel="Borrador editable" autoFocus multiline value={text} onChangeText={onEdit}
+        onContentSizeChange={({ nativeEvent }) => setContentHeight(nativeEvent.contentSize.height)}
+        style={[styles.result, { height, borderColor: theme.primary, color: theme.textPrimary,
+          backgroundColor: theme.primaryAlpha12, fontFamily: theme.fontSans }]} />
+      {contentHeight > height && (
+        <Text style={[styles.copy, { color: theme.primary, fontFamily: theme.fontSans }]}>
+          Desplázate dentro del borrador para revisar todo el texto.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+// Keep the original field mounted across every state so switching to and from
+// comparison never moves the caret or interrupts typing in the original.
+export function NoteComparison({ children, text, onEdit, onDiscard, onApply, onOpen, example = false }: React.PropsWithChildren<{
+  text: string | null;
+  onEdit: (text: string) => void;
+  onDiscard: () => void;
+  onApply: () => void;
+  onOpen?: () => void;
+  example?: boolean;
+}>) {
+  const { theme } = useTheme();
+  const invalid = !text?.trim() || text.length > 10000;
+  return (
+    <>
+      <View style={styles.columns}>
+        <View style={styles.column}>
+          {text === null ? <ClinicalNoteHeading onOpen={onOpen} /> : (
+            <View style={styles.line}>
+              <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>Apuntes originales</Text>
+            </View>
+          )}
+          {children}
+          {text !== null && !example && (
+            <Text style={[styles.copy, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>
+              Si editas el original, se descartará el borrador.
+            </Text>
+          )}
+        </View>
+        {text !== null && <ProposalField text={text} onEdit={onEdit} />}
+      </View>
+      {text !== null && (
+        <>
+          <Text accessibilityLiveRegion="polite" style={[styles.copy, {
+            color: invalid ? theme.error : theme.textSecondary, fontFamily: theme.fontSans,
+          }]}>
+            {text.length > 10000 ? "Acorta el borrador a 10.000 caracteres para aplicarlo."
+              : !text.trim() ? "El borrador está vacío. Escribe algo para poder aplicarlo."
+              : "Edita el borrador si lo necesitas. Comprueba cifras, fechas, negaciones y quién dijo cada cosa."}
+          </Text>
+          <View style={styles.actions}>
+            <Button size="small" variant="ghost" onPress={onDiscard}>Descartar</Button>
+            <Button size="small" disabled={invalid} onPress={onApply}>
+              {__DEV__ && example ? "Aplicar al ejemplo" : "Aplicar borrador"}
+            </Button>
+          </View>
+        </>
+      )}
+    </>
+  );
+}
+
+const privacyUrl = "https://www.health-hera.com/legal/hera-ia";
+
+function NotePrivacyLink() {
+  const { theme } = useTheme();
+  const [failed, setFailed] = useState(false);
+  const open = async () => {
+    try {
+      if (Platform.OS === "web") window.open(privacyUrl, "_blank", "noopener,noreferrer");
+      else await Linking.openURL(privacyUrl);
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <Text accessibilityRole="link" onPress={open} selectable={failed}
+      style={[styles.copy, { color: theme.primary, fontFamily: theme.fontSans, textDecorationLine: "underline" }]}>
+      {failed ? privacyUrl : "Cómo se trata el texto de la nota"}
+    </Text>
+  );
+}
+
+export function ClinicalNoteReview({ review, children }: React.PropsWithChildren<{
+  review: ReturnType<typeof useClinicalNoteReview>;
+}>) {
+  const { theme } = useTheme();
+  const { state, setState, action, setAction, discard } = review;
+  const copy = [styles.copy, { color: theme.textPrimary, fontFamily: theme.fontSans }];
+  return (
+    <>
+      <NoteComparison text={state.kind === "review" ? state.text : null}
+        onEdit={text => setState({ kind: "review", text })} onApply={review.apply} onDiscard={discard}
+        onOpen={state.kind === "idle" || state.kind === "unchanged" ? () => {
+          setState({ kind: "options" });
+          if (!review.content.trim()) review.editor.current?.focus();
+        } : undefined}>
+        {children}
+      </NoteComparison>
+      {state.kind === "unchanged" && (
+        <Text accessibilityLiveRegion="polite" style={copy}>
+          HERA IA no propone cambios. Puedes seguir editando o guardar la nota.
+        </Text>
+      )}
+      {(state.kind === "options" || state.kind === "error") && (
+        <NoteOptions action={action} select={setAction}>
+          <Text style={copy}>Al generar el borrador, OpenAI recibe el texto de esta nota. Los adjuntos y el historial quedan fuera. Evita datos que identifiquen al paciente.</Text>
+          <NotePrivacyLink />
+          {!review.content.trim() && <Text style={copy}>Escribe tus apuntes arriba para generar el borrador.</Text>}
+          {state.kind === "error" && <Text accessibilityRole="alert" style={[copy, { color: theme.error }]}>{state.message}</Text>}
+          <View style={styles.actions}>
+            <Button size="small" variant="ghost" onPress={discard}>Volver al editor</Button>
+            <Button size="small" disabled={review.tooLong || !review.content.trim()} onPress={() => void review.generate()}>
+              {state.kind === "error" ? "Reintentar" : "Generar borrador"}
+            </Button>
+          </View>
+        </NoteOptions>
+      )}
+      {state.kind === "pending" && (
+        <View style={[styles.feedback, { backgroundColor: theme.primaryMuted }]}>
+          <ActivityIndicator size="small" color={theme.primary} />
+          <Text accessibilityLiveRegion="polite" style={[...copy, styles.status]}>HERA IA está preparando el borrador…</Text>
+          <Button size="small" variant="ghost" onPress={discard}>Cancelar generación</Button>
+        </View>
+      )}
+      {state.kind === "applied" && (
+        <View style={[styles.feedback, { backgroundColor: theme.successBg }]}>
+          <Ionicons name="checkmark-circle-outline" size={20} color={theme.success} />
+          <Text accessibilityLiveRegion="polite" style={[...copy, styles.status]}>
+            Borrador aplicado. Pulsa Guardar nota para conservarlo.
+          </Text>
+          <Button size="small" variant="ghost" onPress={review.undo}>Deshacer</Button>
+        </View>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  heading: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 6 },
+  line: { minHeight: 22, flexDirection: "row", alignItems: "center", gap: 6 },
+  columns: { flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 14 },
+  column: { flexBasis: 280, minWidth: 0, flexGrow: 1, flexShrink: 1, gap: spacing.sm },
+  result: { borderRadius: 12, borderWidth: 1, padding: 12, fontSize: 14, lineHeight: 21, textAlignVertical: "top" },
+  options: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  choice: { flexDirection: "row", minHeight: 46, gap: 6, alignItems: "center", justifyContent: "center",
+    borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6, flexBasis: 185, flexGrow: 1, flexShrink: 1 },
+  feedback: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", padding: 10, gap: 8, borderRadius: 12 },
+  status: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, justifyContent: "flex-end" },
+  copy: { fontSize: 13, lineHeight: 19 },
+});

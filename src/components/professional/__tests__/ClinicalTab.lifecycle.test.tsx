@@ -19,7 +19,7 @@ jest.mock('../../../services/legalService', () => ({
   getLegalStatus: jest.fn(async () => ({ acceptedDocuments: [{ documentKey: 'CLINICAL_MODULE_TERMS', version: mockLegalVersion }] })),
 }));
 jest.mock('../../../services/clinicalService', () => ({
-  getClinicalRecord: jest.fn(), getClinicalTimeline: jest.fn(),
+  getClinicalRecord: jest.fn(), getClinicalTimeline: jest.fn(), requestClinicalNoteDraft: jest.fn(),
   hasAcceptedCurrentDataProcessingAgreement: (status: clinical.ClinicalAccessStatus) => Boolean(status.acceptedDataProcessingAgreementAt && !status.requiresDataProcessingAgreementAcceptance),
 }));
 jest.mock('../../../services/clinicalEntriesService',()=>({searchNotes:jest.fn(async()=>({items:[],pageInfo:{limit:10,total:0,hasMore:false,nextCursor:null},filters:{authors:[],tags:[]}})),searchHistory:jest.fn()}));
@@ -58,6 +58,8 @@ function PatientView({ workspaceKey = 'original' }: { workspaceKey?: string }) {
 }
 
 beforeEach(() => {
+  // Advance the workspace's 200 ms search debounce independently of machine load.
+  jest.useFakeTimers();
   jest.clearAllMocks();
   const status: clinical.ClinicalAccessStatus = {
     hasPin: true, pinLockedUntil: null, pinUpdatedAt: null, acceptedDataProcessingAgreementAt: '2026-10-19T12:00:00Z', dataProcessingAgreementVersion: 'v1',
@@ -75,9 +77,11 @@ beforeEach(() => {
   jest.mocked(clinical.getClinicalTimeline).mockResolvedValue({ items: [], pageInfo: page, nextSession: null, counters: { completed: 0, withoutNotes: 0, activeFiles: 0, withNotes: 0, withFiles: 0, generalNotes: 0 } });
 });
 
+afterEach(() => { jest.useRealTimers(); });
+
 test('a closed header action is consumed and never reopens after access checks or a remount', async () => {
   const view = render(<PatientView />);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   fireEvent.press(screen.getByText('Nueva nota desde cabecera'));
   expect(screen.getByLabelText('Contenido de la nota')).toBeTruthy();
   fireEvent.press(screen.getAllByRole('button', { name: 'Cerrar' })[0]);
@@ -88,7 +92,7 @@ test('a closed header action is consumed and never reopens after access checks o
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();
   access = { ...access, statusLoading: false };
   view.rerender(<PatientView workspaceKey="remounted" />);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();
 
   fireEvent.press(screen.getByText('Nueva nota desde cabecera'));
@@ -97,7 +101,7 @@ test('a closed header action is consumed and never reopens after access checks o
 
 test('rechecking a valid session preserves an open note and its unsaved draft', async () => {
   const view = render(<PatientView />);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   fireEvent.press(screen.getByText('Nueva nota desde cabecera'));
   fireEvent.changeText(screen.getByLabelText('Contenido de la nota'), 'Borrador sin guardar');
   access = { ...access, statusLoading: true };
@@ -119,21 +123,28 @@ test('consent entry explains the PIN and keeps protected content inaccessible un
 });
 
 test('losing access while rechecking removes the draft immediately and never restores it on unlock', async () => {
+  jest.mocked(clinical.getClinicalRecord).mockResolvedValue({ ...record, aiCapabilities: { notes: true } });
+  jest.mocked(clinical.requestClinicalNoteDraft).mockResolvedValue('Propuesta temporal');
   const view = render(<PatientView />);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   fireEvent.press(screen.getByText('Nueva nota desde cabecera'));
   fireEvent.changeText(screen.getByLabelText('Contenido de la nota'), 'Contenido privado');
+  fireEvent.press(screen.getByText('Organizar con HERA IA'));
+  fireEvent.press(screen.getByText('Generar borrador'));
+  await screen.findByDisplayValue('Propuesta temporal');
   access = { ...access, statusLoading: true };
   view.rerender(<PatientView />);
   const unlocked = access;
   access = { ...access, token: null };
   view.rerender(<PatientView />);
   expect(screen.queryByDisplayValue('Contenido privado')).toBeNull();
+  expect(screen.queryByDisplayValue('Propuesta temporal')).toBeNull();
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();
   access = { ...unlocked, statusLoading: false };
   view.rerender(<PatientView />);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();
+  expect(screen.queryByDisplayValue('Propuesta temporal')).toBeNull();
 });
 
 test('administrative tabs render no clinical workspace even while the access session remains valid',async()=>{
@@ -141,7 +152,7 @@ test('administrative tabs render no clinical workspace even while the access ses
   expect(screen.queryAllByText('Notas clínicas')).toHaveLength(0);
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();
   view.rerender(<ClinicalTab clientId={client.id} client={client} section="notes" visible/>);
-  await screen.findAllByText('Notas clínicas');
+  await screen.findByText(/No hay registros que coincidan/);
   view.rerender(<ClinicalTab clientId={client.id} client={client} section="notes" visible={false}/>);
   expect(screen.queryAllByText('Notas clínicas')).toHaveLength(0);
   expect(screen.queryByLabelText('Contenido de la nota')).toBeNull();

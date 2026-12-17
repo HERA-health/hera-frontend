@@ -122,6 +122,12 @@ export function ClinicalRecordWorkspace({
     HistoryEntry | null | undefined
   >(undefined);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!granted) {
+      setDraft(null);
+      setBusy(false);
+    }
+  }, [granted]);
   const [consent, setConsent] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -714,9 +720,10 @@ export function ClinicalRecordWorkspace({
                             <Button
                               size="small"
                               variant="outline"
+                              disabled={tab === "notes" && loading}
                               onPress={() =>
                                 tab === "notes" && note
-                                  ? setDraft({ kind: "NOTE", note })
+                                  ? setDraft({ kind: "NOTE", note, historyOnly: !writable })
                                   : entry
                                     ? setHistoryDraft(entry)
                                     : undefined
@@ -834,9 +841,10 @@ export function ClinicalRecordWorkspace({
                           <Button
                             size="small"
                             variant="outline"
+                            disabled={tab === "notes" && loading}
                             onPress={() =>
                               tab === "notes" && note
-                                ? setDraft({ kind: "NOTE", note })
+                                ? setDraft({ kind: "NOTE", note, historyOnly: true })
                                 : entry
                                   ? setHistoryDraft(entry)
                                   : undefined
@@ -888,20 +896,22 @@ export function ClinicalRecordWorkspace({
         {granted ? <ClinicalProcessArchive clientId={client.id} token={token} record={record} onError={onError} /> : null}
       </DetailDialog>
 
-      {draft ? (
+      {draft && granted ? (
         <ClinicalWorkspaceComposer
-          dialog={{ title: "Nota clínica", onClose: () => setDraft(null) }}
+          dialog={{ title: draft.historyOnly ? "Historial de la nota" : "Nota clínica", onClose: () => setDraft(null) }}
           key={draft.note?.id || "new"}
           client={client}
           token={token}
-          readOnly={!writable}
+          notesEnabled={granted && writable && record.aiCapabilities?.notes === true}
+          readOnly={!writable || draft.historyOnly}
           draft={draft}
-          onError={report}
+          onError={onError}
           onChanged={changed}
           onBusyChange={setBusy}
           onSaved={() => {
             setBusy(false);
             setDraft(null);
+            setLoading(true);
             changed();
           }}
         />

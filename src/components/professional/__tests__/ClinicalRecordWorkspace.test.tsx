@@ -29,6 +29,7 @@ jest.mock("../../../services/api", () => ({ api: {} }));
 jest.mock("../../../services/clinicalService", () => ({
   ...jest.requireActual("../../../services/clinicalService"),
   closeClinicalProcess: jest.fn(),
+  getClinicalContentHistory: jest.fn(),
   listClinicalConsentEvents: jest.fn(),
 }));
 jest.mock("../../../services/clinicalEntriesService", () => ({
@@ -165,6 +166,44 @@ test("an older linked session retains its date when absent from the recent sessi
   fireEvent.press(await screen.findByText("Nota protegida"));
   await screen.findByText("1 sept 2025, 12:00");
   expect(screen.queryByText("Sin fecha registrada")).toBeNull();
+});
+
+test("note history opens directly in read-only mode and can recover after a load error", async () => {
+  const history = jest.mocked(clinical.getClinicalContentHistory);
+  history.mockRejectedValueOnce(new Error("No disponible")).mockResolvedValueOnce({
+    current: { title: null, updatedAt: note.updatedAt, content: "Texto confirmado" },
+    items: [{ id: "revision", title: null, versionAt: note.createdAt, replacedAt: note.updatedAt, content: "Texto anterior" }],
+    nextCursor: null,
+  });
+  render(<ClinicalRecordWorkspace {...props()} record={{ ...record, aiCapabilities: { notes: true } }} />);
+  fireEvent.press(await screen.findByText("Nota protegida"));
+  fireEvent.press(await screen.findByText("Ver historial de cambios"));
+  fireEvent.press(await screen.findByText("Reintentar"));
+  await screen.findByText("Texto anterior");
+  expect(history).toHaveBeenCalledTimes(2);
+  expect(history).toHaveBeenCalledWith(client.id, "clinical-token", "NOTE", note.id, undefined);
+  expect(screen.getByText("Texto confirmado")).toBeTruthy();
+  expect(screen.queryByLabelText("Contenido de la nota")).toBeNull();
+  expect(screen.queryByText("Organizar con HERA IA")).toBeNull();
+  expect(screen.queryByText("Guardar nota")).toBeNull();
+});
+
+test("the protected record enables the action and revocation removes it without dropping manual text", async () => {
+  const initial = props();
+  const view = render(<ClinicalRecordWorkspace {...initial} record={{ ...record, aiCapabilities: { notes: true } }} />);
+  await screen.findAllByText("Nota protegida");
+  fireEvent.press(screen.getByText("+ Nueva nota"));
+  fireEvent.changeText(screen.getByLabelText("Contenido de la nota"), "Manual");
+  fireEvent.press(screen.getByText("Organizar con HERA IA"));
+  expect(screen.getByText("Generar borrador")).toBeTruthy();
+  view.rerender(<ClinicalRecordWorkspace {...initial} />);
+  expect(screen.queryByText("Organizar con HERA IA")).toBeNull();
+  expect(screen.getByDisplayValue("Manual")).toBeTruthy();
+  view.rerender(<ClinicalRecordWorkspace {...initial} record={{ ...record,
+    access: { canReadClinicalContent: false, canWriteClinicalContent: false } }} />);
+  expect(screen.queryByDisplayValue("Manual")).toBeNull();
+  view.rerender(<ClinicalRecordWorkspace {...initial} />);
+  expect(screen.queryByLabelText("Contenido de la nota")).toBeNull();
 });
 
 test("has exactly three clinical tabs and preserves exercises inside history", async () => {

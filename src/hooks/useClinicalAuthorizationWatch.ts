@@ -8,6 +8,7 @@ interface Options {
   clientId: string; token: string | null;
   closedAt?: string | null; requestPending: boolean;
   treatmentEventId?: string | null;
+  notesEnabled?: boolean;
   onRefresh: () => Promise<unknown>; onAccessLost: (message: string) => Promise<void> | void;
 }
 
@@ -23,7 +24,8 @@ export function useClinicalAuthorizationWatch(options: Options) {
       refreshing = true;
       void getClinicalAuthorization(clientId, token).then(async next => {
         if (!active) return;
-        if (next.closedAt !== closedAt || next.treatmentConsentEventId !== (treatmentEventId ?? null) || requestPending) {
+        if (next.closedAt !== closedAt || next.treatmentConsentEventId !== (treatmentEventId ?? null)
+          || Boolean(next.aiCapabilities?.notes) !== Boolean(callbacks.current.notesEnabled) || requestPending) {
           await callbacks.current.onRefresh();
         }
       }).catch(error => {

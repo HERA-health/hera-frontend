@@ -21,6 +21,7 @@ const { apiUrl } = getEnvVars();
 const API_BASE_URL = apiUrl;
 const API_DEBUG_LOGGING_ENABLED = __DEV__ && process.env.EXPO_PUBLIC_DEBUG_API === 'true';
 const IS_WEB_PLATFORM = Platform.OS === 'web';
+const logUrl = (url?: string) => url?.replace(/\/(clinical|clients)\/.*$/i, '/$1/[private]');
 
 const logApiDebug = (message: string, meta?: Record<string, unknown>) => {
   if (!API_DEBUG_LOGGING_ENABLED) {
@@ -284,7 +285,7 @@ api.interceptors.request.use(
 
     logApiDebug('request', {
       method: config.method?.toUpperCase(),
-      url: config.url,
+      url: logUrl(config.url),
       hasBody: config.data !== undefined,
     });
 
@@ -304,7 +305,7 @@ api.interceptors.response.use(
     if (requestSessions.get(response.config) === getRateLimitSessionGeneration()) receiveExternalCalendarNotice(response.config, response.data, response.config.method);
     logApiDebug('response', {
       status: response.status,
-      url: response.config.url,
+      url: logUrl(response.config.url),
     });
 
     return response;
@@ -335,7 +336,7 @@ api.interceptors.response.use(
     if (API_DEBUG_LOGGING_ENABLED) {
       console.error('[api] response error', {
         status: error.response?.status,
-        url: error.config?.url,
+        url: logUrl(error.config?.url),
       });
     }
 
@@ -361,6 +362,7 @@ api.interceptors.response.use(
       const nextSession = await refreshAccessToken();
 
       if (nextSession) {
+        if (originalRequest.url?.endsWith('/ai/note-draft')) return Promise.reject(error);
         setAuthorizationHeader(originalRequest, nextSession.token);
         return api(originalRequest);
       }

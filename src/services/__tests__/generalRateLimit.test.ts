@@ -1,5 +1,6 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
-import { api } from '../api';
+import { api, clearAuthSession, publicApi } from '../api';
+import { getPersistedRefreshToken } from '../secureSessionStorage';
 jest.mock('../../config/api', () => ({ __esModule: true, default: () => ({ apiUrl: 'http://diagnostic.invalid/api' }) }));
 import {
   GeneralRateLimitError, getGeneralRateLimitRetryAt, isGeneralRead,
@@ -51,6 +52,34 @@ describe('general rate limit transport recovery', () => {
     expect(adapter).toHaveBeenCalledTimes(3);
     await api.get('/dashboard/home');
     expect(adapter).toHaveBeenCalledTimes(4);
+  });
+
+  it('N-D/E. Refreshes an expired login without sending the note a second time', async () => {
+    const authAdapter = publicApi.defaults.adapter;
+    jest.mocked(getPersistedRefreshToken).mockResolvedValueOnce('test-refresh');
+    const send = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => {
+      throw new AxiosError('expired', 'ERR_BAD_REQUEST', config, undefined, {
+        config, status: 401, statusText: 'Unauthorized', headers: new AxiosHeaders(), data: {},
+      });
+    });
+    const refresh = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => ({
+      config, status: 200, statusText: 'OK', headers: new AxiosHeaders(),
+      data: { success: true, data: { token: 'new-test-session', refreshToken: 'new-test-refresh' } },
+    }));
+    try {
+      api.defaults.adapter = send;
+      publicApi.defaults.adapter = refresh;
+      await expect(api.post('/clinical/ai/note-draft', { content: 'APUNTE_FICTICIO' })).rejects.toMatchObject({
+        response: { status: 401 },
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh.mock.calls[0][0].url).toBe('/auth/refresh');
+      expect(refresh.mock.calls[0][0].data).not.toContain('APUNTE_FICTICIO');
+    } finally {
+      publicApi.defaults.adapter = authAdapter;
+      await clearAuthSession();
+    }
   });
 
   it.each([

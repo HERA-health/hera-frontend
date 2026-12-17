@@ -256,6 +256,7 @@ export function ClinicalTab({
     clientId, token: access.token, closedAt: clinicalRecord?.closedAt,
     requestPending: Boolean(clinicalRecord?.informedConsent?.activeRequest),
     treatmentEventId: clinicalRecord?.informedConsent?.eventId,
+    notesEnabled: clinicalRecord?.aiCapabilities?.notes,
     onRefresh: async () => {
       const next = await workspaceData.loadRecord();
       if (next) void onRequestRefreshClient?.().catch(error => showBanner('error', getErrorMessage(error, 'No se pudo actualizar la ficha.')));
@@ -347,7 +348,7 @@ export function ClinicalTab({
     const message = getErrorMessage(error, 'No se pudo completar la acción clínica.');
     const code = getErrorCode(error);
     if (['CLINICAL_UNLOCK_REQUIRED', 'CLINICAL_CONSENT_REQUIRED', 'CLINICAL_RECORD_NOT_FOUND', 'CLINICAL_DPA_REQUIRED'].includes(code ?? '') || /desbloquear|sesión clínica.*(caducada|válida)|expediente.*no.*disponible/i.test(message)) void access.clearAccessState(message);
-    else if (code === 'CLINICAL_PROCESS_CLOSED' || code === 'CLINICAL_FRESH_CONSENT_REQUIRED') void workspaceData.loadRecord();
+    else if (code === 'CLINICAL_PROCESS_CLOSED' || code === 'CLINICAL_FRESH_CONSENT_REQUIRED' || code === 'CLINICAL_AI_DENIED') void workspaceData.loadRecord();
   }, [access.clearAccessState, workspaceData.loadRecord]);
 
   const [clinicalTourTarget,setClinicalTourTarget] = useState<ProfessionalTourTargetId>();

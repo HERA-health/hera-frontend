@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button } from "../common";
 import { SubscriptionActionLink } from "../subscriptions/SubscriptionActionLink";
 import { SimpleDropdown } from "../common/SimpleDropdown";
@@ -19,16 +20,19 @@ import {
   DetailDialog,
   patientDate,
 } from "./patient-detail/PatientDetailPrimitives";
-import { noteTypes, legacyNoteType, notePurpose } from "./clinicalEntryTypes";
+import { noteTypes, legacyNoteType } from "./clinicalEntryTypes";
+import { ClinicalNoteHeading, ClinicalNoteReview, useClinicalNoteReview } from "./ClinicalNoteReview";
 
 export interface ClinicalComposerDraft {
   kind: "NOTE" | "EXERCISE";
   note?: clinical.ClinicalNote;
+  historyOnly?: boolean;
   exercise?: clinical.ClinicalExercise;
   sessionId?: string;
 }
 
 interface Props {
+  notesEnabled?: boolean;
   readOnly?: boolean;
   client: Client;
   token: string;
@@ -50,6 +54,7 @@ const noteTypeLabels: Record<string, string> = {
 };
 
 export function ClinicalWorkspaceComposer({
+  notesEnabled = false,
   readOnly = false,
   client,
   token,
@@ -63,9 +68,11 @@ export function ClinicalWorkspaceComposer({
 }: Props) {
   const { theme } = useTheme();
   const exercise = draft.kind === "EXERCISE";
+  const historyOnly = Boolean(draft.historyOnly && draft.note);
   const [content, setContent] = useState(
     draft.note?.content ?? draft.exercise?.instructions ?? "",
   );
+  const [showExample, setShowExample] = useState(false);
   const [title, setTitle] = useState(
     draft.exercise?.title ?? draft.note?.title ?? "",
   );
@@ -148,6 +155,7 @@ export function ClinicalWorkspaceComposer({
   };
   const loadHistory = async (more = false) => {
     if (!savedId || historyLoading) return;
+    if (historyOnly) setError(null);
     setHistoryLoading(true);
     try {
       const next = await clinical.getClinicalContentHistory(
@@ -172,10 +180,38 @@ export function ClinicalWorkspaceComposer({
       if (active.current) setHistoryLoading(false);
     }
   };
+  useEffect(() => {
+    if (historyOnly) void loadHistory();
+  }, [historyOnly, savedId]);
+  const editableNote = !exercise && !readOnly && !saving && !uncertain && !partial && !conflict
+    && (!savedId || Boolean(version));
+  const canShowExample = __DEV__ && Platform.OS === "web" && typeof window !== "undefined"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(window.location?.hostname)
+    && editableNote && !notesEnabled;
+  useEffect(() => {
+    if (!canShowExample) setShowExample(false);
+  }, [canShowExample]);
+  const review = useClinicalNoteReview({
+    enabled: notesEnabled && editableNote,
+    clientId: client.id, token, sessionId, content, noteId: savedId, version,
+    onChange: setContent,
+    onError: (failure) => {
+      if (getErrorCode(failure) === "CLINICAL_VERSION_CONFLICT") {
+        setConflict(true);
+        setError("Esta nota ha cambiado. Revisa la versión guardada más abajo antes de continuar.");
+        void loadHistory();
+      } else onError(failure);
+    },
+  });
+  // Pending requests are cancelled on edit. A finished comparison only concerns the body.
+  const changingMetadata = () => {
+    if (review.state.kind === "pending") review.reset();
+  };
   const save = async () => {
-    if (readOnly || savingRef.current || selectingRef.current || conflict)
+    if (readOnly || savingRef.current || selectingRef.current || conflict || (!exercise && review.tooLong))
       return;
     savingRef.current = true;
+    review.reset();
     onBusyChange?.(true);
     setSaving(true);
     setError(null);
@@ -345,19 +381,23 @@ export function ClinicalWorkspaceComposer({
       {!readOnly ? (
         <Button
           size="small"
-          variant="outline"
+          variant="ghost"
+          accessibilityLabel="Adjuntar archivos"
+          style={{ marginRight: "auto" }}
+          icon={<Ionicons name="attach-outline" color={theme.link} size={18} />}
           disabled={saving || uncertain}
           onPress={() => void pick()}
         >
           Adjuntar archivos
         </Button>
       ) : null}
-      {onCancel || dialog ? (
+      {onCancel || (exercise && dialog) ? (
         <Button
           size="small"
-          variant="outline"
+          variant="ghost"
           disabled={saving}
           onPress={() => {
+            review.reset();
             if (onCancel) onCancel();
             else dialog?.onClose();
           }}
@@ -369,7 +409,8 @@ export function ClinicalWorkspaceComposer({
         <Button
           size="small"
           loading={saving}
-          disabled={conflict || (exercise ? !title.trim() : !content.trim())}
+          variant={["options", "pending", "review"].includes(review.state.kind) ? "outline" : "primary"}
+          disabled={conflict || (exercise ? !title.trim() : !content.trim() || review.tooLong)}
           onPress={() => void save()}
         >
           {uncertain
@@ -378,122 +419,151 @@ export function ClinicalWorkspaceComposer({
               ? "Reintentar pendientes"
               : exercise
                 ? "Guardar ejercicio"
-                : "Guardar nota"}
+                : review.state.kind === "review" ? "Guardar original" : "Guardar nota"}
         </Button>
       ) : null}
     </View>
   );
-  const form = (
-    <View style={styles.stack}>
-      {!exercise ? (
-        <Text style={[styles.copy, { color: theme.textSecondary }]}>
-          {notePurpose}
-        </Text>
-      ) : null}
-      <Text style={[styles.copy, { color: theme.textSecondary }]}>
-        {exercise
-          ? "Título del ejercicio · Obligatorio"
-          : "Título de la nota · Opcional"}
-      </Text>
+  const editor = (
+    <TextInput
+      ref={review.editor}
+      accessibilityLabel={exercise ? "Instrucciones del ejercicio" : "Contenido de la nota"}
+      multiline
+      maxLength={exercise ? 10000 : undefined}
+      value={content}
+      onChangeText={review.changeContent}
+      editable={!readOnly && !saving && !uncertain}
+      placeholder={exercise ? "Describe el ejercicio o añade sus instrucciones…" : "Registra el seguimiento de la sesión o una incidencia…"}
+      placeholderTextColor={theme.textSecondary}
+      style={[...inputStyle, styles.textarea, review.state.kind === "review" && { flexGrow: 1 }]}
+    />
+  );
+  if (__DEV__ && canShowExample && showExample) {
+    // Keep the sample texts out of the production bundle.
+    const { ClinicalNoteExample }: typeof import("./ClinicalNoteExample") = require("./ClinicalNoteExample");
+    const exit = () => setShowExample(false);
+    const example = <ClinicalNoteExample onExit={exit} />;
+    return dialog ? (
+      <DetailDialog title="HERA IA · Ejemplo local" visible onClose={exit}>{example}</DetailDialog>
+    ) : example;
+  }
+
+  const fieldLabel = [styles.copy, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }];
+  const titleField = (
+    <View style={exercise ? { gap: spacing.sm } : styles.field}>
+      <Text style={fieldLabel}>{exercise ? "Título del ejercicio · Obligatorio" : "Título · Opcional"}</Text>
       <TextInput
-        accessibilityLabel={
-          exercise ? "Título del ejercicio" : "Título de la nota"
-        }
-        placeholder={
-          exercise ? "Título del ejercicio" : "Título de la nota (opcional)"
-        }
-        placeholderTextColor={theme.textMuted}
+        accessibilityLabel={exercise ? "Título del ejercicio" : "Título de la nota"}
+        placeholder={exercise ? "Título del ejercicio" : "Ej. Seguimiento semanal"}
+        placeholderTextColor={theme.textSecondary}
         maxLength={200}
         value={title}
-        onChangeText={setTitle}
+        onChangeText={(text) => { changingMetadata(); setTitle(text); }}
         editable={!readOnly && !saving && !uncertain}
         style={inputStyle}
       />
-      {!exercise ? (
+    </View>
+  );
+  const sessionDate = draft.note?.sessionDate ?? linkedSession?.date;
+  const sessionField = draft.note && !exercise ? (
+    <Text style={[...inputStyle, styles.session, { backgroundColor: theme.bgMuted }]}>
+      {sessionDate ? patientDate(sessionDate, true) : sessionId ? "Sesión vinculada" : "Sin vincular a una sesión"}
+    </Text>
+  ) : (
+    <PatientSessionPicker
+      clientId={client.id}
+      value={sessionId}
+      selectedLabel={sessionDate ? patientDate(sessionDate, true) : undefined}
+      onSelect={(id) => { review.reset(); setSessionId(id); }}
+      disabled={readOnly || saving || uncertain || Boolean(savedId)}
+      label="Vincular a una sesión"
+      emptyLabel="Sin vincular a una sesión"
+      triggerStyle={exercise ? undefined : styles.session}
+    />
+  );
+  const fields = (
+    <>
+      {exercise ? (
         <>
-          <Text style={[styles.copy, { color: theme.textSecondary }]}>
-            Tipo de nota
-          </Text>
-          <SimpleDropdown
-            accessibilityLabel="Tipo de nota clínica"
-            value={noteType}
-            disabled={readOnly || saving || uncertain}
-            onSelect={(value) => {
-              if (
-                [
-                  "EVOLUTION",
-                  "FOLLOW_UP",
-                  "INCIDENT",
-                  "ASSESSMENT",
-                  "EXERCISE_REVIEW",
-                ].includes(value)
-              )
-                setNoteType(
-                  value === "FOLLOW_UP"
-                    ? "FOLLOW_UP"
-                    : value === "INCIDENT"
-                      ? "INCIDENT"
-                      : value === "ASSESSMENT"
-                        ? "ASSESSMENT"
-                        : value === "EXERCISE_REVIEW"
-                          ? "EXERCISE_REVIEW"
-                          : "EVOLUTION",
-                );
-            }}
-            options={
-              draft.note?.type === "ASSESSMENT"
-                ? [...noteTypes, legacyNoteType]
-                : noteTypes
-            }
-          />
-          <Text style={[styles.copy, { color: theme.textSecondary }]}>
-            Etiquetas · Opcionales, separadas por comas
-          </Text>
-          <TextInput
-            accessibilityLabel="Etiquetas de la nota"
-            placeholder="Etiquetas separadas por comas"
-            value={tags}
-            onChangeText={setTags}
-            editable={!readOnly && !saving && !uncertain}
-            style={inputStyle}
-          />
+          {titleField}
+          <Text style={fieldLabel}>Instrucciones del ejercicio · Opcionales</Text>
+          {editor}
+          {sessionField}
         </>
-      ) : null}
-      <Text style={[styles.copy, { color: theme.textSecondary }]}>
-        {exercise
-          ? "Instrucciones del ejercicio · Opcionales"
-          : "Contenido de la nota · Obligatorio"}
-      </Text>
-      <TextInput
-        accessibilityLabel={
-          exercise ? "Instrucciones del ejercicio" : "Contenido de la nota"
-        }
-        multiline
-        maxLength={10000}
-        value={content}
-        onChangeText={setContent}
-        editable={!readOnly && !saving && !uncertain}
-        placeholder={
-          exercise
-            ? "Describe el ejercicio o añade sus instrucciones…"
-            : "Registra el seguimiento de la sesión o una incidencia…"
-        }
-        placeholderTextColor={theme.textMuted}
-        style={[...inputStyle, styles.textarea]}
-      />
-      <PatientSessionPicker
-        clientId={client.id}
-        value={sessionId}
-        selectedLabel={
-            draft.note?.sessionDate
-              ? patientDate(draft.note.sessionDate, true)
-              : linkedSession ? patientDate(linkedSession.date, true) : undefined
-        }
-        onSelect={setSessionId}
-        disabled={readOnly || saving || uncertain || Boolean(savedId)}
-        label="Vincular a una sesión"
-        emptyLabel="Sin vincular a una sesión"
-      />
+      ) : (
+        <>
+          {review.enabled ? (
+            <ClinicalNoteReview review={review}>{editor}</ClinicalNoteReview>
+          ) : (
+            <>
+              <ClinicalNoteHeading example onOpen={canShowExample ? () => setShowExample(true) : undefined} />
+              {editor}
+            </>
+          )}
+          {review.tooLong && (
+            <Text accessibilityRole="alert" style={[styles.copy, { color: theme.error, fontFamily: theme.fontSans }]}>
+              La nota supera los 10.000 caracteres. Acorta el texto para continuar. Tus apuntes siguen completos.
+            </Text>
+          )}
+          <View style={styles.fields}>
+            {titleField}
+            <View style={styles.field}>
+              <Text style={fieldLabel}>Tipo de nota</Text>
+              <SimpleDropdown
+                accessibilityLabel="Tipo de nota clínica"
+                value={noteType}
+                disabled={readOnly || saving || uncertain}
+                onSelect={(value) => {
+                  changingMetadata();
+                  if (
+                    [
+                      "EVOLUTION",
+                      "FOLLOW_UP",
+                      "INCIDENT",
+                      "ASSESSMENT",
+                      "EXERCISE_REVIEW",
+                    ].includes(value)
+                  )
+                    setNoteType(
+                      value === "FOLLOW_UP"
+                        ? "FOLLOW_UP"
+                        : value === "INCIDENT"
+                          ? "INCIDENT"
+                          : value === "ASSESSMENT"
+                            ? "ASSESSMENT"
+                            : value === "EXERCISE_REVIEW"
+                              ? "EXERCISE_REVIEW"
+                              : "EVOLUTION",
+                    );
+                }}
+                options={
+                  draft.note?.type === "ASSESSMENT"
+                    ? [...noteTypes, legacyNoteType]
+                    : noteTypes
+                }
+              />
+            </View>
+          </View>
+          <View style={styles.fields}>
+            <View style={styles.field}>
+              <Text style={fieldLabel}>Etiquetas · Opcionales</Text>
+              <TextInput
+                accessibilityLabel="Etiquetas de la nota"
+                placeholder="Separa las etiquetas con comas"
+                placeholderTextColor={theme.textSecondary}
+                value={tags}
+                onChangeText={(text) => { changingMetadata(); setTags(text); }}
+                editable={!readOnly && !saving && !uncertain}
+                style={inputStyle}
+              />
+            </View>
+            <View style={styles.field}>
+              <Text style={fieldLabel}>Sesión vinculada</Text>
+              {sessionField}
+            </View>
+          </View>
+        </>
+      )}
       {files.map((file, index) => (
         <View
           key={`${file.uri}-${index}`}
@@ -519,6 +589,14 @@ export function ClinicalWorkspaceComposer({
           </Button>
         </View>
       ))}
+    </>
+  );
+  const revisionStyle = [styles.input, { backgroundColor: theme.bgMuted, borderColor: theme.border, gap: spacing.sm }];
+  const revisionText = { color: theme.textPrimary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 21 };
+  const revisionInfo = [styles.copy, { color: theme.textSecondary, fontFamily: theme.fontSans }];
+  const form = (
+    <View style={styles.stack}>
+      {!historyOnly && fields}
       <SubscriptionActionLink message={error} />
       {error ? (
         <Text
@@ -528,7 +606,7 @@ export function ClinicalWorkspaceComposer({
           {error}
         </Text>
       ) : null}
-      {savedId ? (
+      {savedId && !historyOnly && (!history || error) ? (
         <Button
           variant="outline"
           size="small"
@@ -538,10 +616,13 @@ export function ClinicalWorkspaceComposer({
           Ver historial de cambios
         </Button>
       ) : null}
+      {historyOnly && !history && (error ? (
+        <Button size="small" variant="outline" onPress={() => void loadHistory()}>Reintentar</Button>
+      ) : <Text style={fieldLabel}>Cargando historial…</Text>)}
       {history ? (
         <View style={styles.stack}>
-          {conflict ? (
-            <View style={[styles.input, { backgroundColor: theme.bgMuted }]}>
+          {conflict || historyOnly ? (
+            <View style={revisionStyle}>
               <Text
                 style={{
                   color: theme.textPrimary,
@@ -551,36 +632,40 @@ export function ClinicalWorkspaceComposer({
                 Versión actual guardada
               </Text>
               {history.current.metadata ? (
-                <Text style={{ color: theme.textPrimary }}>
+                <Text style={revisionInfo}>
                   {history.current.metadata.title || "Nota clínica"} ·{" "}
-                  {noteTypeLabels[history.current.metadata.type] ||
-                    "Nota clínica"}{" "}
-                  · {history.current.metadata.tags.join(", ")}
+                  {noteTypeLabels[history.current.metadata.type] || "Nota clínica"}
+                  {history.current.metadata.tags.length ? " · " + history.current.metadata.tags.join(", ") : ""}
                 </Text>
               ) : null}
-              {history.current.title ? (
+              {history.current.title && !history.current.metadata ? (
                 <Text style={{ color: theme.textPrimary }}>
                   {history.current.title}
                 </Text>
               ) : null}
-              <Text selectable style={{ color: theme.textPrimary }}>
+              <Text selectable style={revisionText}>
                 {history.current.content}
               </Text>
-              <Text style={{ color: theme.textSecondary }}>
-                Tu borrador sigue arriba. Revísalo teniendo en cuenta esta
-                versión antes de continuar.
-              </Text>
-              <Button
-                variant="outline"
-                size="small"
-                onPress={() => {
-                  setVersion(history.current.updatedAt);
-                  setConflict(false);
-                  setError(null);
-                }}
-              >
-                He revisado los cambios; continuar editando
-              </Button>
+              {conflict && (
+                <>
+                  <Text style={{ color: theme.textSecondary }}>
+                    Tu borrador sigue arriba. Revísalo teniendo en cuenta esta versión antes de continuar.
+                  </Text>
+                  <Button
+                    variant="outline"
+                    size="small"
+                    onPress={() => {
+                      // The initial text may differ from the version just reviewed.
+                      lastSavedText.current = null;
+                      setVersion(history.current.updatedAt);
+                      setConflict(false);
+                      setError(null);
+                    }}
+                  >
+                    He revisado los cambios; continuar editando
+                  </Button>
+                </>
+              )}
             </View>
           ) : null}
           {!history.items.length ? (
@@ -591,27 +676,27 @@ export function ClinicalWorkspaceComposer({
             history.items.map((item) => (
               <View
                 key={item.id}
-                style={[styles.input, { backgroundColor: theme.bgMuted }]}
+                style={revisionStyle}
               >
-                <Text style={{ color: theme.textSecondary }}>
+                <Text style={fieldLabel}>
                   Versión del {new Date(item.versionAt).toLocaleString("es-ES")}
                 </Text>
                 {item.revisedByName ? (
-                  <Text style={{ color: theme.textSecondary }}>
+                  <Text style={revisionInfo}>
                     Reemplazada por {item.revisedByName}
                   </Text>
                 ) : null}
                 {item.metadata ? (
-                  <Text style={{ color: theme.textPrimary }}>
+                  <Text style={revisionInfo}>
                     {item.metadata.title || "Nota clínica"} ·{" "}
-                    {noteTypeLabels[item.metadata.type] || "Nota clínica"} ·{" "}
-                    {item.metadata.tags.join(", ")}
+                    {noteTypeLabels[item.metadata.type] || "Nota clínica"}
+                    {item.metadata.tags.length ? " · " + item.metadata.tags.join(", ") : ""}
                   </Text>
                 ) : null}
-                {item.title ? (
+                {item.title && !item.metadata ? (
                   <Text style={{ color: theme.textPrimary }}>{item.title}</Text>
                 ) : null}
-                <Text selectable style={{ color: theme.textPrimary }}>
+                <Text selectable style={revisionText}>
                   {item.content}
                 </Text>
               </View>
@@ -626,7 +711,7 @@ export function ClinicalWorkspaceComposer({
               Ver versiones anteriores
             </Button>
           ) : null}
-          {!conflict ? (
+          {!conflict && !historyOnly ? (
             <Button
               variant="outline"
               size="small"
@@ -638,15 +723,15 @@ export function ClinicalWorkspaceComposer({
         </View>
       ) : null}
 
-      <Text
+      {!historyOnly && <Text
         style={[
           styles.hint,
           { color: theme.textSecondary, fontFamily: theme.fontSans },
         ]}
       >
-        PDF, DOCX e imágenes · Hasta 15 MB por archivo · Las correcciones
-        conservan la versión anterior
-      </Text>
+        PDF, DOCX e imágenes · Hasta 15 MB por archivo
+        {savedId ? " · Las correcciones conservan la versión anterior" : ""}
+      </Text>}
     </View>
   );
   return dialog ? (
@@ -654,21 +739,24 @@ export function ClinicalWorkspaceComposer({
       title={dialog.title}
       visible
       busy={saving}
-      onClose={dialog.onClose}
-      footer={actions}
+      onClose={() => { review.reset(); dialog.onClose(); }}
+      footer={historyOnly ? undefined : actions}
     >
       {form}
     </DetailDialog>
   ) : (
     <>
       {form}
-      {actions}
+      {!historyOnly && actions}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: spacing.sm },
+  stack: { gap: 12 },
+  fields: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+  session: { minHeight: 47 },
+  field: { flexBasis: 250, flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 6 },
   input: {
     borderWidth: 1,
     borderRadius: 12,
@@ -676,13 +764,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
   },
-  textarea: { minHeight: 125, textAlignVertical: "top" },
+  textarea: { minHeight: 154, textAlignVertical: "top" },
   actions: {
+    width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
   },
   file: {
     flexDirection: "row",

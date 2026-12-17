@@ -29,6 +29,9 @@ import {
   getClinicalSessionFolder,
   hasAcceptedCurrentDataProcessingAgreement,
   createClinicalNote,
+  getClinicalAuthorization,
+  getClinicalRecord,
+  requestClinicalNoteDraft,
   getClinicalTimeline,
   getClinicalExercises,
   openClinicalDocument,
@@ -37,6 +40,38 @@ import { Platform } from 'react-native';
 import * as sharing from 'expo-sharing';
 
 const mockedApi = api as jest.Mocked<typeof api>;
+
+test('malformed AI flags disable only that feature on load and refresh, clinical authorization remains strict', async () => {
+  const access = { canReadClinicalContent: true, canWriteClinicalContent: true };
+  const authorization = { treatmentConsentStatus: 'GRANTED', treatmentConsentEventId: 'event', closedAt: null };
+  for (const bad of [false, null, { notes: 'true' }]) {
+    mockedApi.get.mockResolvedValueOnce({ data: { data: { access, aiCapabilities: bad } } });
+    const record = await getClinicalRecord('client', 'session');
+    expect(record.aiCapabilities).toBeUndefined();
+    expect(record.access).toEqual(access);
+    mockedApi.get.mockResolvedValueOnce({ data: { data: { ...authorization, aiCapabilities: bad } } });
+    const refresh = await getClinicalAuthorization('client', 'session');
+    expect(refresh.aiCapabilities).toBeUndefined();
+    expect(refresh).toMatchObject(authorization);
+  }
+  mockedApi.get.mockResolvedValueOnce({ data: { data: { aiCapabilities: { notes: true } } } });
+  await expect(getClinicalAuthorization('client', 'session')).rejects.toThrow();
+});
+
+test('draft accepts only a complete review, uses the clinical session and keeps the URL anonymous', async () => {
+  const signal = new AbortController().signal;
+  const input = { action: 'rewrite' as const, content: 'Texto', noteId: 'n', expectedUpdatedAt: '2026-01-01T00:00:00Z' };
+  mockedApi.post.mockResolvedValueOnce({ data: { data: { draft: 'Texto revisado', reviewRequired: true } } });
+  await expect(requestClinicalNoteDraft('ficha', 'clinical', input, signal)).resolves.toBe('Texto revisado');
+  expect(mockedApi.post).toHaveBeenCalledWith('/clinical/ai/note-draft', { ...input, clientId: 'ficha' }, {
+    headers: { 'x-clinical-access-token': 'clinical' }, signal, timeout: 25000,
+  });
+  for (const data of [{ draft: ' ', reviewRequired: true }, { draft: 'x'.repeat(10001), reviewRequired: true },
+    { draft: 'No', reviewRequired: false }, { draft: 'No', reviewRequired: true, extra: true }]) {
+    mockedApi.post.mockResolvedValueOnce({ data: { data } });
+    await expect(requestClinicalNoteDraft('ficha', 'clinical', input, signal)).rejects.toThrow(/apuntes siguen aquí/);
+  }
+});
 
 const baseStatus = {
   hasPin: false,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View } from "react-native";
+import { View, type ViewStyle } from "react-native";
 import { Button } from "../../common";
 import {
   getPatientSessions,
@@ -26,6 +26,7 @@ export function PatientSessionPicker({
   label,
   emptyLabel,
   selectedLabel,
+  triggerStyle,
   disabled = false,
 }: {
   clientId: string;
@@ -34,6 +35,7 @@ export function PatientSessionPicker({
   label: string;
   emptyLabel: string;
   selectedLabel?: string;
+  triggerStyle?: ViewStyle;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -81,6 +83,7 @@ export function PatientSessionPicker({
       <Button
         size="small"
         variant="outline"
+        style={triggerStyle}
         accessibilityLabel={label}
         disabled={disabled}
         onPress={() => setOpen(true)}
