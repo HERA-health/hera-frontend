@@ -164,7 +164,10 @@ export function SimpleDropdown<T extends string | number>({
       viewportMargin,
       Math.min(preferredLeft, viewportWidth - width - viewportMargin),
     );
-    const contentHeight = tileRows ? tileRows.length * 44 + (tileRows.length - 1) * 4 + 18 : options.length * 48 + 12;
+    // Include the gaps, padding and border when anchoring the list above the trigger.
+    const contentHeight = tileRows
+      ? tileRows.length * 44 + (tileRows.length - 1) * 4 + 18
+      : options.length * 48 + (options.length - 1) * 2 + 14;
     const estimatedHeight = Math.min(maxHeight, Math.max(56, contentHeight));
     const belowTop = anchor.y + anchor.height + spacing.xs;
     const availableBelow = Math.max(0, viewportHeight - belowTop - viewportMargin);

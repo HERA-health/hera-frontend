@@ -1,5 +1,5 @@
 import React from "react";
-import { Text } from "react-native";
+import { Modal, Text } from "react-native";
 import {
   act,
   fireEvent,
@@ -188,6 +188,25 @@ test("note history opens directly in read-only mode and can recover after a load
   expect(screen.queryByText("Guardar nota")).toBeNull();
 });
 
+test("the note type list opens outside the scrollable form and leaves the draft and session intact", async () => {
+  const view = render(<ClinicalRecordWorkspace {...props()} record={{ ...record, aiCapabilities: { notes: true } }} />);
+  await screen.findAllByText("Nota protegida");
+  fireEvent.press(screen.getByText("+ Nueva nota"));
+  fireEvent.changeText(screen.getByLabelText("Contenido de la nota"), "Apuntes de prueba");
+  const trigger = screen.getByRole("button", { name: "Tipo de nota clínica" });
+  const visibleDialogs = () => view.UNSAFE_getAllByType(Modal).filter(dialog => dialog.props.visible).length;
+  const before = visibleDialogs();
+  fireEvent.press(trigger);
+  expect(visibleDialogs()).toBe(before + 1);
+  fireEvent.press(screen.getByRole("button", { name: "Incidencia" }));
+  expect(visibleDialogs()).toBe(before);
+  expect(screen.queryByTestId("Tipo de nota clínica-options")).toBeNull();
+  expect(screen.getByText("Incidencia")).toBeTruthy();
+  expect(screen.getByDisplayValue("Apuntes de prueba")).toBeTruthy();
+  expect(screen.getByText("Sin vincular a una sesión")).toBeTruthy();
+  expect(screen.getByText("Organizar con HERA IA")).toBeTruthy();
+});
+
 test("the protected record enables the action and revocation removes it without dropping manual text", async () => {
   const initial = props();
   const view = render(<ClinicalRecordWorkspace {...initial} record={{ ...record, aiCapabilities: { notes: true } }} />);
@@ -198,6 +217,7 @@ test("the protected record enables the action and revocation removes it without 
   expect(screen.getByText("Generar borrador")).toBeTruthy();
   view.rerender(<ClinicalRecordWorkspace {...initial} />);
   expect(screen.queryByText("Organizar con HERA IA")).toBeNull();
+  expect(screen.getByText(/HERA IA no está disponible en este momento/)).toBeTruthy();
   expect(screen.getByDisplayValue("Manual")).toBeTruthy();
   view.rerender(<ClinicalRecordWorkspace {...initial} record={{ ...record,
     access: { canReadClinicalContent: false, canWriteClinicalContent: false } }} />);

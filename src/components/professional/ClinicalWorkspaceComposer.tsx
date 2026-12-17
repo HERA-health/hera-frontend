@@ -497,6 +497,11 @@ export function ClinicalWorkspaceComposer({
           ) : (
             <>
               <ClinicalNoteHeading example onOpen={canShowExample ? () => setShowExample(true) : undefined} />
+              {editableNote && !canShowExample && (
+                <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>
+                  HERA IA no está disponible en este momento. Puedes escribir y guardar la nota.
+                </Text>
+              )}
               {editor}
             </>
           )}
@@ -511,6 +516,11 @@ export function ClinicalWorkspaceComposer({
               <Text style={fieldLabel}>Tipo de nota</Text>
               <SimpleDropdown
                 accessibilityLabel="Tipo de nota clínica"
+                presentation="portal"
+                portalAnimation="none"
+                keyboardNavigation
+                focusOptionOnShow
+                maxHeight={264}
                 value={noteType}
                 disabled={readOnly || saving || uncertain}
                 onSelect={(value) => {
