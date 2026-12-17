@@ -34,6 +34,7 @@ import {
   WorkflowTabs,
   WorkflowHeading,
   WorkflowHint,
+  WorkflowSummary,
 } from '../referrals/WorkflowUI';
 import { ReferralLoadError, ReferralPagination } from '../referrals/ReferralControls';
 
@@ -105,6 +106,7 @@ export function ProfessionalNetwork({
   const [caseDirection,setCaseDirection]=useState<'ALL'|'SENT'|'RECEIVED'>('ALL');
   const [rosterWidth, setRosterWidth] = useState(0);
   const compactList = (rosterWidth || width) < 950;
+  const [showFilters, setShowFilters] = useState(false);
   const [form, setForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -339,15 +341,8 @@ export function ProfessionalNetwork({
   if (form) return <NetworkInvitationForm onStepChange={onStepChange} busy={busy} notice={notice} onCancel={()=>setForm(false)} onInvite={(contact,draft)=>void run(JSON.stringify({contact,draft}),async key=>{
     await service.invite(contact,key,draft);setForm(false);setMessage('Invitación registrada. Puedes seguir su estado en tu red.');await load();
   })}/>;
-  return (
-    <>
-      <WorkflowHeader title="Colaboradores" subtitle="Gestiona las invitaciones, los acuerdos y la actividad de tu red profesional." action={
-        <Button size="small" onPress={() => {setForm(true);}}>Añadir colaborador</Button>
-      } />
-      {navigationTabs}
-      {notice}
-      {counts ? (
-        <View style={styles.row}>
+  const summary = counts ? (
+        <View style={[styles.row, {alignItems:'stretch'}]}>
           {[
             [counts.members, 'Colaboradores'],
             [counts.pending, 'Invitaciones pendientes'],
@@ -359,11 +354,29 @@ export function ProfessionalNetwork({
             <WorkflowMetric key={label} value={value} label={String(label)} />
           ))}
         </View>
-      ) : null}
-      <WorkflowTabs value={group} onSelect={value=>{setGroup(value);setStatus('');setPage(0);}} options={[{value:'',label:'Toda mi red'},{value:'MEMBERS',label:'Incorporados'},{value:'PENDING',label:'Invitaciones pendientes'},{value:'INCOMPLETE',label:'Perfil incompleto'}]}/>
-      <View style={workflow.filterbar}><View style={workflow.filterItem}><WorkflowSelect label="Invitaciones" value={direction} options={[{value:'',label:'Todas'},{value:'SENT',label:'Enviadas'},{value:'RECEIVED',label:'Recibidas'}]} onSelect={value=>{setDirection(value);setPage(0);}}/></View>
+  ) : null;
+  const filterCount = [direction, specialty, status].filter(Boolean).length;
+  return (
+    <>
+      <WorkflowHeader title="Colaboradores" subtitle="Gestiona las invitaciones, los acuerdos y la actividad de tu red profesional." action={
+        <View style={workflow.actions}>
+          <Button size="small" onPress={() => setForm(true)}>Añadir colaborador</Button>
+          {compactList && summary && <WorkflowSummary title="Resumen de mi red">{summary}</WorkflowSummary>}
+        </View>
+      } />
+      {navigationTabs}
+      {notice}
+      {!compactList && summary}
+      <WorkflowTabs value={group} onSelect={value=>{setGroup(value);setStatus('');setPage(0);}} options={[{value:'',label:'Toda mi red'},{value:'MEMBERS',label:'Incorporados'},{value:'PENDING',label:counts?.pending ? 'Invitaciones pendientes (' + counts.pending + ')' : 'Invitaciones pendientes'},{value:'INCOMPLETE',label:'Perfil incompleto'}]}/>
+      <View onLayout={event => setRosterWidth(event.nativeEvent.layout.width)} style={workflow.filterbar}>
+        <WorkflowSearch label="Nombre del colaborador o correo de invitación" placeholder="Nombre o correo" value={search} maxLength={254} onChange={setSearch} onSubmit={() => {setQuery(search.trim());setPage(0);}} />
+        {compactList && <Button variant="outline" size="small" style={{alignSelf:'flex-end'}}
+          accessibilityState={{expanded:showFilters}} onPress={() => setShowFilters(!showFilters)}>
+          {filterCount ? `Filtros (${filterCount})` : 'Filtros'}
+        </Button>}
+        {(!compactList || showFilters) && <>
+        <View style={workflow.filterItem}><WorkflowSelect label="Invitaciones" value={direction} options={[{value:'',label:'Todas'},{value:'SENT',label:'Enviadas'},{value:'RECEIVED',label:'Recibidas'}]} onSelect={value=>{setDirection(value);setPage(0);}}/></View>
         <View style={workflow.filterItem}><WorkflowSelect label="Especialidad" value={specialty} options={[{value:'',label:'Todas las especialidades'},...specialties.map(s=>({value:s,label:s}))]} onSelect={value=>{setSpecialty(value);setPage(0);}}/></View>
-        <WorkflowSearch label="Nombre del colaborador o correo de invitación" value={search} maxLength={254} onChange={setSearch} onSubmit={() => {setQuery(search.trim());setPage(0);}} />
         <View style={workflow.filterItem}><WorkflowSelect
           label="Estado de incorporación"
           value={status}
@@ -380,6 +393,7 @@ export function ProfessionalNetwork({
           }}
         />
         </View>
+        </>}
       </View>
       {loading ? (
         <ActivityIndicator />
@@ -390,19 +404,19 @@ export function ProfessionalNetwork({
             : 'Aún no tienes colaboradores ni invitaciones.'}
         </WorkflowHint>
       ) : (
-        <View onLayout={event => setRosterWidth(event.nativeEvent.layout.width)}>
+        <View>
         <Card style={{padding:14,gap:0}}>
           {!compactList && <View style={{flexDirection:'row',alignItems:'center',padding:12,gap:14,backgroundColor:theme.successLight,borderRadius:8}}>
             {['Profesional','Incorporación','Reparto por sesión','Acuerdo y vigencia','Invitación'].map((title,i) => <View key={title} style={{flex:i === 0 ? 1.7 : 1,minWidth:0}}><Text>{title}</Text></View>)}
             <View style={{width:110}} />
           </View>}
-          {rows.map(entry => <View key={entry.id} style={{flexDirection:compactList ? 'column' : 'row',alignItems:compactList ? 'flex-start' : 'center',gap:12,padding:12,borderBottomWidth:1,borderColor:theme.borderLight}}>
+          {rows.map(entry => <View key={entry.id} style={{flexDirection:compactList ? 'column' : 'row',alignItems:compactList ? 'flex-start' : 'center',gap:compactList ? 8 : 12,padding:compactList ? 6 : 12,borderBottomWidth:1,borderColor:theme.borderLight}}>
             <View style={[styles.row, !compactList && {flex:1.7}]}><NetworkAvatar entry={entry} /><View style={{flex:1,minWidth:110,gap:3}}>
               <Text>{entry.name}</Text><WorkflowHint>{entry.profile?.specialty || (entry.role === 'SENDER' ? 'Invitación a tu red' : 'Invitación recibida')}</WorkflowHint>{entry.profile && <WorkflowHint>{entry.profile.email}</WorkflowHint>}
             </View></View>
-            <View style={compactList ? undefined : {flex:1}}><WorkflowBadge label={labels[entry.status]} tone={entry.status === 'JOINED' ? 'success' : ['PENDING','STARTED','PROFILE_INCOMPLETE','PROFILE_COMPLETE'].includes(entry.status) ? 'pending' : 'neutral'} /><WorkflowHint>{entry.delivery ? deliveryLabels[entry.delivery] : entry.profileComplete || entry.status==='JOINED'?'Perfil comprobado':entry.status==='PENDING'?'Registro pendiente':'Perfil pendiente'}</WorkflowHint></View>
-            <View style={compactList ? undefined : {flex:1}}><Text>{entry.terms ? (entry.terms.outgoing ? entry.terms.shareBps : 10000-entry.terms.shareBps)/100+' % para ti' : 'Por definir'}</Text>{entry.terms && <WorkflowHint>{entry.terms.reciprocal?'Derivación mutua':entry.terms.outgoing?'Yo derivo pacientes':'Recibo pacientes'}</WorkflowHint>}</View>
-            <View style={compactList ? undefined : {flex:1}}><WorkflowHint>{agreementLabel(entry)}</WorkflowHint>{entry.terms&&<WorkflowHint>{entry.terms.validUntil?'Hasta '+new Date(Date.parse(entry.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):entry.terms.renewalMonths?'Renovable · '+entry.terms.renewalMonths+' meses':'Indefinida'}</WorkflowHint>}</View>
+            <View style={compactList ? styles.row : {flex:1}}><WorkflowBadge label={labels[entry.status]} tone={entry.status === 'JOINED' ? 'success' : ['PENDING','STARTED','PROFILE_INCOMPLETE','PROFILE_COMPLETE'].includes(entry.status) ? 'pending' : 'neutral'} /><WorkflowHint>{entry.delivery ? deliveryLabels[entry.delivery] : entry.profileComplete || entry.status==='JOINED'?'Perfil comprobado':entry.status==='PENDING'?'Registro pendiente':'Perfil pendiente'}</WorkflowHint></View>
+            <View style={compactList ? styles.row : {flex:1}}><Text>{entry.terms ? (entry.terms.outgoing ? entry.terms.shareBps : 10000-entry.terms.shareBps)/100+' % para ti' : compactList ? 'Reparto por definir' : 'Por definir'}</Text>{entry.terms && <WorkflowHint>{entry.terms.reciprocal?'Derivación mutua':entry.terms.outgoing?'Yo derivo pacientes':'Recibo pacientes'}</WorkflowHint>}</View>
+            <View style={compactList ? styles.row : {flex:1}}><WorkflowHint>{agreementLabel(entry)}</WorkflowHint>{entry.terms&&<WorkflowHint>{entry.terms.validUntil?'Hasta '+new Date(Date.parse(entry.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):entry.terms.renewalMonths?'Renovable · '+entry.terms.renewalMonths+' meses':'Indefinida'}</WorkflowHint>}</View>
             <View style={compactList ? undefined : {flex:1}}><WorkflowHint>{compactList?'Invitación · ':''}{new Date(entry.createdAt).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'})}</WorkflowHint></View>
             <Button style={{alignSelf:compactList ? 'flex-start' : undefined,minWidth:110}} size="small" variant="outline" onPress={() => onOpen(entry.linkId)}>
               {entry.status === 'JOINED' ? 'Ver ficha' : 'Ver invitación'}

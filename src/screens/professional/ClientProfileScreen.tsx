@@ -18,7 +18,7 @@ import type {
   ClinicalPatientSection,
 } from "../../components/professional/clinicalPatientTypes";
 import type { PatientPackage } from "../../services/packageService";
-import { ProfessionalDirectoryReturn } from '../specialists/DirectoryContinuity';
+import { usePatientContinuity } from "../specialists/DirectoryContinuity";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRef } from "react";
 import {
@@ -225,6 +225,10 @@ export function ClientProfileScreen() {
   } | null>(null);
   const summary =
     summaryState?.clientId === clientId ? summaryState.data : null;
+  const continuity = usePatientContinuity(
+    summary?.provenance === "DIRECTORY" ? clientId : undefined,
+  );
+  const [showReferrals, setShowReferrals] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState("");
   const [clinicalSessionTarget, setClinicalSessionTarget] = useState(
@@ -272,6 +276,7 @@ export function ClientProfileScreen() {
   const autoOpenedBillingRef = useRef(false);
   useEffect(() => {
     autoOpenedBillingRef.current = false;
+    setShowReferrals(false);
   }, [clientId]);
   const tourScrollRef = useRef<ScrollView>(null);
 
@@ -761,10 +766,6 @@ export function ClientProfileScreen() {
           setContentHeight(height);
         }}
       >
-        {summary?.referrals?.map(r => <Button key={r.id} variant="outline" onPress={() => navigation.navigate('Referrals', {id:r.id})}>
-          {r.received ? 'Derivación de ' : 'Derivación a '}{r.professional} · {r.status === 'FINISHED' ? 'Finalizada' : 'Activa'}{r.formalizedAt ? ' · ' + new Date(r.formalizedAt).toLocaleDateString('es-ES') : ''}
-        </Button>)}
-        {summary?.provenance === 'DIRECTORY' ? <ProfessionalDirectoryReturn clientId={clientId} /> : null}
         <TourTarget id="professional.client-profile.hero" fill>
           <Card padding="small" style={styles.patientHero}>
             <View
@@ -926,6 +927,11 @@ export function ClientProfileScreen() {
                             );
                         },
                       },
+                      ...(summary?.referrals?.length ? [{
+                        label: `Ver derivaciones (${summary.referrals.length})`,
+                        icon: "swap-horizontal-outline" as const,
+                        onPress: () => setShowReferrals(true),
+                      }] : []),
                       ...(summary?.privateReferralAvailable ? [{
                         label: "Proponer derivación",
                         icon: "people-outline" as const,
@@ -936,6 +942,7 @@ export function ClientProfileScreen() {
                             clientId: client.id,
                           }),
                       }] : []),
+                      ...(continuity.action ? [continuity.action] : []),
                       ...(isManagedClient
                         ? [
                             {
@@ -1111,6 +1118,21 @@ export function ClientProfileScreen() {
         />
       </ScrollView>
 
+      {continuity.dialog}
+      {showReferrals && !!summary?.referrals?.length && (
+        <DetailDialog visible title="Derivaciones del paciente" maxWidth={600} onClose={() => setShowReferrals(false)}>
+          {summary.referrals.map((referral) => (
+            <Button key={referral.id} variant="outline" onPress={() => {
+              setShowReferrals(false);
+              navigation.navigate("Referrals", { id: referral.id });
+            }}>
+              {referral.received ? "Derivación de " : "Derivación a "}
+              {referral.professional} · {referral.status === "FINISHED" ? "Finalizada" : "Activa"}
+              {referral.formalizedAt ? " · " + formatDate(referral.formalizedAt) : ""}
+            </Button>
+          ))}
+        </DetailDialog>
+      )}
       <DetailDialog
         title="Editar facturación"
         visible={billingModalVisible}

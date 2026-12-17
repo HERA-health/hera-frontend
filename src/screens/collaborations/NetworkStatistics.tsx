@@ -31,6 +31,7 @@ interface Props {
   from?: string;
   until?: string;
   expanded?: boolean;
+  embedded?: boolean;
   onBillingMonth?: (month: string, partnerId?: string) => void;
 }
 function CaseLink({ id }: { id: string }) {
@@ -143,6 +144,7 @@ export function NetworkStatistics({
   from,
   until,
   expanded = false,
+  embedded = false,
   onBillingMonth,
 }: Props) {
   const { theme } = useTheme();
@@ -150,7 +152,7 @@ export function NetworkStatistics({
   const [exportError, setExportError] = useState('');
   const [role, setRole] = useState<'ALL' | 'ORIGIN' | 'RECIPIENT'>('ALL');
   const [opened, setOpen] = useState(false);
-  const open = expanded || opened;
+  const open = embedded || expanded || opened;
   const [partner, setPartner] = useState('');
   const [state, setState] = useState('');
   const [settlement, setSettlement] = useState('');
@@ -216,9 +218,10 @@ export function NetworkStatistics({
         Ver actividad de la red profesional
       </Button>
     );
+  const Panel = embedded ? React.Fragment : Card;
   return (
-    <Card>
-      <WorkflowHeading title="Actividad de la red profesional" />
+    <Panel>
+      {!embedded && <WorkflowHeading title="Actividad de la red profesional" />}
       <View style={workflow.filterbar}>
         {!collaboratorId && !agreementId && !referralId && data?.partners.length ? (
           <View style={workflow.filterItem}>
@@ -584,11 +587,11 @@ export function NetworkStatistics({
       ) : (
         <Text>Sin actividad para los filtros seleccionados.</Text>
       )}
-      {!expanded ? (
+      {!embedded && !expanded ? (
         <Button size="small" variant="ghost" onPress={() => setOpen(false)}>
           Ocultar actividad
         </Button>
       ) : null}
-    </Card>
+    </Panel>
   );
 }

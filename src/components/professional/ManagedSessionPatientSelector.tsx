@@ -22,6 +22,7 @@ interface ManagedSessionPatientSelectorProps {
   clients: Client[];
   remote?: boolean;
   onlyOwn?: boolean;
+  inlineSearch?: boolean;
   onSelectClient?: (client: Client) => void;
   selectedClient: Client | null;
   selectedClientId: string;
@@ -85,6 +86,7 @@ export function ManagedSessionPatientSelector({
   clients,
   remote = false,
   onlyOwn = false,
+  inlineSearch = false,
   onSelectClient,
   selectedClient,
   selectedClientId,
@@ -116,9 +118,9 @@ export function ManagedSessionPatientSelector({
   const hiddenResultCount = filteredClients.length - visibleClients.length;
 
   const close = useCallback(() => {
-    setSearch('');
+    if (!inlineSearch) setSearch('');
     onOpenChange(false);
-  }, [onOpenChange]);
+  }, [inlineSearch, onOpenChange]);
 
   useEffect(() => {
     if (!open) {
@@ -131,7 +133,7 @@ export function ManagedSessionPatientSelector({
   }, [open]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !open || typeof document === 'undefined') return undefined;
+    if (inlineSearch || Platform.OS !== 'web' || !open || typeof document === 'undefined') return undefined;
 
     const handlePointerDown = (event: Event) => {
       const root = rootRef.current as unknown as {
@@ -150,7 +152,7 @@ export function ManagedSessionPatientSelector({
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [close, open]);
+  }, [close, inlineSearch, open]);
 
   const handleToggle = () => {
     if (open) {
@@ -180,6 +182,7 @@ export function ManagedSessionPatientSelector({
       style={componentStyles.section}
       onTouchStart={(event) => event.stopPropagation()}
     >
+      {!inlineSearch && <>
       <Text style={componentStyles.label}>Paciente</Text>
       <AnimatedPressable
           testID="managed-session-client-selector"
@@ -215,14 +218,16 @@ export function ManagedSessionPatientSelector({
             />
           </View>
       </AnimatedPressable>
+      </>}
       {error ? <Text style={componentStyles.errorText}>{error}</Text> : null}
 
       {open ? (
-        <View style={componentStyles.dropdown}>
+        <View style={inlineSearch ? componentStyles.inlineSearch : componentStyles.dropdown}>
             <View style={componentStyles.inputWrap}>
               <Ionicons name="search-outline" size={17} color={theme.textMuted} />
               <TextInput
                 ref={searchInputRef}
+                accessibilityLabel="Buscar por nombre o email"
                 value={search}
                 onChangeText={setSearch}
                 onKeyPress={(event) => {
@@ -296,7 +301,7 @@ export function ManagedSessionPatientSelector({
                 </Text>
               ) : null}
               {remote && directory.loading && <Text style={componentStyles.resultHint}>Cargando fichas…</Text>}
-              {remote && directory.error && <AnimatedPressable onPress={directory.refresh} accessibilityRole="button"><Text accessibilityRole="alert" style={componentStyles.errorText}>{directory.error} Reintentar</Text></AnimatedPressable>}
+              {remote && !!directory.error && <AnimatedPressable onPress={directory.refresh} accessibilityRole="button"><Text accessibilityRole="alert" style={componentStyles.errorText}>{directory.error} Reintentar</Text></AnimatedPressable>}
               {remote && directory.hasMore && <AnimatedPressable disabled={directory.loading} onPress={directory.loadMore} accessibilityRole="button"><Text style={componentStyles.resultHint}>Cargar más fichas</Text></AnimatedPressable>}
               {!remote && hiddenResultCount > 0 ? (
                 <Text style={componentStyles.resultHint}>
@@ -336,6 +341,7 @@ function createStyles(theme: Theme) {
       justifyContent: 'center',
     },
     errorText: { color: theme.error, fontFamily: theme.fontSans, fontSize: 12, lineHeight: 17 },
+    inlineSearch: { gap: spacing.sm },
     dropdown: {
       position: 'absolute',
       left: 0,

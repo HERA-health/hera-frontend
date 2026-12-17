@@ -7,6 +7,7 @@ import { useGeneralRateLimit } from '../../hooks/useGeneralRateLimit';
 import { rateLimitMessage } from '../../services/generalRateLimit';
 import { showAppAlert, useAppAlert, useAppAlertState } from '../../components/common/alert';
 import { NetworkStatistics } from '../collaborations/NetworkStatistics';
+import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -174,6 +175,8 @@ export function ProfessionalSessionsScreen() {
 
   const { user } = useAuth();
   const agenda = useProfessionalAgendaController(user?.id ?? null, isMobile ? 'day' : 'week');
+  const [networkOpen, setNetworkOpen] = useState(false);
+  useEffect(() => navigation.addListener('blur', () => setNetworkOpen(false)), [navigation]);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState<{ x: number; y: number } | null>(null);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -918,7 +921,9 @@ export function ProfessionalSessionsScreen() {
     <>
     <View style={styles.container}>
       {(agenda.externalLoadError || calendarVerificationNeedsAttention(agenda.externalVerification)) && <Text accessibilityRole="alert" style={{ padding: 12, color: theme.textSecondary, backgroundColor: theme.bgMuted, fontFamily: theme.fontSans }}>{agenda.externalLoadError || PROFESSIONAL_CALENDAR_WARNING}</Text>}
-      <NetworkStatistics />
+      {networkOpen && <DetailDialog visible title="Actividad de la red profesional" onClose={() => setNetworkOpen(false)} maxWidth={1150}>
+        <NetworkStatistics embedded />
+      </DetailDialog>}
       <ProfessionalAgendaToolbar
         viewMode={viewMode}
         selectedDate={selectedDate}
@@ -935,6 +940,7 @@ export function ProfessionalSessionsScreen() {
         onPickDate={() => setDatePickerVisible(true)}
         externalRefreshing={agenda.externalRefreshing} externalVerification={agenda.externalVerification} googleCalendarStatus={agenda.googleCalendarStatus}
         onGoogleCalendar={() => navigateProfessionalSection(navigation, 'ProfessionalProfile', { initialTab: 'google' })}
+        onNetworkActivity={() => setNetworkOpen(true)}
         onSettings={(anchor) => { setSettingsAnchor(anchor); setSettingsVisible(true); }}
         isMobile={isMobile}
         onChangeView={(nextView) => {
@@ -1013,6 +1019,10 @@ export function ProfessionalSessionsScreen() {
         processing={processingSessionId === selectedSessionId}
         onClose={closeSessionDetail}
         onRetry={retrySessionDetail}
+        onDirectoryReturned={() => {
+          retrySessionDetail();
+          void refreshAfterMutation();
+        }}
         onConfirm={selectedSessionDetail ? () => void handleConfirmSession(selectedSessionDetail.id, selectedSessionDetail.client?.displayName ?? 'paciente') : undefined}
         onCancel={selectedSessionDetail ? () => void (selectedSessionDetail.status === 'PENDING' ? handleRejectSession : handleCancelSession)(selectedSessionDetail.id, selectedSessionDetail.client?.displayName ?? 'paciente') : undefined}
         onReschedule={selectedSessionDetail ? () => {

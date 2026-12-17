@@ -1,7 +1,20 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ReferralDetailView } from '../ReferralDetail';
 import * as service from '../../../services/referralService';
+jest.mock('../../../components/common/AnimatedPressable', () => {
+  const ReactModule = jest.requireActual<typeof React>('react');
+  const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    AnimatedPressable: ({ focusRef, ...props }: React.ComponentProps<typeof Pressable> & { focusRef?: React.Ref<unknown> }) => {
+      ReactModule.useImperativeHandle(focusRef, () => ({
+        measureInWindow: (callback: (x: number, y: number, w: number, h: number) => void) => callback(100, 80, 80, 40),
+        focus: jest.fn(),
+      }));
+      return <Pressable {...props} />;
+    },
+  };
+});
 jest.mock('../../../services/referralService', () => ({ getReferral: jest.fn(), decideReferral: jest.fn(), downloadReferralDocument: jest.fn(), uploadReferralDocument: jest.fn(), removeReferralDocument: jest.fn(), retryReferralNotifications: jest.fn(), closePrivateCare: jest.fn() }));
 jest.mock('../../../services/professionalService', () => ({ getProfessionalSessionDetail: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn() }) }));
@@ -19,6 +32,51 @@ const detail: service.ReferralDetail = {
 };
 describe('decisión de paciente en derivación', () => {
   beforeEach(() => { jest.resetAllMocks(); jest.mocked(service.getReferral).mockResolvedValue(detail); });
+  it('separa la finalización de la derivación del cierre asistencial y permite reintentar', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', purpose:'TRANSFER', status:'ACCEPTED'});
+    jest.mocked(service.decideReferral).mockRejectedValueOnce(new Error('Error al finalizar'));
+    const view = render(<ReferralDetailView id={detail.id} access={{clinicalToken:'fixture'}} onBack={jest.fn()} />);
+    const menu = await view.findByLabelText('Más acciones de la derivación');
+    expect(view.queryByText('Motivo de finalización')).toBeNull();
+    fireEvent.press(menu);
+    fireEvent.press(view.getByRole('menuitem', {name:'Cerrar mi relación asistencial'}));
+    expect(view.getByText(/Cierra tu relación solo/)).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Cerrar'));
+    expect(service.closePrivateCare).not.toHaveBeenCalled();
+    fireEvent.press(menu);
+    fireEvent.press(view.getByRole('menuitem', {name:'Finalizar derivación'}));
+    const submit = () => view.getByRole('button', {name:'Finalizar el caso'});
+    expect(submit()).toBeDisabled();
+    fireEvent.press(view.getByLabelText('Motivo de finalización'));
+    fireEvent.press(await view.findByText('Disponibilidad'));
+    fireEvent.press(submit());
+    await view.findByText('Error al finalizar');
+    await act(async () => { fireEvent.press(submit()); });
+    expect(view.queryByText('Motivo de finalización')).toBeNull();
+    expect(service.decideReferral).toHaveBeenCalledTimes(2);
+    expect(service.decideReferral).toHaveBeenLastCalledWith(detail.id,
+      expect.objectContaining({ action:'FINISH', revision:2, reasonCode:'CAPACITY' }), {clinicalToken:'fixture'});
+    expect(service.closePrivateCare).not.toHaveBeenCalled();
+  });
+
+  it('muestra en la cabecera los datos de recepción sin duplicarlos ni ofrecer el cierre de origen', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'RECIPIENT', purpose:'TRANSFER', status:'ACCEPTED',
+      createdAt:'2026-10-12T10:00:00.000Z'});
+    const view = render(<ReferralDetailView id={detail.id} access={{clinicalToken:'fixture'}} onBack={jest.fn()} />);
+    await view.findByText(/Paciente fixture · Deriva Profesional A · 12/);
+    expect(view.queryByText('Profesional que deriva')).toBeNull();
+    fireEvent.press(view.getByLabelText('Más acciones de la derivación'));
+    expect(view.getByRole('menuitem', {name:'Finalizar derivación'})).toBeTruthy();
+    expect(view.queryByRole('menuitem', {name:'Cerrar mi relación asistencial'})).toBeNull();
+  });
+
+  it('no ofrece los cierres profesionales al paciente en una derivación aceptada', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, purpose:'TRANSFER', status:'ACCEPTED'});
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    await view.findByText('Relación asistencial aceptada');
+    expect(view.queryByLabelText('Más acciones de la derivación')).toBeNull();
+  });
+
   it('registra la información al paciente antes de enviar una derivación con reparto por asistencia', async () => {
     jest.mocked(service.getReferral).mockResolvedValue({...detail,role:'ORIGIN',status:'DRAFT',economicInterest:{accrualPolicy:'ATTENDANCE_V2',originShareBps:4000,billingProfessional:'RECIPIENT'}});
     const view=render(<ReferralDetailView id="referral-1" access={{}} onBack={jest.fn()}/>);

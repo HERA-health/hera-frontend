@@ -32,6 +32,7 @@ function renderCalendarStatus(googleCalendarStatus: GoogleCalendarStatus | null,
 describe('ProfessionalAgendaToolbar', () => {
   it('keeps all four views discoverable on compact/mobile layouts', () => {
     const onChangeView = jest.fn();
+    const onNetworkActivity = jest.fn();
     const screen = render(
       <ProfessionalAgendaToolbar
         viewMode="week"
@@ -43,6 +44,7 @@ describe('ProfessionalAgendaToolbar', () => {
         onChangeStatus={jest.fn()} onResetFilters={jest.fn()} onPickDate={jest.fn()} onSettings={jest.fn()} onGoogleCalendar={jest.fn()}
         isMobile
         onChangeView={onChangeView}
+        onNetworkActivity={onNetworkActivity}
         onChangeOrigin={jest.fn()}
         onNavigateDate={jest.fn()}
         onGoToToday={jest.fn()}
@@ -56,6 +58,10 @@ describe('ProfessionalAgendaToolbar', () => {
     expect(screen.getByText('Lista')).toBeTruthy();
     fireEvent.press(screen.getByText('Mes'));
     expect(onChangeView).toHaveBeenCalledWith('month');
+    expect(screen.queryByText('Actividad de la red')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Filtros de agenda'));
+    fireEvent.press(screen.getByLabelText('Ver actividad de la red profesional'));
+    expect(onNetworkActivity).toHaveBeenCalledTimes(1);
   });
 
   it('exposes direct date navigation and today actions', () => {

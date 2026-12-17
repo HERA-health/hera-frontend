@@ -10,8 +10,7 @@ const page = (items: DirectoryPatient[], nextPage: number | null = null) => ({ i
 beforeEach(() => jest.resetAllMocks());
 it('searches beyond the first page on the server and selects a patient without sessions', async () => {
   read.mockResolvedValueOnce(page([patient('0')])).mockResolvedValueOnce(page([patient('59')]));
-  const onSelect = jest.fn(); render(<ReferralPatientSelector onSelect={onSelect} />);
-  fireEvent.press(screen.getByTestId('managed-session-client-selector'));
+  const onSelect = jest.fn(); render(<ReferralPatientSelector onClose={jest.fn()} onSelect={onSelect} />);
   expect(await screen.findByText('Paciente 0')).toBeTruthy();
   fireEvent.changeText(screen.getByPlaceholderText('Buscar por nombre o email'), 'Paciente 59');
   expect(await screen.findByText('Paciente 59')).toBeTruthy();
@@ -21,8 +20,7 @@ it('searches beyond the first page on the server and selects a patient without s
 });
 it('loads another bounded page while preserving earlier results', async () => {
   read.mockResolvedValueOnce(page([patient('0')], 2)).mockResolvedValueOnce(page([patient('1')]));
-  render(<ReferralPatientSelector onSelect={jest.fn()} />);
-  fireEvent.press(screen.getByTestId('managed-session-client-selector'));
+  render(<ReferralPatientSelector onClose={jest.fn()} onSelect={jest.fn()} />);
   fireEvent.press(await screen.findByText('Cargar más fichas'));
   expect(await screen.findByText('Paciente 1')).toBeTruthy();
   expect(screen.getByText('Paciente 0')).toBeTruthy();
@@ -30,9 +28,8 @@ it('loads another bounded page while preserving earlier results', async () => {
 });
 it('keeps failures distinct from empty results and supports retry', async () => {
   read.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(page([]));
-  render(<ReferralPatientSelector onSelect={jest.fn()} />);
-  expect(screen.getByTestId('managed-session-client-selector')).not.toBeDisabled();
-  fireEvent.press(screen.getByTestId('managed-session-client-selector'));
+  render(<ReferralPatientSelector onClose={jest.fn()} onSelect={jest.fn()} />);
+  expect(screen.queryByTestId('managed-session-client-selector')).toBeNull();
   fireEvent.press(await screen.findByText(/Reintentar/));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   expect(await screen.findByText('No hay fichas disponibles de tu consulta con esa búsqueda.')).toBeTruthy();

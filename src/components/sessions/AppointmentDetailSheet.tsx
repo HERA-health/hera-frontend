@@ -1,5 +1,5 @@
 import { paymentAmount } from '../../services/sessionPaymentService';
-import { ProfessionalDirectoryReturn } from '../../screens/specialists/DirectoryContinuity';
+import { usePatientContinuity } from '../../screens/specialists/DirectoryContinuity';
 import { SESSION_PAYMENTS_VISIBLE } from '../../config/sessionPayments';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNavigationProp } from '../../constants/types';
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button } from '../common/Button';
+import { ActionsMenu } from '../common/ActionsMenu';
 import { SessionMeetingControls } from '../professional/SessionMeetingControls';
 import { downloadPackageInvoice } from '../../services/packageService';
 import { showAppAlert, useAppAlert } from '../common/alert';
@@ -41,6 +42,7 @@ interface AppointmentDetailSheetProps {
   processing?: boolean;
   onClose: () => void;
   onRetry?: () => void;
+  onDirectoryReturned?: () => void;
   onCancel?: () => void;
   onConfirm?: () => void;
   onReschedule?: () => void;
@@ -106,6 +108,7 @@ export function AppointmentDetailSheet({
   processing = false,
   onClose,
   onRetry,
+  onDirectoryReturned,
   onCancel,
   onConfirm,
   onReschedule,
@@ -176,9 +179,21 @@ export function AppointmentDetailSheet({
     && Boolean(professionalSession.invoice)
     && Boolean(onOpenInvoice);
 
+  const directorySession = visible && !loading && !error && mode === 'professional'
+    && !isClinicManagedProfessionalSession && professionalSession?.actions?.canCancel
+    && ['CONFIRMED', 'PENDING'].includes(professionalSession.status)
+    ? professionalSession : undefined;
+  const directory = usePatientContinuity(directorySession?.clientId, directorySession ? {
+    sessionId: directorySession.id,
+    patientName: patientName ?? 'Paciente',
+    date: directorySession.date,
+    paymentId: directorySession.paymentBooking?.id,
+    onDone: onDirectoryReturned ?? onRetry,
+  } : undefined);
+
   if (!visible) return null;
 
-  const content = (
+  const sheet = (
     <View style={styles.backdrop}>
       <View
         style={styles.sheet}
@@ -264,9 +279,13 @@ export function AppointmentDetailSheet({
                       <Text style={styles.contextPillText}>Gestionada por clínica</Text>
                     </View>
                   ) : null}
+                  {directory.action && !processing ? (
+                    <View style={{ marginLeft: 'auto' }}>
+                      <ActionsMenu context="de la cita" items={[directory.action]} />
+                    </View>
+                  ) : null}
                 </View>
 
-                {mode === 'professional' && !isClinicManagedProfessionalSession && professionalSession && ['CONFIRMED','PENDING'].includes(professionalSession.status) && professionalSession.actions?.canCancel ? <ProfessionalDirectoryReturn clientId={professionalSession.clientId} sessionId={professionalSession.id} paymentId={professionalSession.paymentBooking?.id} onDone={onRetry} /> : null}
                 <Section title="Horario" icon="time-outline">
                   <InfoRow label="Fecha" value={formatDate(detail.date)} />
                   <InfoRow label="Hora" value={formatTimeRange(detail.date, duration)} />
@@ -439,6 +458,12 @@ export function AppointmentDetailSheet({
     </View>
   );
 
+  const content = (
+    <>
+      {!directory.showingDialog && sheet}
+      {directory.dialog}
+    </>
+  );
   if (embedded) {
     return <View style={styles.embeddedLayer}>{content}</View>;
   }

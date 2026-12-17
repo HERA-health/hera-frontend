@@ -6,6 +6,19 @@ import { CollaborationPeriods } from '../CollaborationPeriods';
 import { CollaborationInvoiceForm } from '../CollaborationInvoiceForm';
 import * as service from '../../../services/collaborationService';
 import { openPrivateDocument } from '../../../utils/openPrivateDocument';
+jest.mock('../../../components/common/AnimatedPressable', () => {
+  const ReactModule = jest.requireActual<typeof React>('react');
+  const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    AnimatedPressable: ({ focusRef, ...props }: React.ComponentProps<typeof Pressable> & { focusRef?: React.Ref<unknown> }) => {
+      ReactModule.useImperativeHandle(focusRef, () => ({
+        measureInWindow: (callback: (x: number, y: number, w: number, h: number) => void) => callback(100, 80, 80, 40),
+        focus: jest.fn(),
+      }));
+      return <Pressable {...props} />;
+    },
+  };
+});
 jest.mock('../../../components/scheduling/SchedulerCalendar', () => ({
   SchedulerCalendar: ({onSelectDate}: {onSelectDate:(day:string)=>void}) => {
     const {Button} = require('react-native');
@@ -45,6 +58,27 @@ const collaboration: service.Collaboration = { id: 'agreement', revision: 1, ori
 const run = jest.fn(async (_values: unknown, operation: (key: string) => Promise<unknown>) => { await operation('command-fixture'); return true; });
 
 beforeEach(() => { jest.clearAllMocks(); });
+
+it('abre la suspensión desde Más, separa los motivos y mantiene la revisión del acuerdo', async () => {
+  const active: service.Collaboration = {...collaboration, versions:[{...collaboration.versions[0],status:'ACCEPTED'}]};
+  const view = render(<CollaborationAgreement collaboration={active} busy={false} run={run} />);
+  const menu = view.getByLabelText('Más acciones del acuerdo');
+  expect(view.queryByLabelText('Motivo de suspensión')).toBeNull();
+  fireEvent.press(menu);
+  expect(view.queryByText('Proponer nueva versión')).toBeNull();
+  fireEvent.press(view.getByRole('menuitem', { name:'Finalizar colaboración económica' }));
+  fireEvent.changeText(view.getByLabelText('Motivo y cumplimiento de la cláusula aceptada'), 'Cierre');
+  fireEvent.press(view.getByLabelText('Cerrar'));
+  expect(service.decideCollaboration).not.toHaveBeenCalled();
+  fireEvent.press(menu);
+  fireEvent.press(view.getByRole('menuitem', { name:'Suspender nuevas derivaciones' }));
+  const submit = view.getByRole('button', { name:'Suspender nuevas derivaciones' });
+  expect(submit).toBeDisabled();
+  fireEvent.changeText(view.getByLabelText('Motivo de suspensión'), 'Pausa');
+  await act(async () => { fireEvent.press(submit); });
+  expect(view.queryByLabelText('Motivo de suspensión')).toBeNull();
+  expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {action:'SUSPEND',revision:1,reason:'Pausa'}, 'command-fixture');
+});
 
 it('shows scheduled termination and lets its initiator cancel with the current cutoff', async () => {
   const cutoff = '2099-10-01T00:00:00Z';

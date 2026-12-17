@@ -34,6 +34,7 @@ interface Props {
   externalVerification?: ExternalCalendarVerification | null;
   googleCalendarStatus?: GoogleCalendarStatus | null;
   onGoogleCalendar: () => void;
+  onNetworkActivity?: () => void;
   onSettings: (anchor: { x: number; y: number }) => void;
 }
 export function ProfessionalAgendaToolbar(props: Props) {
@@ -50,6 +51,14 @@ export function ProfessionalAgendaToolbar(props: Props) {
     : props.viewMode === 'day' ? formatMadridInstant(props.selectedDate, { weekday: 'short', day: 'numeric', month: 'long' })
       : `${formatMadridInstant(props.weekDays[0], { day: 'numeric', month: 'short' })} – ${formatMadridInstant(props.weekDays[6], { day: 'numeric', month: 'short', year: 'numeric' })}`;
   const text = { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 };
+  const networkActivity = props.onNetworkActivity && (
+    <AnimatedPressable accessibilityRole="button" accessibilityLabel="Ver actividad de la red profesional"
+      onPress={props.onNetworkActivity} hoverLift={false}
+      style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:props.isMobile ? 44 : 32,marginLeft:'auto'}}>
+      <Ionicons name="stats-chart-outline" size={16} color={theme.link} />
+      <Text style={{color:theme.link,fontFamily:theme.fontSansSemiBold,fontSize:13}}>Actividad de la red</Text>
+    </AnimatedPressable>
+  );
   const button = [styles.button, { backgroundColor: theme.bgCard, borderColor: theme.border }];
   const calendarStatus = props.googleCalendarStatus;
   const calendarNeedsAttention = calendarStatus?.status === 'REAUTH_REQUIRED'
@@ -98,11 +107,13 @@ export function ProfessionalAgendaToolbar(props: Props) {
     {!props.isMobile && <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:12,paddingHorizontal:20,paddingBottom:8}}>
       <Text style={{color:theme.textSecondary,fontSize:12,fontFamily:theme.fontSansSemiBold}}>Procedencia</Text>
       {([{value:'OWN',label:'Cartera propia',color:theme.agendaProvenance.own.border},{value:'DIRECTORY',label:'Directorio HERA',color:theme.agendaProvenance.directory.border},{value:'REFERRAL',label:'Derivación',color:theme.agendaProvenance.referral.border}] as const).map(item=><AnimatedPressable key={item.value} accessibilityRole="button" accessibilityLabel={'Filtrar agenda por '+item.label} accessibilityState={{selected:props.originFilter===item.value}} onPress={()=>props.onChangeOrigin(props.originFilter===item.value?'ALL':item.value)} style={{flexDirection:'row',gap:6,alignItems:'center',paddingHorizontal:6,minHeight:28,borderRadius:6,backgroundColor:props.originFilter===item.value?theme.primaryMuted:theme.bg}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:item.color}}/><Text style={{fontSize:12,color:theme.textPrimary,fontFamily:theme.fontSans}}>{item.label}</Text></AnimatedPressable>)}
+      {networkActivity}
     </View>}
     {filtersOpen ? <View style={[styles.filters, { borderColor: theme.borderLight }]}>
       <View style={styles.filter}><Text style={[text, { fontSize: 12 }]}>Procedencia</Text><SimpleDropdown options={ORIGIN_FILTER_OPTIONS} value={props.originFilter} onSelect={props.onChangeOrigin} accessibilityLabel="Procedencia" presentation="portal" optionsMinWidth={240} selectionIndicator="radio" /></View>
       <View style={styles.filter}><Text style={[text, { fontSize: 12 }]}>Estado</Text><SimpleDropdown options={STATUS_FILTER_OPTIONS} value={props.statusFilter} onSelect={props.onChangeStatus} accessibilityLabel="Estado" presentation="portal" optionsMinWidth={190} selectionIndicator="radio" /></View>
       <AnimatedPressable onPress={props.onResetFilters} style={button} hoverLift={false}><Text style={text}>Restablecer</Text></AnimatedPressable>
+      {props.isMobile && networkActivity}
     </View> : null}
   </View>;
 }

@@ -25,11 +25,15 @@ import { CollaborationPeriods } from './CollaborationPeriods';
 function CollaborationPatients({ collaboration }: { collaboration: service.Collaboration }) {
   const navigation = useNavigation<AppNavigationProp>(); const [page, setPage] = useState(0); const [data, setData] = useState<service.Page<service.CollaborationPatient>>({ items: [], hasMore: false });
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const generation = useRef(0);
+  const [choosingPatient, setChoosingPatient] = useState(false);
   const version = collaboration.versions.find(v => v.status === 'ACCEPTED' && new Date(v.validFrom) <= new Date() && (!v.validUntil || new Date(v.validUntil) > new Date()));
   const load = useCallback(async () => { const current = ++generation.current; setLoading(true); setError(''); try { const rows = await service.listPatients(collaboration.id, page); if (current === generation.current) setData(rows); } catch (err) { if (current === generation.current) setError(getErrorMessage(err, 'No se pudieron cargar las incorporaciones.')); } finally { if (current === generation.current) setLoading(false); } }, [collaboration.id, page]);
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
-  return <><WorkflowHeader title="Pacientes incorporados" subtitle="El acuerdo se aplica a incorporaciones autorizadas y aceptadas. Los pacientes que B ya atendía quedan fuera del reparto." />
-    {collaboration.role === 'ORIGIN' && version && !collaboration.terminatedAt && !collaboration.suspendedAt ? <Card style={{ zIndex: 1 }}><Text title>Proponer una incorporación</Text><ReferralPatientSelector onSelect={clientId => navigation.navigate('Referrals', { clientId, agreementVersionId: version.id })} /></Card> : null}
+  const canPropose = collaboration.role === 'ORIGIN' && version && !collaboration.terminatedAt && !collaboration.suspendedAt;
+  return <><WorkflowHeader title="Pacientes incorporados" subtitle="El acuerdo se aplica a incorporaciones autorizadas y aceptadas. Los pacientes que B ya atendía quedan fuera del reparto."
+    action={canPropose && <Button size="small" onPress={() => setChoosingPatient(true)}>Proponer una incorporación</Button>} />
+    {canPropose && choosingPatient && <ReferralPatientSelector onClose={() => setChoosingPatient(false)}
+      onSelect={clientId => navigation.navigate('Referrals', { clientId, agreementVersionId: version.id })} />}
     {loading ? <ActivityIndicator accessibilityLabel="Cargando incorporaciones" /> : null}{error ? <><Text error>{error}</Text><Button onPress={() => void load()}>Reintentar</Button></> : null}{!loading && !error && !data.items.length ? <WorkflowEmpty icon="people-outline" title="Aún no hay incorporaciones" description="Los pacientes aparecerán cuando hayan autorizado la propuesta y el receptor haya aceptado el caso." /> : null}
     {data.items.map(patient => <Card key={patient.id}><WorkflowHeading icon="person-outline" title={patient.patientName || "Incorporación aceptada"} /><Text>Referencia {patient.referralId.slice(-8)} · Incorporación aceptada el {dateTime(patient.activatedAt)}</Text><View style={workflow.actions}><Button variant="outline" onPress={() => navigation.navigate('Referrals', { id: patient.referralId })}>Abrir incorporación autorizada</Button>{collaboration.role === 'RECIPIENT' ? <Button variant="ghost" onPress={() => navigation.navigate('ClientProfile', { clientId: patient.clientId })}>Abrir mi ficha del paciente</Button> : null}</View></Card>)}
     {!error && (data.items.length > 0 || page > 0) ? <ReferralPagination page={page} hasMore={data.hasMore} loading={loading} onChange={setPage} /> : null}</>;
@@ -40,11 +44,15 @@ function CollaborationDetail({ id, initialTab, periodId, onBack, onOpen, run, bu
   const [data, setData] = useState<service.Collaboration | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(true); const [tab, setTab] = useState<string>(initialTab ?? 'agreement'); const generation = useRef(0);
   const load = useCallback(async () => { const current = ++generation.current; setLoading(true); setError(''); try { const detail = await service.getCollaboration(id); if (generation.current === current) setData(detail); } catch (err) { if (generation.current === current) setError(getErrorMessage(err, 'No se pudo cargar el acuerdo.')); } finally { if (generation.current === current) setLoading(false); } }, [id]);
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
-  const runAndRefresh: CollaborationRun = async (values, action) => { const success = await run(values, action); if (success) await load(); return success; };
+  const runAndRefresh: CollaborationRun = async (values, action, onError) => { const success = await run(values, action, onError); if (success) await load(); return success; };
+  const failedDelivery = data?.deliveries.some(d => d.status === 'FAILED');
   return <><View style={workflow.footer}><Button size="small" variant="ghost" onPress={onBack}>Volver a colaboradores</Button><Button variant="ghost" onPress={() => void load()} disabled={busy}>Actualizar</Button></View>{loading && !data ? <ActivityIndicator accessibilityLabel="Cargando colaboración" /> : null}{error ? <Text error>{error}</Text> : null}
     {data ? <><WorkflowHeader title={'Colaboración con ' + (data.role === 'ORIGIN' ? data.recipient.name : data.origin.name)} subtitle={data.role === 'ORIGIN' ? 'Tu acuerdo como profesional de origen.' : 'Tu acuerdo como profesional que atiende al paciente.'} /><WorkflowTabs value={tab} disabled={busy} onSelect={setTab} options={[{value:'summary',label:'Resumen'},{value:'agreement',label:'Acuerdo'},{value:'patients',label:'Pacientes'},{value:'sessions',label:'Sesiones y cobros'},{value:'periods',label:'Liquidaciones'}]} />
-      {data.deliveries.length ? <Card><Text>{data.deliveries.some(d => d.status === 'FAILED') ? 'Hay avisos por correo fallidos. El acuerdo y sus registros están guardados.' : 'Hay avisos por correo pendientes.'}</Text>{data.deliveries.some(d => d.status === 'FAILED') ? <Button variant="outline" disabled={busy} onPress={() => void runAndRefresh({ action: 'RETRY_NOTIFICATIONS', id }, () => service.retryNotifications(id))}>Reintentar avisos</Button> : null}</Card> : null}
-      {tab === 'summary' ? <CollaborationOverview collaboration={data} onTab={setTab}/> : tab === 'agreement' ? <CollaborationAgreement onOpen={onOpen} collaboration={data} busy={busy} run={runAndRefresh} /> : tab === 'patients' ? <CollaborationPatients collaboration={data} /> : tab === 'sessions' ? <CollaborationSessions collaboration={data} busy={busy} run={run} /> : <CollaborationPeriods onBilling={(month, periodId) => navigation.navigate('ProfessionalBilling', { agreementId: id, month, periodId })} initialPeriod={periodId} collaboration={data} busy={busy} run={run} />}
+      {!!data.deliveries.length && <View style={workflow.actions}>
+        <View style={{flexGrow:1,flexBasis:240}}><WorkflowHint>{failedDelivery ? 'Hay avisos por correo fallidos. El acuerdo y sus registros están guardados.' : 'Hay avisos por correo pendientes.'}</WorkflowHint></View>
+        {failedDelivery && <Button size="small" variant="outline" disabled={busy} onPress={() => void runAndRefresh({ action: 'RETRY_NOTIFICATIONS', id }, () => service.retryNotifications(id))}>Reintentar avisos</Button>}
+      </View>}
+      {tab === 'summary' ? <CollaborationOverview collaboration={data} onTab={setTab}/> : tab === 'agreement' ? <CollaborationAgreement onOpen={onOpen} collaboration={data} busy={busy || loading} run={runAndRefresh} /> : tab === 'patients' ? <CollaborationPatients collaboration={data} /> : tab === 'sessions' ? <CollaborationSessions collaboration={data} busy={busy} run={run} /> : <CollaborationPeriods onBilling={(month, periodId) => navigation.navigate('ProfessionalBilling', { agreementId: id, month, periodId })} initialPeriod={periodId} collaboration={data} busy={busy} run={run} />}
     </> : null}</>;
 }
 
@@ -61,10 +69,15 @@ export function CollaborationsScreen({ route, navigation }: NativeStackScreenPro
   const scheduledFilterExpired = status === 'ENDING' && !!data?.items.some(item => item.terminatedAt && Date.parse(item.terminatedAt) <= now);
   useEffect(() => { if (scheduledFilterExpired) void load(); }, [scheduledFilterExpired, load]);
   useEffect(() => { if (isAuthenticated && id) clearPendingCollaborationIntent(); }, [isAuthenticated, id]);
-  const run: CollaborationRun = async (values, operation) => {
+  const run: CollaborationRun = async (values, operation, onError) => {
     if (submitting.current) return false; submitting.current = true; setBusy(true); setError('');
     const fingerprint = JSON.stringify(values); const key = commands.current.get(fingerprint) ?? Crypto.randomUUID(); commands.current.set(fingerprint, key);
-    try { await operation(key); commands.current.delete(fingerprint); return true; } catch (err) { setError(getErrorMessage(err, 'No se pudo completar la operación. Puedes reintentar con los mismos datos.')); scroll.current?.scrollTo({ y: 0, animated: false }); return false; } finally { setBusy(false); submitting.current = false; }
+    try { await operation(key); commands.current.delete(fingerprint); return true; }
+    catch (err) {
+      (onError ?? setError)(getErrorMessage(err, 'No se pudo completar la operación. Puedes reintentar con los mismos datos.'));
+      if (!onError) scroll.current?.scrollTo({ y: 0, animated: false });
+      return false;
+    } finally { setBusy(false); submitting.current = false; }
   };
   const networkHome = !id && !creating && listTab === 'network';
   const listTabs = <WorkflowTabs value={listTab as 'network' | 'agreements' | 'referrals'} options={[{value:'network',label:'Mi red'},{value:'agreements',label:'Acuerdos'},{value:'referrals',label:'Derivaciones'}]} onSelect={value => { if (value === 'referrals') navigation.navigate('Referrals'); else setListTab(value); }} />;

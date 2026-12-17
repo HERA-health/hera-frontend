@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { DirectoryCasesPanel } from '../DirectoryContinuity';
+import { DirectoryCasesPanel, PatientChangeEntry } from '../DirectoryContinuity';
 import * as cases from '../../../services/directoryContinuityService';
 
 const mockNavigate = jest.fn();
@@ -12,7 +12,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../../../contexts/ThemeContext', () => ({
   useTheme: () => ({ theme: jest.requireActual('../../../constants/theme').lightTheme }),
 }));
-jest.mock('../../../services/directoryContinuityService', () => ({ readCase: jest.fn(), decide: jest.fn() }));
+jest.mock('../../../services/directoryContinuityService', () => ({ sources: jest.fn(), start: jest.fn(), readCase: jest.fn(), decide: jest.fn() }));
 jest.mock('../../../utils/secureRandom', () => ({ createSecureRandomUuid: () => 'synthetic-command' }));
 const row: cases.ContinuityCase = {
   id: 'case-one',
@@ -27,6 +27,21 @@ const row: cases.ContinuityCase = {
   events: [],
   internal: { reason: 'SCHEDULE', notes: 'Observación interna' },
 };
+it('agrupa los cambios de profesional y solo solicita el elegido', async () => {
+  jest.mocked(cases.sources).mockResolvedValue([
+    {clientId:'client-1',specialistId:'sara',name:'Sara'},
+    {clientId:'client-2',specialistId:'luis',name:'Luis'},
+  ]);
+  jest.mocked(cases.start).mockResolvedValue({id:'selected'});
+  render(<PatientChangeEntry />);
+  fireEvent.press(await screen.findByRole('button',{name:'Cambiar de profesional'}));
+  expect(cases.start).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button',{name:'Solicitar cambio · Luis'}));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('MatchingAdvice',{continuityId:'selected'}));
+  expect(cases.start).toHaveBeenCalledWith('client-2','luis',{kind:'PATIENT'},'synthetic-command');
+  expect(screen.queryByText('Solicitar cambio · Sara')).toBeNull();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(cases.readCase).mockResolvedValue(row);

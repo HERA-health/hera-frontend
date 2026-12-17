@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AnimatedPressable } from '../../components/common';
+import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ReferralPagination } from '../referrals/ReferralControls';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import {
 import {
   WorkflowButton as Button,
   WorkflowHeading,
+  WorkflowHint,
   WorkflowSelect,
   WorkflowTabs,
   WorkflowBadge,
@@ -116,149 +118,236 @@ function useCommand() {
   return { run, busy, error };
 }
 
-export function ProfessionalDirectoryReturn({
-  clientId,
-  sessionId,
-  paymentId,
-  onDone,
-}: {
-  clientId: string;
-  sessionId?: string;
+type DirectoryAppointment = {
+  sessionId: string;
+  patientName: string;
+  date: string;
   paymentId?: string;
   onDone?: () => void;
-}) {
-  const {theme}=useTheme();
-  const [target, setTarget] = useState(''),
-    [availableError, setAvailableError] = useState(false),
-    [open, setOpen] = useState(false),
-    [saved, setSaved] = useState(false);
-  const [reason, setReason] = useState(''),
-    [notes, setNotes] = useState(''),
-    [message, setMessage] = useState(''),
-    [day, setDay] = useState(getMadridDateKey());
-  const [refund, setRefund] = useState<number>(),
-    [attempt, setAttempt] = useState(0);
-  const { run, busy, error } = useCommand();
+};
+
+const continuityLabel = 'Interrumpir el seguimiento';
+const returnLabel = 'Devolver al Directorio HERA';
+const retryLabel = 'Reintentar consulta de continuidad';
+
+export function usePatientContinuity(clientId?: string, appointment?: DirectoryAppointment) {
+  const sessionId = appointment?.sessionId;
+  const [eligibility, setEligibility] = useState<{
+    clientId: string;
+    sessionId?: string;
+    specialistId?: string;
+    error?: boolean;
+  }>();
+  const [attempt, setAttempt] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
     let active = true;
-    setTarget('');
-    setAvailableError(false);
+    setEligibility(undefined);
     setSaved(false);
     setOpen(false);
+    if (!clientId) return;
     void cases
       .eligible(clientId, sessionId)
       .then((r) => {
-        if (active && r.available && r.specialistId) setTarget(r.specialistId);
+        if (active && r.available && r.specialistId) {
+          setEligibility({ clientId, sessionId, specialistId: r.specialistId });
+        }
       })
       .catch(() => {
-        if (active) setAvailableError(true);
+        if (active) setEligibility({ clientId, sessionId, error: true });
       });
     return () => {
       active = false;
     };
   }, [clientId, sessionId, attempt]);
+
+  const current = eligibility && eligibility.clientId === clientId && eligibility.sessionId === sessionId
+    ? eligibility : undefined;
+  const target = current?.specialistId;
+  const action = current?.error
+    ? { label: retryLabel, icon: 'refresh-outline' as const, onPress: () => setAttempt((n) => n + 1) }
+    : target && !saved
+      ? {
+          label: sessionId ? returnLabel : continuityLabel,
+          icon: 'compass-outline' as const,
+          hint: sessionId
+            ? 'Revisar la cancelación de la primera cita y las alternativas para el paciente'
+            : 'Solicitar orientación para el paciente al equipo del Directorio HERA',
+          onPress: () => setOpen(true),
+        }
+      : null;
+  return {
+    action,
+    showingDialog: !!target && open,
+    dialog: clientId && target ? (
+      <DirectoryReturnForm
+        key={sessionId ?? clientId}
+        clientId={clientId}
+        appointment={appointment}
+        target={target}
+        open={open}
+        saved={saved}
+        onClose={() => setOpen(false)}
+        onDone={() => {
+          setSaved(true);
+          appointment?.onDone?.();
+        }}
+      />
+    ) : null,
+  };
+}
+
+function DirectoryReturnForm({
+  clientId,
+  appointment,
+  target,
+  open,
+  saved,
+  onClose,
+  onDone,
+}: {
+  clientId: string;
+  appointment?: DirectoryAppointment;
+  target: string;
+  open: boolean;
+  saved: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { theme } = useTheme();
+  const sessionId = appointment?.sessionId;
+  const paymentId = appointment?.paymentId;
+  const [reason, setReason] = useState(''),
+    [notes, setNotes] = useState(''),
+    [message, setMessage] = useState(''),
+    [day, setDay] = useState(getMadridDateKey);
+  const [refund, setRefund] = useState<number>();
+  const [refundError, setRefundError] = useState(false);
+  const [refundAttempt, setRefundAttempt] = useState(0);
+  const { run, busy, error } = useCommand();
   useEffect(() => {
+    setRefund(undefined);
+    setRefundError(false);
     if (!open || !paymentId) return;
     let active = true;
-    setRefund(undefined);
     void getPayment(paymentId, false)
       .then((p) => {
-        if (active) setRefund(p.cancellationRefundCents);
+        if (!active) return;
+        if (Number.isSafeInteger(p.cancellationRefundCents) && p.cancellationRefundCents >= 0) {
+          setRefund(p.cancellationRefundCents);
+        } else setRefundError(true);
       })
       .catch(() => {
-        if (active) setAvailableError(true);
+        if (active) setRefundError(true);
       });
     return () => {
       active = false;
     };
-  }, [open, paymentId]);
-  if (availableError)
+  }, [open, paymentId, refundAttempt]);
+  if (!open) return null;
+  if (saved) {
     return (
-      <Button variant="ghost" onPress={() => setAttempt((n) => n + 1)}>
-        Reintentar consulta de continuidad
-      </Button>
+      <DetailDialog title="Aviso enviado a HERA" visible onClose={onClose} maxWidth={480}>
+        <Text>El equipo HERA ha recibido el caso. El paciente puede elegir cómo continuar.</Text>
+      </DetailDialog>
     );
-  if (!target) return null;
-  if (saved) return <Text>El equipo HERA ha recibido el caso. El paciente puede elegir cómo continuar.</Text>;
-  const label = sessionId ? 'No puedo atender esta solicitud' : 'No puedo continuar con este acompañamiento';
-  if (!open)
-    return (
-      <Card><WorkflowHeading icon="compass-outline" title={sessionId ? 'Solicitud de cita del Directorio HERA' : 'Continuidad en el Directorio HERA'} subtitle={sessionId ? 'Primera cita solicitada desde el Directorio.' : 'Si necesitas cerrar este acompañamiento, el equipo puede orientar al paciente.'}/><Button variant="outline" onPress={() => setOpen(true)}>{label}</Button></Card>
-    );
+  }
+  const effectiveAt = sessionId ? undefined : parseMadridDateTime(day, '12:00')?.iso;
+  const confirm = (
+    <Button
+      loading={busy}
+      disabled={!reason || (!!paymentId && refund === undefined) || (!sessionId && !effectiveAt)}
+      onPress={() =>
+        void run([clientId, target, sessionId, reason, notes, message, day, refund], async (key) => {
+          await cases.start(clientId, target, {
+            kind: sessionId ? 'INITIAL' : 'CONTINUITY',
+            sessionId, reason, notes, message, effectiveAt, expectedRefundCents: refund,
+          }, key);
+          onDone();
+        })
+      }
+    >
+      {sessionId ? 'Cancelar cita y avisar a HERA' : 'Confirmar y avisar a HERA'}
+    </Button>
+  );
   return (
-    <Card>
-      <WorkflowHeading icon="git-branch-outline" title={sessionId ? "Devolver solicitud al Directorio" : "Interrumpir el acompañamiento"} subtitle={sessionId ? "El equipo HERA ayudará al paciente a encontrar otra opción." : "Indica cuándo termina tu atención para que HERA pueda ofrecer continuidad."} />
-      <Text>Motivo para el equipo HERA</Text><View style={{gap:6}}>{reasons.map(option=><AnimatedPressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{checked:reason===option.value}} disabled={busy} onPress={()=>setReason(option.value)} style={{flexDirection:'row',gap:9,alignItems:'center',padding:9,borderRadius:8,borderWidth:1,borderColor:reason===option.value?theme.primary:theme.border,backgroundColor:reason===option.value?theme.primaryMuted:theme.bgCard}}><Ionicons name={reason===option.value?'radio-button-on':'radio-button-off'} size={17} color={theme.primary}/><Text>{option.label}</Text></AnimatedPressable>)}</View>
+    <DetailDialog
+      title={sessionId ? returnLabel : continuityLabel}
+      visible
+      busy={busy}
+      onClose={onClose}
+      maxWidth={560}
+      footer={<>{error ? <Text error>{error}</Text> : null}{confirm}</>}
+    >
+      {appointment ? (
+        <View style={{ gap: 6 }}>
+          <NativeText style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>
+            {appointment.patientName} · {dateTime(appointment.date)}
+          </NativeText>
+          <WorkflowHint>Se cancelará esta primera cita y HERA ofrecerá al paciente tres alternativas para continuar.</WorkflowHint>
+        </View>
+      ) : (
+        <WorkflowHint>HERA podrá ayudar al paciente a elegir otro profesional del Directorio.</WorkflowHint>
+      )}
+      {paymentId && (
+        refundError ? (
+          <View style={styles.row}>
+            <Text error>No se pudo consultar el reembolso.</Text>
+            <Button size="small" variant="outline" onPress={() => setRefundAttempt((n) => n + 1)}>Reintentar</Button>
+          </View>
+        ) : refund === undefined ? (
+          <WorkflowHint>Consultando el reembolso…</WorkflowHint>
+        ) : (
+          <View style={[styles.row, { justifyContent: 'space-between', backgroundColor: theme.bgMuted, padding: 12, borderRadius: 10 }]}>
+            <WorkflowHint>Reembolso previsto</WorkflowHint>
+            <NativeText style={{ color: theme.textPrimary, fontFamily: theme.fontSansBold, fontSize: 16 }}>
+              {paymentAmount(refund)}
+            </NativeText>
+          </View>
+        )
+      )}
+      <WorkflowSelect
+        label="Motivo para el equipo HERA"
+        value={reason}
+        options={reasons}
+        onSelect={setReason}
+        disabled={busy}
+      />
+      {!sessionId && <WorkflowDate label="Fecha de la interrupción" value={day} onChangeText={setDay} disabled={busy} />}
       <Field
         label="Observaciones internas para HERA"
         value={notes}
         onChangeText={setNotes}
+        editable={!busy}
         maxLength={1200}
+        style={{ minHeight: 72 }}
         multiline
       />
       <Field
         label="Mensaje opcional para el paciente"
         value={message}
         onChangeText={setMessage}
+        editable={!busy}
         maxLength={600}
+        style={{ minHeight: 72 }}
         multiline
       />
-      {!sessionId ? (
-        <WorkflowDate label="Fecha de la interrupción" value={day} onChangeText={setDay} />
-      ) : (
-        <Text>
-          Se cancelará esta cita y se ofrecerán las tres alternativas al paciente.
-          {paymentId && refund !== undefined ? ' Devolución prevista · ' + paymentAmount(refund) : ''}
-        </Text>
-      )}
-      {error ? <Text error>{error}</Text> : null}
-      <View style={styles.row}>
-        <Button
-          disabled={
-            busy ||
-            !reason ||
-            (!!paymentId && refund === undefined) ||
-            (!sessionId && !parseMadridDateTime(day, '12:00'))
-          }
-          onPress={() =>
-            void run([clientId, target, sessionId, reason, notes, message, day, refund], async (key) => {
-              await cases.start(
-                clientId,
-                target,
-                {
-                  kind: sessionId ? 'INITIAL' : 'CONTINUITY',
-                  sessionId,
-                  reason,
-                  notes,
-                  message,
-                  effectiveAt: sessionId ? undefined : parseMadridDateTime(day, '12:00')?.iso,
-                  expectedRefundCents: refund,
-                },
-                key,
-              );
-              setSaved(true);
-              onDone?.();
-            })
-          }
-        >
-          Confirmar y avisar a HERA
-        </Button>
-        <Button disabled={busy} variant="ghost" onPress={() => setOpen(false)}>
-          Volver
-        </Button>
-      </View>
-    </Card>
+    </DetailDialog>
   );
 }
 
 export function PatientChangeEntry({ specialistId }: { specialistId?: string }) {
   const navigation = useNavigation<AppNavigationProp>();
+  const [choosing, setChoosing] = useState(false);
   const [options, setOptions] = useState<Awaited<ReturnType<typeof cases.sources>>>([]),
     [loadError, setLoadError] = useState(false),
     [attempt, setAttempt] = useState(0);
   const { run, busy, error } = useCommand();
   useEffect(() => {
     let active = true;
+    setChoosing(false);
+    setOptions([]);
     setLoadError(false);
     void cases
       .sources()
@@ -278,26 +367,24 @@ export function PatientChangeEntry({ specialistId }: { specialistId?: string }) 
         Reintentar consulta de cambios de profesional
       </Button>
     );
-  return (
-    <>
-      {options.map((s) => (
-        <Button
-          key={s.specialistId}
-          disabled={busy}
-          variant="outline"
-          onPress={() =>
-            void run(s, async (key) => {
-              const row = await cases.start(s.clientId, s.specialistId, { kind: 'PATIENT' }, key);
-              navigation.navigate('MatchingAdvice', { continuityId: row.id });
-            })
-          }
-        >
-          {specialistId ? 'Cambiar de profesional' : 'Cambiar de profesional · ' + s.name}
-        </Button>
-      ))}
+  if (!options.length) return null;
+  const start = (source: typeof options[number]) => void run(source, async (key) => {
+    const row = await cases.start(source.clientId, source.specialistId, { kind: 'PATIENT' }, key);
+    setChoosing(false);
+    navigation.navigate('MatchingAdvice', { continuityId: row.id });
+  });
+  const multiple = options.length > 1;
+  return <>
+    <Button disabled={busy} variant="outline" onPress={() => multiple ? setChoosing(true) : start(options[0])}>
+      {specialistId || multiple ? 'Cambiar de profesional' : 'Cambiar de profesional · ' + options[0].name}
+    </Button>
+    {choosing && multiple ? <DetailDialog visible busy={busy} title="Cambiar de profesional" maxWidth={520} onClose={() => setChoosing(false)}>
+      <WorkflowHint>Elige con qué profesional quieres solicitar el cambio.</WorkflowHint>
+      {options.map(source => <Button key={source.clientId} variant="outline" disabled={busy}
+        onPress={() => start(source)}>Solicitar cambio · {source.name}</Button>)}
       {error ? <Text error>{error}</Text> : null}
-    </>
-  );
+    </DetailDialog> : error ? <Text error>{error}</Text> : null}
+  </>;
 }
 
 export function DirectoryCasesPanel({

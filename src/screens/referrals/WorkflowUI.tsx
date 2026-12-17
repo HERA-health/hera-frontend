@@ -6,6 +6,7 @@ import { SimpleDropdown, type DropdownOption } from '../../components/common/Sim
 export { CalendarField as WorkflowDate } from '../../components/scheduling/CalendarField';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ReferralCard } from './ReferralElements';
+import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 export function WorkflowButton(props: React.ComponentProps<typeof Button>) {
@@ -37,6 +38,19 @@ export function WorkflowTabs<T extends string>({value,options,onSelect,disabled=
     })}
   </View>;
 }
+export function WorkflowSummary({ title, children }: React.PropsWithChildren<{ title: string }>) {
+  const [open, setOpen] = useState(false);
+  const { theme } = useTheme();
+  return <>
+    <WorkflowButton size="small" variant="outline" accessibilityLabel={title}
+      icon={<Ionicons name="stats-chart-outline" size={16} color={theme.textSecondary} />}
+      onPress={() => setOpen(true)}>Resumen</WorkflowButton>
+    {open && <DetailDialog visible title={title} onClose={() => setOpen(false)}>
+      {children}
+    </DetailDialog>}
+  </>;
+}
+
 export function WorkflowMetric({value, label, icon}: {value: string | number; label: string; icon?: Icon}) {
   const { theme } = useTheme();
   return <View style={{flexGrow:1,flexBasis:124,minWidth:112,padding:14,gap:5,borderWidth:1,borderRadius:12,borderColor:theme.border,backgroundColor:theme.bgCard}}>
@@ -69,14 +83,14 @@ export function WorkflowSelect<T extends string>({ label, value, options, onSele
   return <View style={{ gap: 7 }}><Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>{label}</Text><SimpleDropdown disabled={disabled} accessibilityLabel={label} value={value} options={options} onSelect={onSelect} presentation="portal" selectionIndicator="radio" highlightSelection={false} maxHeight={300} /></View>;
 }
 
-export function WorkflowSearch({label, value, onChange, onSubmit, maxLength}: {
-  label:string; value:string; onChange:(value:string)=>void; onSubmit:()=>void; maxLength:number;
+export function WorkflowSearch({label, placeholder, value, onChange, onSubmit, maxLength}: {
+  label:string; placeholder:string; value:string; onChange:(value:string)=>void; onSubmit:()=>void; maxLength:number;
 }) {
   const { theme } = useTheme();
-  return <View style={{gap:7, flexGrow:1, flexBasis:230, minWidth:0}}>
+  return <View style={{gap:7, flexGrow:1, flexBasis:190, minWidth:0}}>
     <Text style={{fontFamily:theme.fontSansSemiBold,color:theme.textPrimary,fontSize:14}}>Buscar</Text>
     <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderRadius:10,borderColor:theme.border,backgroundColor:theme.bgCard,paddingLeft:12}}>
-      <TextInput value={value} accessibilityLabel={label} placeholder={label} maxLength={maxLength}
+      <TextInput value={value} accessibilityLabel={label} placeholder={placeholder} maxLength={maxLength}
         onChangeText={onChange} returnKeyType="search" onSubmitEditing={onSubmit} placeholderTextColor={theme.textMuted}
         style={{flex:1,minWidth:0,minHeight:44,color:theme.textPrimary,fontFamily:theme.fontSans,fontSize:14}} />
       <AnimatedPressable accessibilityRole="button" accessibilityLabel="Buscar" onPress={onSubmit} hoverLift={false} style={{width:44,minHeight:44,alignItems:'center',justifyContent:'center'}}>

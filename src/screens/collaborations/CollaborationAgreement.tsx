@@ -1,3 +1,5 @@
+import { ActionsMenu } from '../../components/common/ActionsMenu';
+import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 import {TermsStepBar,TermsRole,TermsSplit,TermsValidity,TermsModalities,TermsExtra,TermsSummary,emptyTerms,draftIssue,s as termStyles} from './NetworkTermsEditor';
 import type {AgreementDraft} from '../../services/professionalNetworkService';
 import { useCollaborationClock } from './useCollaborationClock';
@@ -9,7 +11,7 @@ import * as service from '../../services/collaborationService';
 import { ReferralCard as Card, ReferralText as Text, ReferralField as Field, ReferralCheck as Check, dateTime, styles } from '../referrals/ReferralElements';
 import { getMadridDateKey, parseMadridDateTime } from '../../utils/madridTime';
 
-export type CollaborationRun = (values: unknown, operation: (commandKey: string) => Promise<unknown>) => Promise<boolean>;
+export type CollaborationRun = (values: unknown, operation: (commandKey: string) => Promise<unknown>, onError?: (message: string) => void) => Promise<boolean>;
 export const toCents = (value: string) => {
   if (!/^\d+(?:[.,]\d{1,2})?$/.test(value.trim())) throw new Error('Escribe un importe positivo con un máximo de dos decimales.');
   const [whole, fraction = ''] = value.trim().replace(',', '.').split('.');
@@ -118,7 +120,12 @@ export function CollaborationTermsForm({ initial, busy, onSubmit, onCancel, intr
 }
 
 export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { collaboration: service.Collaboration; busy: boolean; run: CollaborationRun; onOpen?: (id: string) => void }) {
-  const [editing, setEditing] = useState<'version' | 'restart' | null>(null); const [attested, setAttested] = useState(false); const [reason, setReason] = useState(''); const [cutOff, setCutOff] = useState(''); const [showEnd, setShowEnd] = useState(false); const [changingEnd, setChangingEnd] = useState(false);
+  const [editing, setEditing] = useState<'version' | 'restart' | null>(null);
+  const [attested, setAttested] = useState(false);
+  const [reason, setReason] = useState('');
+  const [cutOff, setCutOff] = useState('');
+  const [management, setManagement] = useState<'suspend' | 'terminate' | 'reschedule' | null>(null);
+  const [managementError, setManagementError] = useState('');
   useEffect(() => { setAttested(false); }, [collaboration.versions[0]?.id]);
   const mutate = async (action: service.AgreementAction) => run(action, key => service.decideCollaboration(collaboration.id, action, key));
   const isOrigin = collaboration.role === 'ORIGIN';
@@ -126,28 +133,96 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
   const scheduled = !!collaboration.terminatedAt && Date.parse(collaboration.terminatedAt) > now;
   const ended = !!collaboration.terminatedAt && !scheduled;
   const canChangeEnd = scheduled && collaboration.terminatedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id);
-  useEffect(() => { setShowEnd(false); setChangingEnd(false); setReason(''); }, [collaboration.terminatedAt]);
+  const accepted = collaboration.versions.some(v => v.status === 'ACCEPTED');
+  const canSuspend = accepted && !collaboration.suspendedAt && !collaboration.terminatedAt;
+  const openManagement = (action: typeof management) => {
+    setReason('');
+    setManagementError('');
+    setCutOff(action === 'reschedule' && collaboration.terminatedAt ? getMadridDateKey(new Date(collaboration.terminatedAt)) : '');
+    setManagement(action);
+  };
+  useEffect(() => { setManagement(null); }, [collaboration.id, collaboration.revision, collaboration.terminatedAt]);
+  const submitManagement = async (values: service.AgreementAction) => {
+    setManagementError('');
+    const saved = await run(values, key => {
+      const action = values.action === 'RESCHEDULE_TERMINATION' || values.action === 'TERMINATE'
+        ? { ...values, cutOff: dateValue(values.cutOff) } : values;
+      return service.decideCollaboration(collaboration.id, action, key);
+    }, setManagementError);
+    if (saved) setManagement(null);
+  };
   if (editing) return <CollaborationTermsForm initial={editing === 'restart' && collaboration.versions[0] ? { ...collaboration.versions[0], validFrom: new Date().toISOString(), validUntil: new Date(Date.now() + 365 * 86400000).toISOString() } : collaboration.versions[0]} busy={busy} introduction={editing === 'restart' ? <WorkflowHint>Revisa las condiciones y la nueva vigencia. Tu colaborador deberá aceptarlas. El acuerdo anterior y sus liquidaciones se conservan; los pacientes no se trasladan automáticamente.</WorkflowHint> : undefined} onCancel={() => setEditing(null)} onSubmit={async version => {
     if (editing === 'restart' && collaboration.terminatedAt) {
       const action: service.AgreementAction = { action: 'RESTART', expectedCutOff: collaboration.terminatedAt, version };
       if (await run(action, async key => { const result = await service.decideCollaboration(collaboration.id, action, key); onOpen?.(result.id); })) setEditing(null);
     } else if (await mutate({ action: 'VERSION', version })) setEditing(null);
   }} />;
-  return <><Card><WorkflowHeading icon="people-outline" title={`${collaboration.origin.name} → ${collaboration.recipient.name}`} /><WorkflowBadge label={scheduled ? "Finalización programada" : ended ? "Colaboración finalizada" : "Acuerdo entre profesionales"} /><Text>{collaboration.terminatedAt ? `No se admiten nuevas incorporaciones. ${scheduled ? "El reparto terminará el" : "El reparto terminó el"} ${dateTime(collaboration.terminatedAt)}. ${collaboration.terminationReason ?? ''}` : 'Cada paciente decide y cada caso requiere la aceptación del receptor.'}</Text><Text>Las sesiones anteriores al cierre conservan sus condiciones. Puedes seguir revisando facturas y registrando los cobros pendientes.</Text>
-  </Card>{collaboration.versions.map(version => <Card key={version.id}><WorkflowColumns><View style={{ gap: 16 }}><Text title>Versión {version.number} · {({ PROPOSED: 'Pendiente del receptor', ACCEPTED: 'Aceptada por ambos', REJECTED: 'Rechazada', SUPERSEDED: 'Sustituida antes de aceptar' })[version.status]}</Text><View style={styles.row}><WorkflowMetric label={'Origen · ' + collaboration.origin.name} value={version.originShareBps / 100 + '%'} /><WorkflowMetric label={'Atención · ' + collaboration.recipient.name} value={(10000 - version.originShareBps) / 100 + '%'} /></View><WorkflowHint>EUR · {version.territory}</WorkflowHint><Text>{version.accrualPolicy === 'ATTENDANCE_V2' ? 'Devengo por asistencia' : 'Devengo sobre base cobrada'} · Liquidación {version.settlementMode === 'SESSION' ? 'por sesión' : 'mensual'}</Text><Text>Desde {dateTime(version.validFrom)} · {version.validUntil ? 'Hasta '+getMadridDateKey(new Date(Date.parse(version.validUntil)-1)) : version.renewalMonths ? 'Renovación cada '+version.renewalMonths+' meses' : 'Indefinida'}</Text>
+  const changingEnd = management === 'reschedule' && canChangeEnd;
+  const schedulingEnd = management === 'terminate' && !collaboration.terminatedAt;
+  const suspending = management === 'suspend' && canSuspend;
+  const partner = isOrigin ? collaboration.recipient.name : collaboration.origin.name;
+  const actions = !collaboration.terminatedAt && <ActionsMenu context="del acuerdo" items={[
+    ...(isOrigin ? [{label:'Proponer nueva versión', icon:'document-text-outline' as const, disabled:busy, onPress:() => setEditing('version')}] : []),
+    ...(canSuspend ? [{label:'Suspender nuevas derivaciones', icon:'pause-circle-outline' as const, disabled:busy, onPress:() => openManagement('suspend')}] : []),
+    {label:'Finalizar colaboración económica', icon:'flag-outline', disabled:busy, destructive:true, onPress:() => openManagement('terminate')},
+  ]} />;
+  return <>
+    {collaboration.terminatedAt && <Card>
+      <WorkflowBadge label={scheduled ? 'Finalización programada' : 'Colaboración finalizada'} />
+      <Text>No se admiten nuevas incorporaciones. {scheduled ? 'El reparto terminará el' : 'El reparto terminó el'} {dateTime(collaboration.terminatedAt)}. {collaboration.terminationReason}</Text>
+      <Text>Las sesiones anteriores al cierre conservan sus condiciones. Puedes seguir revisando facturas y registrando los cobros pendientes.</Text>
+      {canChangeEnd && <Button variant="outline" disabled={busy} onPress={() => openManagement('reschedule')}>Cambiar o cancelar finalización</Button>}
+      {ended && collaboration.successorId && onOpen ? <Button onPress={() => onOpen(collaboration.successorId!)}>Abrir nuevo acuerdo</Button> : ended && isOrigin && onOpen ? <Button onPress={() => setEditing('restart')}>Volver a colaborar</Button> : null}
+      {scheduled && !canChangeEnd ? <WorkflowHint>La fecha de cierre fue comunicada por tu colaborador. Si necesitáis cambiarla, pídele que la actualice antes de que llegue.</WorkflowHint> : null}
+    </Card>}
+    {accepted && collaboration.suspendedAt && !collaboration.terminatedAt && <Card>
+      <WorkflowBadge label="Acuerdo suspendido" />
+      <WorkflowHint>La reactivación requiere la conformidad de ambos profesionales.</WorkflowHint>
+      <Button variant="outline" disabled={busy || collaboration.resumeRequestedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id)} onPress={() => void mutate({ action: 'RESUME', revision: collaboration.revision })}>{collaboration.resumeRequestedBy ? 'Confirmar reactivación' : 'Solicitar reactivación'}</Button>
+    </Card>}
+    {!collaboration.versions.length && actions}
+    {collaboration.versions.map((version, index) => <Card key={version.id}><WorkflowColumns><View style={{ gap: 16 }}>
+      <View style={[workflow.footer, {flexWrap:'nowrap'}]}>
+        <View style={{flex:1}}>
+          <WorkflowHeading title={`Versión ${version.number}`} subtitle={{
+            PROPOSED:'Pendiente del receptor', ACCEPTED:'Aceptada por ambos',
+            REJECTED:'Rechazada', SUPERSEDED:'Sustituida antes de aceptar',
+          }[version.status]} />
+        </View>
+        {index === 0 && actions}
+      </View>
+      <View style={[styles.row, {alignItems:'stretch'}]}><WorkflowMetric label={'Origen · ' + collaboration.origin.name} value={version.originShareBps / 100 + '%'} /><WorkflowMetric label={'Atención · ' + collaboration.recipient.name} value={(10000 - version.originShareBps) / 100 + '%'} /></View><WorkflowHint>EUR · {version.territory}</WorkflowHint><Text>{version.accrualPolicy === 'ATTENDANCE_V2' ? 'Devengo por asistencia' : 'Devengo sobre base cobrada'} · Liquidación {version.settlementMode === 'SESSION' ? 'por sesión' : 'mensual'}</Text><Text>Desde {dateTime(version.validFrom)} · {version.validUntil ? 'Hasta '+getMadridDateKey(new Date(Date.parse(version.validUntil)-1)) : version.renewalMonths ? 'Renovación cada '+version.renewalMonths+' meses' : 'Indefinida'}</Text>
       <Text>{version.reciprocal ? `Derivación mutua · Este acuerdo cubre las derivaciones de ${collaboration.origin.name} a ${collaboration.recipient.name}. Para el sentido inverso debéis aceptar un segundo acuerdo.` : 'Derivación del origen al receptor'}</Text>{!!version.additionalConditions && <Text>Condiciones adicionales · {version.additionalConditions}</Text>}<WorkflowHeading title="Objeto y servicios" /><Text>{version.object}</Text><Text>Alcance: {version.scope} · {version.sessionTypes.map(type => type === 'VIDEO_CALL' ? 'Online' : type === 'PHONE_CALL' ? 'Telefónica' : 'Presencial').join(', ')}</Text><Text>Terminación: {version.terminationClause}</Text></View><View style={{ gap: 16 }}><WorkflowHeading icon="document-text-outline" title="Texto contractual de esta versión" /><WorkflowDisclosure key={version.id + version.status} title="contrato completo" initiallyOpen={version.status === "PROPOSED"}><Text>{version.contractText}</Text></WorkflowDisclosure><Text>Origen: {version.originIdentity.name} · {version.originIdentity.taxId} · {version.originIdentity.address}. Aceptado el {dateTime(version.originAcceptedAt)}.</Text>{version.recipientIdentity ? <Text>Receptor: {version.recipientIdentity.name} · {version.recipientIdentity.taxId} · {version.recipientIdentity.address}. Aceptado el {dateTime(version.recipientAcceptedAt!)}.</Text> : null}{version.responseReason ? <Text>{version.responseReason}</Text> : null}
     {!isOrigin && version.status === 'PROPOSED' && !collaboration.terminatedAt ? <><Check checked={attested} onChange={setAttested} label="Soy autónomo habilitado en este territorio y acepto el texto y las condiciones de esta versión" /><Button loading={busy} disabled={!attested} onPress={() => void mutate({ action: 'ACCEPT_VERSION', versionId: version.id, autonomousAndAuthorized: true })}>Aceptar versión {version.number}</Button><Field label="Motivo si rechazas el acuerdo" value={reason} onChangeText={setReason} multiline /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'REJECT_VERSION', versionId: version.id, reason })}>Rechazar esta versión</Button></> : null}
   </View></WorkflowColumns></Card>)}
-  {(!ended || (isOrigin && onOpen) || collaboration.successorId) && <Card><WorkflowHeading icon="settings-outline" title="Gestionar acuerdo" />
-    {!collaboration.terminatedAt && collaboration.versions.some(v => v.status === 'ACCEPTED') ? collaboration.suspendedAt ? <>
-      <WorkflowBadge label="Acuerdo suspendido" /><WorkflowHint>La reactivación requiere la conformidad de ambos profesionales.</WorkflowHint>
-      <Button variant="outline" disabled={busy || collaboration.resumeRequestedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id)} onPress={() => void mutate({ action: 'RESUME', revision: collaboration.revision })}>{collaboration.resumeRequestedBy ? 'Confirmar reactivación' : 'Solicitar reactivación'}</Button></> :
-      <><Field label="Motivo de suspensión" value={reason} onChangeText={setReason} /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'SUSPEND', revision: collaboration.revision, reason })}>Suspender nuevas derivaciones</Button></> : null}
-    {isOrigin && !collaboration.terminatedAt ? <Button variant="outline" onPress={() => setEditing('version')}>Proponer nueva versión</Button> : null}
-    {!collaboration.terminatedAt ? <Button variant="ghost" onPress={() => setShowEnd(!showEnd)}>Finalizar colaboración económica</Button> : null}
-    {canChangeEnd ? <><Button variant="outline" disabled={busy} onPress={() => { setChangingEnd(!changingEnd); setCutOff(getMadridDateKey(new Date(collaboration.terminatedAt!))); }}>Cambiar o cancelar finalización</Button>{changingEnd ? <><WorkflowDate label="Nueva fecha de finalización" value={cutOff} onChangeText={setCutOff} disabled={busy} /><Field required label="Motivo del cambio" value={reason} onChangeText={setReason} multiline editable={!busy} /><WorkflowHint>La fecha debe seguir siendo futura. Cancelar la finalización permite nuevas incorporaciones mientras el acuerdo esté vigente.</WorkflowHint><Button disabled={busy || !reason.trim()} onPress={() => void run({ action: 'RESCHEDULE_TERMINATION', expectedCutOff: collaboration.terminatedAt, cutOff, reason }, key => service.decideCollaboration(collaboration.id, { action: 'RESCHEDULE_TERMINATION', expectedCutOff: collaboration.terminatedAt!, cutOff: dateValue(cutOff), reason }, key))}>Guardar nueva fecha</Button><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'CANCEL_TERMINATION', expectedCutOff: collaboration.terminatedAt!, reason })}>Cancelar finalización programada</Button></> : null}</> : null}
-    {ended && collaboration.successorId && onOpen ? <Button onPress={() => onOpen(collaboration.successorId!)}>Abrir nuevo acuerdo</Button> : ended && isOrigin && onOpen ? <Button onPress={() => setEditing('restart')}>Volver a colaborar</Button> : null}
-    {scheduled && !canChangeEnd ? <WorkflowHint>La fecha de cierre fue comunicada por tu colaborador. Si necesitáis cambiarla, pídele que la actualice antes de que llegue.</WorkflowHint> : null}
-    {showEnd && !collaboration.terminatedAt ? <><WorkflowDate label="Fecha de corte futura" value={cutOff} onChangeText={setCutOff} disabled={busy} /><Field label="Motivo y cumplimiento de la cláusula aceptada" multiline value={reason} onChangeText={setReason} /><Text>Se conservan la atención del paciente y las obligaciones de sesiones elegibles anteriores al corte.</Text><Button loading={busy} disabled={!reason.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(cutOff)} onPress={() => void run({ action: 'TERMINATE', cutOff, reason }, key => service.decideCollaboration(collaboration.id, { action: 'TERMINATE', cutOff: dateValue(cutOff), reason }, key))}>Programar finalización</Button></> : null}
-  </Card>}</>;
+    {(suspending || schedulingEnd || changingEnd) && <DetailDialog visible busy={busy} maxWidth={610}
+      title={suspending ? 'Suspender nuevas derivaciones' : changingEnd ? 'Cambiar o cancelar finalización' : 'Finalizar colaboración económica'}
+      onClose={() => openManagement(null)}>
+      <Text title>{partner}</Text>
+      {suspending ? <>
+        <WorkflowHint>La reactivación requiere la conformidad de ambos profesionales.</WorkflowHint>
+        <Field required label="Motivo de suspensión" value={reason} onChangeText={setReason} editable={!busy} />
+      </> : <>
+        <WorkflowDate label={changingEnd ? 'Nueva fecha de finalización' : 'Fecha de corte futura'} value={cutOff} onChangeText={setCutOff} disabled={busy} />
+        <Field required label={changingEnd ? 'Motivo del cambio' : 'Motivo y cumplimiento de la cláusula aceptada'} multiline value={reason} onChangeText={setReason} editable={!busy} />
+        <WorkflowHint>{changingEnd
+          ? 'La fecha debe seguir siendo futura. Cancelar la finalización permite nuevas incorporaciones mientras el acuerdo esté vigente.'
+          : 'Se conservan la atención del paciente y las obligaciones de sesiones elegibles anteriores al corte.'}</WorkflowHint>
+        {schedulingEnd && <WorkflowHint>Las sesiones anteriores al cierre conservan sus condiciones. Puedes seguir revisando facturas y registrando los cobros pendientes.</WorkflowHint>}
+      </>}
+      {managementError ? <Text error>{managementError}</Text> : null}
+      {suspending && <Button loading={busy} disabled={!reason.trim()}
+        onPress={() => void submitManagement({ action:'SUSPEND', revision:collaboration.revision, reason })}>Suspender nuevas derivaciones</Button>}
+      {schedulingEnd && <Button loading={busy} disabled={!reason.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(cutOff)}
+        onPress={() => void submitManagement({ action:'TERMINATE', cutOff, reason })}>Programar finalización</Button>}
+      {changingEnd && collaboration.terminatedAt && <>
+        <Button disabled={busy || !reason.trim()} onPress={() => void submitManagement({
+          action:'RESCHEDULE_TERMINATION', expectedCutOff:collaboration.terminatedAt!, cutOff, reason,
+        })}>Guardar nueva fecha</Button>
+        <Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void submitManagement({
+          action:'CANCEL_TERMINATION', expectedCutOff:collaboration.terminatedAt!, reason,
+        })}>Cancelar finalización programada</Button>
+      </>}
+    </DetailDialog>}
+  </>;
 }
