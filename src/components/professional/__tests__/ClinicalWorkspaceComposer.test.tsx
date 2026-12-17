@@ -141,7 +141,6 @@ describe('HERA IA · revisión de notas', () => {
   function generate() {
     fireEvent.changeText(editor(), original);
     press('Organizar con HERA IA');
-    expect(screen.getByText(/OpenAI/)).toBeTruthy();
     press('Generar borrador');
   }
   function deferred() {
@@ -253,12 +252,20 @@ describe('HERA IA · revisión de notas', () => {
   test('N-05. Options are discoverable before typing but never send empty text or duplicate a request', async () => {
     const finish = deferred();
     render(<ClinicalWorkspaceComposer {...props} />);
+    expect(screen.getByText('Contenido de la nota (obligatorio)')).toBeTruthy();
+    expect(screen.getByText('Título (opcional)')).toBeTruthy();
+    expect(screen.getByText('Etiquetas (opcionales)')).toBeTruthy();
     press('Organizar con HERA IA');
+    expect(screen.queryByText(/Al generar el borrador, OpenAI/)).toBeNull();
+    expect(screen.getByText('Escribe tus apuntes arriba para generar el borrador.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cómo se trata el texto de la nota' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Generar borrador' })).toBeDisabled();
     fireEvent.changeText(editor(), '   ');
     press('Generar borrador');
     expect(request).not.toHaveBeenCalled();
     fireEvent.changeText(editor(), original);
+    expect(screen.queryByText(/Escribe tus apuntes arriba/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cómo se trata el texto de la nota' })).toBeTruthy();
     const generateButton = screen.getByRole('button', { name: 'Generar borrador' });
     act(() => { fireEvent.press(generateButton); fireEvent.press(generateButton); });
     expect(request).toHaveBeenCalledTimes(1);

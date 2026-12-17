@@ -6,6 +6,7 @@ import { spacing } from "../../constants/colors";
 import { useTheme } from "../../contexts/ThemeContext";
 import { requestClinicalNoteDraft, type ClinicalNoteAction } from "../../services/clinicalService";
 import { Button } from "../common";
+import { FieldSuffix } from "../common/OptionalFieldSuffix";
 
 interface Context {
   enabled: boolean;
@@ -117,7 +118,7 @@ export function ClinicalNoteHeading({ onOpen, example = false }: { onOpen?: () =
   return (
     <View style={styles.heading}>
       <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>
-        Contenido de la nota · Obligatorio
+        Contenido de la nota<FieldSuffix>obligatorio</FieldSuffix>
       </Text>
       {onOpen && (
         <Button size="small" variant="ghost" onPress={onOpen}
@@ -285,7 +286,6 @@ export function ClinicalNoteReview({ review, children }: React.PropsWithChildren
       )}
       {(state.kind === "options" || state.kind === "error") && (
         <NoteOptions action={action} select={setAction}>
-          <Text style={copy}>Al generar el borrador, OpenAI recibe el texto de esta nota. Los adjuntos y el historial quedan fuera. Evita datos que identifiquen al paciente.</Text>
           <NotePrivacyLink />
           {!review.content.trim() && <Text style={copy}>Escribe tus apuntes arriba para generar el borrador.</Text>}
           {state.kind === "error" && <Text accessibilityRole="alert" style={[copy, { color: theme.error }]}>{state.message}</Text>}

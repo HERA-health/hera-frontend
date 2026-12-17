@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button } from "../common";
+import { FieldSuffix } from "../common/OptionalFieldSuffix";
 import { SubscriptionActionLink } from "../subscriptions/SubscriptionActionLink";
 import { SimpleDropdown } from "../common/SimpleDropdown";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -451,7 +452,9 @@ export function ClinicalWorkspaceComposer({
   const fieldLabel = [styles.copy, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }];
   const titleField = (
     <View style={exercise ? { gap: spacing.sm } : styles.field}>
-      <Text style={fieldLabel}>{exercise ? "Título del ejercicio · Obligatorio" : "Título · Opcional"}</Text>
+      <Text style={fieldLabel}>
+        {exercise ? "Título del ejercicio" : "Título"}<FieldSuffix>{exercise ? "obligatorio" : "opcional"}</FieldSuffix>
+      </Text>
       <TextInput
         accessibilityLabel={exercise ? "Título del ejercicio" : "Título de la nota"}
         placeholder={exercise ? "Título del ejercicio" : "Ej. Seguimiento semanal"}
@@ -486,7 +489,7 @@ export function ClinicalWorkspaceComposer({
       {exercise ? (
         <>
           {titleField}
-          <Text style={fieldLabel}>Instrucciones del ejercicio · Opcionales</Text>
+          <Text style={fieldLabel}>Instrucciones del ejercicio<FieldSuffix>opcionales</FieldSuffix></Text>
           {editor}
           {sessionField}
         </>
@@ -556,7 +559,7 @@ export function ClinicalWorkspaceComposer({
           </View>
           <View style={styles.fields}>
             <View style={styles.field}>
-              <Text style={fieldLabel}>Etiquetas · Opcionales</Text>
+              <Text style={fieldLabel}>Etiquetas<FieldSuffix>opcionales</FieldSuffix></Text>
               <TextInput
                 accessibilityLabel="Etiquetas de la nota"
                 placeholder="Separa las etiquetas con comas"
