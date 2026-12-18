@@ -74,9 +74,10 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
     {professional ? <ReferralClinicalAccess>{clinicalToken => id ? <ReferralDetailView id={id} access={{ clinicalToken }} onBack={back} /> : <ReferralComposer onOpenDirectory={openDirectory} clientId={clientId!} agreementVersionId={route.params?.agreementVersionId} access={{ clinicalToken }} onSaved={nextId => navigation.setParams({ id: nextId, clientId: undefined })} onCancel={back} />}</ReferralClinicalAccess>
       : id ? <ReferralDetailView id={id} access={{ guestSession: guestSession || undefined }} onBack={back} /> : <ReferralText error>Esta acción solo está disponible para profesionales.</ReferralText>}
   </ScrollView>;
-  const stateControl = <View style={{gap:7}}><Text style={[controlStyles.label, { color: theme.textSecondary, fontFamily: theme.fontSansMedium }]}>Estado</Text><SimpleDropdown<service.ReferralStatus | 'ALL'> compact presentation="portal" accessibilityLabel="Filtrar por estado" options={[{ value: 'ALL', label: 'Todos los estados' }, ...(Object.keys(referralStatusLabels) as service.ReferralStatus[]).filter(s => professional || s !== 'DRAFT').map(value => ({ value, label: value === 'PENDING_PATIENT' ? professional ? 'Pendiente del paciente' : 'Pendiente de mí' : referralStatusLabels[value] }))]} value={status ?? 'ALL'} highlightSelection={!!status} maxHeight={360} onSelect={value => { setStatus(value === 'ALL' ? undefined : value); setPage(0); }} /></View>;
-  const partnerControl=<View style={{gap:7}}><Text style={[controlStyles.label,{color:theme.textSecondary,fontFamily:theme.fontSansMedium}]}>Colaborador</Text>
-    <SimpleDropdown compact presentation="portal" accessibilityLabel="Filtrar por colaborador" value={partnerId} options={[{value:'',label:'Todos los colaboradores'},...partners.map(p=>({value:p.id,label:p.name}))]} onSelect={v=>{setPartnerId(v);setPage(0);}}/></View>;
+  const filterLabel = { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 };
+  const stateControl = <View style={{gap:7}}><Text style={filterLabel}>Estado</Text><SimpleDropdown<service.ReferralStatus | 'ALL'> presentation="portal" accessibilityLabel="Filtrar por estado" options={[{ value: 'ALL', label: 'Todos los estados' }, ...(Object.keys(referralStatusLabels) as service.ReferralStatus[]).filter(s => professional || s !== 'DRAFT').map(value => ({ value, label: value === 'PENDING_PATIENT' ? professional ? 'Pendiente del paciente' : 'Pendiente de mí' : referralStatusLabels[value] }))]} value={status ?? 'ALL'} highlightSelection={!!status} maxHeight={360} onSelect={value => { setStatus(value === 'ALL' ? undefined : value); setPage(0); }} /></View>;
+  const partnerControl=<View style={{gap:7}}><Text style={filterLabel}>Colaborador</Text>
+    <SimpleDropdown presentation="portal" accessibilityLabel="Filtrar por colaborador" value={partnerId} options={[{value:'',label:'Todos los colaboradores'},...partners.map(p=>({value:p.id,label:p.name}))]} onSelect={v=>{setPartnerId(v);setPage(0);}}/></View>;
   const monthControl = <WorkflowDate label="Mes de la derivación" granularity="month" value={month} onChangeText={value => {setMonth(value);setPage(0);}} />;
   const summary = professional && overview ? <View style={[styles.row, {alignItems:'stretch'}]}>
       <WorkflowMetric icon="people-outline" value={direction==='RECEIVED'?overview.received:direction==='SENT'?overview.sent:overview.total} label={direction==='RECEIVED'?'Derivaciones recibidas':direction==='SENT'?'Derivaciones enviadas':'Derivaciones totales'} />
@@ -104,7 +105,7 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
       <WorkflowSearch label={professional ? 'Buscar por paciente, profesional o referencia' : 'Buscar por profesional o referencia'}
         placeholder={professional ? 'Paciente, profesional o ref.' : 'Profesional o referencia'}
         value={search} maxLength={80} onChange={setSearch} onSubmit={() => {setPage(0);setQuery(search.trim());}}/>
-      {professional && <Button size="small" variant="outline" style={{alignSelf:'flex-end'}} accessibilityState={{expanded:moreFilters}}
+      {professional && <Button size="small" variant="outline" style={workflow.filterButton} accessibilityState={{expanded:moreFilters}}
         onPress={() => setMoreFilters(!moreFilters)}>{narrow ? 'Filtros' : 'Filtrar por paciente'}</Button>}
     </View>
     {professional && moreFilters ? <ReferralCard style={{zIndex:patientPicker ? 2 : 0,padding:14}}><View style={workflow.filterbar}>

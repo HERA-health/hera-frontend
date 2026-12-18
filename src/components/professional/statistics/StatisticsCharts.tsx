@@ -111,7 +111,7 @@ export function DistributionChart({total,items,unit,detail,empty,monetary=false}
   const canSplit = total>0 && items.every(item=>item.count>=0);
   const radius = 48, circumference = 2 * Math.PI * radius;
   let offset = 0;
-  return <View>
+  return <View style={{ flexGrow: 1, justifyContent: 'center' }}>
     <View style={{ alignItems: 'center', marginVertical: 6 }}>
       <Svg width={142} height={142} accessibilityLabel={`${total} ${unit} ${detail}`} accessibilityRole="image">
         <Circle cx={71} cy={71} r={radius} stroke={theme.borderLight} strokeWidth={19} fill="none" />
@@ -121,7 +121,7 @@ export function DistributionChart({total,items,unit,detail,empty,monetary=false}
           return length > 0 ? <Circle key={item.label} cx={71} cy={71} r={radius} fill="none" stroke={item.color} strokeWidth={19}
             strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start} transform="rotate(-90 71 71)" /> : null;
         })}
-        <SvgText x={71} y={66} textAnchor="middle" fontFamily={theme.fontSansBold} fontSize={monetary?15:24} fill={theme.textPrimary}>{monetary?money(total):total}</SvgText>
+        <SvgText x={71} y={66} textAnchor="middle" fontFamily={theme.fontSansBold} fontSize={monetary ? Math.min(15, 134 / money(total).length) : 24} fill={theme.textPrimary}>{monetary?money(total):total}</SvgText>
         <SvgText x={71} y={82} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>{unit}</SvgText>
         <SvgText x={71} y={95} textAnchor="middle" fontFamily={theme.fontSans} fontSize={10} fill={theme.textSecondary}>{detail}</SvgText>
       </Svg>
@@ -129,7 +129,7 @@ export function DistributionChart({total,items,unit,detail,empty,monetary=false}
     {items.map(item => <View key={item.label} style={[styles.legendItem, { marginVertical: 5 }]}>
       <View style={[styles.dot, { backgroundColor: item.color }]} /><Text style={{ flex: 1, fontSize: 12, fontFamily: theme.fontSans, color: theme.textSecondary }}>{item.label}</Text>
       <Text style={{ fontSize: 12, fontFamily: theme.fontSans, color: theme.textSecondary }}>{canSplit ? Math.round(item.count / total * 100)+'%' : '—'}</Text>
-      <Text style={{ minWidth: 22, textAlign: 'right', fontSize: 12, fontFamily: theme.fontSansBold, color: theme.textPrimary }}>{monetary?money(item.count):item.count}</Text>
+      <Text style={{ minWidth: monetary ? 80 : 28, textAlign: 'right', fontSize: 12, fontFamily: theme.fontSansBold, color: theme.textPrimary }}>{monetary?money(item.count):item.count}</Text>
     </View>)}
     {total === 0 && <Text style={{ marginTop: 8, fontSize: 12, color: theme.textSecondary }}>{empty}</Text>}
   </View>;

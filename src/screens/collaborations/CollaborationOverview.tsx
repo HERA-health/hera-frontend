@@ -12,7 +12,6 @@ import {
 } from '../referrals/ReferralElements';
 import {
   WorkflowButton as Button,
-  WorkflowColumns,
   WorkflowHeading,
   WorkflowHint,
   WorkflowMetric,
@@ -30,6 +29,7 @@ export function CollaborationOverview({
 }) {
   const navigation = useNavigation<AppNavigationProp>();
   const { theme } = useTheme();
+  const [wide, setWide] = useState(false);
   const [detail, setDetail] = useState<{
     stats: service.NetworkMetrics;
     sessions: service.CollaborationSession[];
@@ -77,6 +77,122 @@ export function CollaborationOverview({
   );
   const selectedPeriod = detail.periods.find((p) => p.id === selected);
   const rowStyle = [workflow.footer, { borderTopWidth: 1, borderColor: theme.borderLight, paddingTop: 9 }];
+  const patients = (
+    <Card style={wide && { flex: 2 }}>
+      <WorkflowHeading title="Pacientes derivados" />
+      {detail.stats.cases?.map((c) => (
+        <View key={c.referralId} style={rowStyle}>
+          <View style={{ flex: 1, minWidth: 150 }}>
+            <Text>{c.patientName || 'Referencia · ' + c.referralId.slice(-8)}</Text>
+            <WorkflowHint>
+              {dateTime(c.startedAt)} · {c.active ? 'Activa' : 'Finalizada'}
+            </WorkflowHint>
+          </View>
+          <WorkflowHint>
+            {c.sessions} sesiones · {money(c.generatedCents)} de comisión
+          </WorkflowHint>
+          <Button
+            size="small"
+            variant="outline"
+            onPress={() => navigation.navigate('Referrals', { id: c.referralId })}
+          >
+            Ver detalle
+          </Button>
+        </View>
+      ))}
+      {!detail.stats.cases?.length && <WorkflowHint>Aún no hay pacientes incorporados.</WorkflowHint>}
+      <Button size="small" variant="ghost" style={{ marginTop: 'auto' }} onPress={() => onTab('patients')}>
+        Ver todos los pacientes
+      </Button>
+    </Card>
+  );
+  const sessions = (
+    <Card style={wide && { flex: 2 }}>
+      <WorkflowHeading title="Últimas sesiones" />
+      {detail.sessions.slice(0, 5).map((s) => (
+        <View key={s.id} style={rowStyle}>
+          <View style={{ flex: 1, minWidth: 150 }}>
+            <Text>{s.patientName || 'Referencia · ' + s.referralId.slice(-8)}</Text>
+            <WorkflowHint>
+              {dateTime(s.date)} · Sesión {s.sessionNumber}
+            </WorkflowHint>
+          </View>
+          <Text>{money(s.currentPriceCents ?? s.bookedPriceCents)}</Text>
+          <WorkflowHint>{money(s.originAmountCents)} de comisión</WorkflowHint>
+        </View>
+      ))}
+      {!detail.sessions.length && <WorkflowHint>Las citas vinculadas aparecerán aquí.</WorkflowHint>}
+      <Button size="small" variant="ghost" style={{ marginTop: 'auto' }} onPress={() => onTab('sessions')}>
+        Ver todas las sesiones
+      </Button>
+    </Card>
+  );
+  const conditions = (
+    <Card style={wide && { flex: 1 }}>
+      <WorkflowHeading title="Condiciones del acuerdo" />
+      {version ? (
+        <>
+          <Text>
+            Versión {version.number} ·{' '}
+            {collaboration.origin.name} envía pacientes a {collaboration.recipient.name}
+          </Text>
+          <WorkflowHint>
+            {version.originShareBps / 100} % por derivación · {(10000 - version.originShareBps) / 100} %
+            por atención
+          </WorkflowHint>
+          <Text>{version.scope}</Text>
+        </>
+      ) : (
+        <WorkflowHint>No hay una versión aceptada para estas fechas.</WorkflowHint>
+      )}
+      <Button size="small" variant="outline" style={{ marginTop: 'auto' }} onPress={() => onTab('agreement')}>
+        Ver acuerdo completo
+      </Button>
+    </Card>
+  );
+  const settlement = (
+    <Card style={wide && { flex: 1 }}>
+      <WorkflowHeading title="Liquidación del periodo" />
+      {selectedPeriod ? (
+        <>
+          <WorkflowSelect
+            label="Periodo de liquidación"
+            value={selected}
+            options={detail.periods.map((p) => ({
+              value: p.id,
+              label: p.month + (p.groupKey && p.groupKey !== 'MONTHLY' ? ' · Sesión ' + p.groupKey.slice(-6) : ' · Mensual'),
+            }))}
+            onSelect={setSelected}
+          />
+          <Text>
+            {money(selectedPeriod.amountCents)} ·{' '}
+            {
+              {
+                OPEN: 'Abierta',
+                SUBMITTED: 'En revisión',
+                DISPUTED: 'Con discrepancia',
+                CLOSED: 'Liquidada',
+              }[selectedPeriod.status]
+            }
+          </Text>
+          <Button
+            size="small"
+            onPress={() =>
+              navigation.navigate('Collaborations', {
+                id: collaboration.id,
+                tab: 'periods',
+                periodId: selected,
+              })
+            }
+          >
+            Revisar liquidación
+          </Button>
+        </>
+      ) : (
+        <WorkflowHint>Aún no se han generado liquidaciones.</WorkflowHint>
+      )}
+    </Card>
+  );
   return (
     <>
       <View style={styles.row}>
@@ -99,120 +215,16 @@ export function CollaborationOverview({
           icon="time-outline"
         />
       </View>
-      <WorkflowColumns primaryWeight={2}>
-        <View style={{ gap: 14 }}>
-          <Card>
-            <WorkflowHeading title="Pacientes derivados" />
-            {detail.stats.cases?.map((c) => (
-              <View key={c.referralId} style={rowStyle}>
-                <View style={{ flex: 1, minWidth: 150 }}>
-                  <Text>{c.patientName || 'Referencia · ' + c.referralId.slice(-8)}</Text>
-                  <WorkflowHint>
-                    {dateTime(c.startedAt)} · {c.active ? 'Activa' : 'Finalizada'}
-                  </WorkflowHint>
-                </View>
-                <WorkflowHint>
-                  {c.sessions} sesiones · {money(c.generatedCents)} de comisión
-                </WorkflowHint>
-                <Button
-                  size="small"
-                  variant="outline"
-                  onPress={() => navigation.navigate('Referrals', { id: c.referralId })}
-                >
-                  Ver detalle
-                </Button>
-              </View>
-            ))}
-            {!detail.stats.cases?.length && <WorkflowHint>Aún no hay pacientes incorporados.</WorkflowHint>}
-            <Button size="small" variant="ghost" onPress={() => onTab('patients')}>
-              Ver todos los pacientes
-            </Button>
-          </Card>
-          <Card>
-            <WorkflowHeading title="Últimas sesiones" />
-            {detail.sessions.slice(0, 5).map((s) => (
-              <View key={s.id} style={rowStyle}>
-                <View style={{ flex: 1, minWidth: 150 }}>
-                  <Text>{s.patientName || 'Referencia · ' + s.referralId.slice(-8)}</Text>
-                  <WorkflowHint>
-                    {dateTime(s.date)} · Sesión {s.sessionNumber}
-                  </WorkflowHint>
-                </View>
-                <Text>{money(s.currentPriceCents ?? s.bookedPriceCents)}</Text>
-                <WorkflowHint>{money(s.originAmountCents)} de comisión</WorkflowHint>
-              </View>
-            ))}
-            {!detail.sessions.length && <WorkflowHint>Las citas vinculadas aparecerán aquí.</WorkflowHint>}
-            <Button size="small" variant="ghost" onPress={() => onTab('sessions')}>
-              Ver todas las sesiones
-            </Button>
-          </Card>
-        </View>
-        <View style={{ gap: 14 }}>
-          <Card>
-            <WorkflowHeading title="Condiciones del acuerdo" />
-            {version ? (
-              <>
-                <Text>
-                  Versión {version.number} ·{' '}
-                  {collaboration.origin.name} envía pacientes a {collaboration.recipient.name}
-                </Text>
-                <WorkflowHint>
-                  {version.originShareBps / 100} % por derivación · {(10000 - version.originShareBps) / 100} %
-                  por atención
-                </WorkflowHint>
-                <Text>{version.scope}</Text>
-              </>
-            ) : (
-              <WorkflowHint>No hay una versión aceptada para estas fechas.</WorkflowHint>
-            )}
-            <Button size="small" variant="outline" onPress={() => onTab('agreement')}>
-              Ver acuerdo completo
-            </Button>
-          </Card>
-          <Card>
-            <WorkflowHeading title="Liquidación del periodo" />
-            {selectedPeriod ? (
-              <>
-                <WorkflowSelect
-                  label="Periodo de liquidación"
-                  value={selected}
-                  options={detail.periods.map((p) => ({
-                    value: p.id,
-                    label: p.month + (p.groupKey && p.groupKey !== 'MONTHLY' ? ' · Sesión ' + p.groupKey.slice(-6) : ' · Mensual'),
-                  }))}
-                  onSelect={setSelected}
-                />
-                <Text>
-                  {money(selectedPeriod.amountCents)} ·{' '}
-                  {
-                    {
-                      OPEN: 'Abierta',
-                      SUBMITTED: 'En revisión',
-                      DISPUTED: 'Con discrepancia',
-                      CLOSED: 'Liquidada',
-                    }[selectedPeriod.status]
-                  }
-                </Text>
-                <Button
-                  size="small"
-                  onPress={() =>
-                    navigation.navigate('Collaborations', {
-                      id: collaboration.id,
-                      tab: 'periods',
-                      periodId: selected,
-                    })
-                  }
-                >
-                  Revisar liquidación
-                </Button>
-              </>
-            ) : (
-              <WorkflowHint>Aún no se han generado liquidaciones.</WorkflowHint>
-            )}
-          </Card>
-        </View>
-      </WorkflowColumns>
+      <View onLayout={event => setWide(event.nativeEvent.layout.width >= 860)} style={{ gap: 16 }}>
+        {wide ? (
+          <>
+            <View style={{ flexDirection: 'row', gap: 16 }}>{patients}{conditions}</View>
+            <View style={{ flexDirection: 'row', gap: 16 }}>{sessions}{settlement}</View>
+          </>
+        ) : (
+          <>{patients}{sessions}{conditions}{settlement}</>
+        )}
+      </View>
     </>
   );
 }

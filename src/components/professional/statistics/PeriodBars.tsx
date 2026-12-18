@@ -20,7 +20,7 @@ export function PeriodBars({ buckets, series, stacked = false, monetary = false 
   const format = (key: string) => key.length === 10 ? key.slice(-2) : MONTHS[Number(key.slice(5)) - 1].slice(0, 3);
   const description = buckets.map((key, index) => format(key) + ' · ' + series.map(s =>
     s.label + ' ' + (monetary ? money(s.values[index]) : s.values[index])).join(', ')).join('. ');
-  return <View style={{gap: 8}} onLayout={e => setWidth(Math.max(100, e.nativeEvent.layout.width))}>
+  return <View style={{flexGrow: 1, justifyContent: 'center', gap: 8}} onLayout={e => setWidth(Math.max(100, e.nativeEvent.layout.width))}>
     <Legend items={series.map((row,i) => ({label:series.some((other,j) => i !== j && row.label === other.label) ? row.label + ' (' + (i + 1) + ')' : row.label, color:row.color, shape:'bar'}))} />
     <Svg width="100%" height={174} viewBox={`0 0 ${width} 174`} accessibilityRole="image" accessibilityLabel={description}>
       {axis.ticks.map(tick => <React.Fragment key={tick}>

@@ -371,8 +371,8 @@ export function ProfessionalNetwork({
         ['mail-outline', counts.pending, 'Invitaciones pendientes', null],
         ['swap-horizontal-outline', counts.activeCases, 'Casos activos', money(counts.generatedCents) + ' generados como origen'],
       ] as const).map(([icon, value, label, detail]) =>
-        <Card key={label} style={{flexGrow:1, flexBasis:166, padding:16, gap:12, flexDirection:'row', alignItems:'center'}}>
-          <View style={{width:38,height:38,borderRadius:12,backgroundColor:theme.secondaryMuted,alignItems:'center',justifyContent:'center'}}>
+        <Card key={label} style={{flexGrow:1, flexBasis:166, padding:16, gap:12, flexDirection:'row', alignItems:'flex-start'}}>
+          <View style={{width:38,height:38,marginTop:4,borderRadius:12,backgroundColor:theme.secondaryMuted,alignItems:'center',justifyContent:'center'}}>
             <Ionicons name={icon} size={22} color={theme.secondaryDark} />
           </View>
           <View style={{flex:1, gap:2}}>
@@ -404,7 +404,7 @@ export function ProfessionalNetwork({
       <WorkflowTabs value={group} onSelect={value=>{setGroup(value);setStatus('');setPage(0);}} options={[{value:'',label:'Toda mi red',icon:'people-outline'},{value:'MEMBERS',icon:'checkmark-circle-outline',label:'Incorporados'},{value:'PENDING',icon:'mail-outline',label:counts?.pending ? 'Invitaciones pendientes (' + counts.pending + ')' : 'Invitaciones pendientes'},{value:'INCOMPLETE',icon:'person-outline',label:'Perfil incompleto'}]}/>
       <View onLayout={event => setRosterWidth(event.nativeEvent.layout.width)} style={workflow.filterbar}>
         <WorkflowSearch label="Nombre del colaborador o correo de invitación" placeholder="Nombre o correo" value={search} maxLength={254} onChange={setSearch} onSubmit={() => {setQuery(search.trim());setPage(0);}} />
-        {compactList && <Button variant="outline" size="small" style={{alignSelf:'flex-end'}}
+        {compactList && <Button variant="outline" size="small" style={workflow.filterButton}
           accessibilityState={{expanded:showFilters}} onPress={() => setShowFilters(!showFilters)}>
           {filterCount ? `Filtros (${filterCount})` : 'Filtros'}
         </Button>}
@@ -428,7 +428,7 @@ export function ProfessionalNetwork({
         />
         </View>
         </>}
-        {filtered && <Button variant="ghost" size="small" onPress={clearFilters}>Limpiar filtros</Button>}
+        {filtered && <Button variant="ghost" size="small" style={workflow.filterButton} onPress={clearFilters}>Limpiar filtros</Button>}
       </View>
       {loading ? (
         <ActivityIndicator />

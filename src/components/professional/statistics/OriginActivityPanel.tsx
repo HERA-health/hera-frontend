@@ -55,7 +55,7 @@ function OriginTrend({ data, activity }: { data: OriginBreakdown; activity: bool
   const y = (value: number) => 140 - ((value - axis.min) / (axis.max - axis.min)) * 112;
   const interval = Math.max(1, Math.ceil(data.buckets.length / (width > 460 ? 7 : 4)));
   return (
-    <View style={{ gap: 10 }} onLayout={(e) => setWidth(Math.max(100, e.nativeEvent.layout.width))}>
+    <View style={{ flexGrow: 1, justifyContent: 'center', gap: 10 }} onLayout={(e) => setWidth(Math.max(100, e.nativeEvent.layout.width))}>
       <Legend items={series.map((line) => ({ ...line, shape: 'line' }))} />
       <Svg
         width="100%"
@@ -199,16 +199,20 @@ export function OriginActivityPanel({
     { key: 'inPerson', label: 'Presencial' },
     { key: 'phone', label: 'Telefónica' },
   ] as const;
-  const modalityMeters = modalities.map((m) => (
-    <Meter
-      key={m.key}
-      label={m.label}
-      count={current.reduce((n, r) => n + r[m.key], 0)}
-      max={sum('sessions')}
-      color={theme.secondaryDark}
-    />
-  ));
-  const sessions = <ReferralCard>
+  const modalityMeters = (
+    <View style={{ flexGrow: 1, justifyContent: 'space-evenly', gap: 16 }}>
+      {modalities.map((m) => (
+        <Meter
+          key={m.key}
+          label={m.label}
+          count={current.reduce((n, r) => n + r[m.key], 0)}
+          max={sum('sessions')}
+          color={theme.secondaryDark}
+        />
+      ))}
+    </View>
+  );
+  const sessions = <ReferralCard style={workflow.panel}>
     <WorkflowHeading title="Sesiones por origen" />
     <PeriodBars stacked buckets={data.buckets} series={groups.map(g => ({
       label: g.label, color: g.color,
@@ -223,26 +227,26 @@ export function OriginActivityPanel({
   if (compact)
     return (
       <>
-      <WorkflowColumns primaryWeight={1.6}>
-        <ReferralCard>
+      <WorkflowColumns gap={16} primaryWeight={1.6}>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Evolución de ingresos por origen" />
           <OriginTrend data={data} activity={false} />
         </ReferralCard>
-        <ReferralCard>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Ingresos por origen" />
           {distribution}
         </ReferralCard>
       </WorkflowColumns>
-      <WorkflowColumns primaryWeight={1.3}>
+      <WorkflowColumns gap={16} primaryWeight={1.3}>
         {sessions}
-        {summary && <ReferralCard>
+        {summary && <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Pacientes nuevos y recurrentes" />
           <DistributionChart total={summary.attendedPatients} items={[
             {label:'Nuevos', count:summary.newPatients, color:theme.primary},
             {label:'Recurrentes', count:summary.attendedPatients - summary.newPatients, color:theme.agendaProvenance.referral.border},
           ]} unit="pacientes" detail="atendidos" empty="Sin pacientes atendidos en el periodo." />
         </ReferralCard>}
-        <ReferralCard>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Actividad por tipo de sesión" />
           {modalityMeters}
         </ReferralCard>
@@ -268,26 +272,26 @@ export function OriginActivityPanel({
           {metric('Pacientes recurrentes', summary.attendedPatients - summary.newPatients, previousSummary && previousSummary.attendedPatients - previousSummary.newPatients, theme.secondaryDark)}
         </> : groups.map(g => metric(g.label, g.income, before.find(r => r.origin === g.origin)?.income ?? 0, g.color, true))}
       </View>
-      <WorkflowColumns primaryWeight={1.6}>
-        <ReferralCard>
+      <WorkflowColumns gap={16} primaryWeight={1.6}>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading
             title={activity ? 'Evolución de la actividad' : 'Evolución de ingresos por origen'}
           />
           <OriginTrend data={data} activity={activity} />
         </ReferralCard>
-        <ReferralCard>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading title={activity ? 'Pacientes por origen' : 'Distribución de ingresos'} />
           {distribution}
         </ReferralCard>
       </WorkflowColumns>
-      <WorkflowColumns primaryWeight={1.25}>
+      <WorkflowColumns gap={16} primaryWeight={1.25}>
         {!activity && sessions}
-        {!activity && <ReferralCard>
+        {!activity && <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Pacientes por origen" />
           <DistributionChart items={groups.map(g => ({...g, count: g.patients}))} total={sum('patients')}
             unit="pacientes" detail="atendidos" empty="Sin pacientes atendidos en el periodo." />
         </ReferralCard>}
-        <ReferralCard>
+        <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Detalle por origen" />
           <View style={{flexDirection:'row', gap:4, alignItems:'center'}}>
             {['Origen','Pacientes','Sesiones','Cobros'].map((col,i) => <Text key={col} style={{
@@ -307,7 +311,7 @@ export function OriginActivityPanel({
             </View>
           ))}
         </ReferralCard>
-        {activity && <ReferralCard>
+        {activity && <ReferralCard style={workflow.panel}>
           <WorkflowHeading title="Actividad por tipo de sesión" />
           {modalityMeters}
         </ReferralCard>}

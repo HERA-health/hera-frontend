@@ -63,6 +63,8 @@ export function DashboardScreen() {
   const { isVisible: isAlertVisible } = useAppAlertState();
   const wide = availableWidth >= 1080;
   const medium = availableWidth >= 680;
+  const fourKpis = availableWidth >= 720;
+  const compactKpis = fourKpis ? !wide : availableWidth < 530;
   const load = useCallback(async () => {
     const id = ++request.current;
     setLoading(true); setError(null);
@@ -169,15 +171,20 @@ export function DashboardScreen() {
           <View style={styles.kpis}>{kpiItems.map(item => {
             const comparison = billingMetricComparison(visible.current[item.key], visible.previous[item.key]);
             const up = comparison.startsWith('+'), down = comparison.startsWith('−');
-            return <View key={item.key} style={[styles.kpi, { width: medium ? '23%' : '47%' }]}>
-              <View style={styles.kpiHeading}><View style={styles.iconBox}><Ionicons name={item.icon} size={18} color={theme.secondaryDark} /></View><Text style={styles.kpiLabel}>{item.label}</Text></View>
-              <View style={styles.kpiNumbers}>
-              <Text style={styles.kpiValue} adjustsFontSizeToFit numberOfLines={1}>{item.key === 'income' ? money(visible.current.income) : visible.current[item.key].toLocaleString('es-ES')}</Text>
-              {compare && <View style={[styles.comparison, { backgroundColor: up ? theme.successBg : down ? theme.errorBg : theme.surfaceMuted }]}>
-                <Text style={{ fontFamily: theme.fontSansMedium, fontSize: 11, color: up ? theme.success : down ? theme.error : theme.textSecondary }}>{up ? '↗ ' : down ? '↘ ' : ''}{comparison}</Text>
-              </View>}
+            return <View key={item.key} style={[styles.kpi, { width: fourKpis ? '23%' : '47%' }, compactKpis && { paddingHorizontal: 10, minWidth: 158 }]}>
+              <View style={[styles.kpiHeading, compactKpis && { gap: 5 }]}>
+                <View style={[styles.iconBox, compactKpis && { width: 22, height: 22 }]}>
+                  <Ionicons name={item.icon} size={compactKpis ? 16 : 18} color={theme.secondaryDark} />
+                </View>
+                <Text style={[styles.kpiLabel, !wide && { minHeight: 32 }]}>{item.label}</Text>
               </View>
-              <Text style={styles.caption}>{item.helper}</Text>
+              <View style={[styles.kpiNumbers, compactKpis && { flexDirection: 'column', alignItems: 'flex-start' }]}>
+                <Text style={[styles.kpiValue, compactKpis && { fontSize: 24 }]} adjustsFontSizeToFit numberOfLines={1}>{item.key === 'income' ? money(visible.current.income) : visible.current[item.key].toLocaleString('es-ES')}</Text>
+                {compare && <View style={[styles.comparison, { backgroundColor: up ? theme.successBg : down ? theme.errorBg : theme.surfaceMuted }]}>
+                  <Text style={{ fontFamily: theme.fontSansMedium, fontSize: 11, color: up ? theme.success : down ? theme.error : theme.textSecondary }}>{up ? '↗ ' : down ? '↘ ' : ''}{comparison}</Text>
+                </View>}
+              </View>
+              <Text style={[styles.caption, { marginTop: 'auto' }, compactKpis && { minHeight: 32 }]}>{item.helper}</Text>
             </View>;
           })}</View>
         </TourTarget>
@@ -223,7 +230,7 @@ function createStyles(theme: Theme) {
     title: { fontFamily: theme.fontSansBold, fontSize: 27, letterSpacing: -.6, color: theme.textPrimary },
     subtitle: { fontFamily: theme.fontSans, fontSize: 13, color: theme.textSecondary, lineHeight: 20 },
     filters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, maxWidth: '100%' }, controlGroup: { flexDirection: 'row', alignItems: 'center' },
-    segment: { backgroundColor: theme.bgCard, borderWidth: 1, borderColor: theme.borderLight, borderRadius: 9, padding: 2 },
+    segment: { backgroundColor: theme.bgCard, borderWidth: 1, borderColor: theme.borderLight, borderRadius: 9, padding: 1 },
     year: { fontSize: 13, fontFamily: theme.fontSansMedium, color: theme.textPrimary, minWidth: 42, textAlign: 'center' },
     periodLine: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
     periodLabel: { fontFamily: theme.fontSansMedium, fontSize: 12, color: theme.textSecondary },
@@ -233,10 +240,10 @@ function createStyles(theme: Theme) {
     kpiNumbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4 },
     kpiHeading: { flexDirection: 'row', alignItems: 'center', gap: 9 },
     iconBox: { width: 28, height: 28, borderRadius: 7, backgroundColor: theme.secondaryMuted, alignItems: 'center', justifyContent: 'center' },
-    kpiLabel: { flex: 1, fontFamily: theme.fontSansMedium, color: theme.textPrimary, fontSize: 12 },
+    kpiLabel: { flex: 1, lineHeight: 16, fontFamily: theme.fontSansMedium, color: theme.textPrimary, fontSize: 12 },
     kpiValue: { fontFamily: theme.fontSansBold, color: theme.textPrimary, fontSize: 27, letterSpacing: -.6 },
     comparison: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 4, flexShrink: 1 },
-    mainRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 14 },
+    mainRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 16 },
     panel: { flex: 1, backgroundColor: theme.bgCard, borderRadius: 12, borderWidth: 1, borderColor: theme.borderLight, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 14,
       shadowColor: theme.shadowCard, shadowOpacity: .3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
     panelHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 6, marginBottom: 16 },

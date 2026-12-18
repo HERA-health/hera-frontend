@@ -123,8 +123,8 @@ export function TermsSplit({ d, change, disabled }: Props) {
   const [editingRecipient, setEditingRecipient] = React.useState(false);
   const [recipient, setRecipient] = React.useState('');
   return (
-    <View style={[s.row, { alignItems: 'flex-end' }]}>
-      <View style={s.field}>
+    <View style={s.row}>
+      <View style={s.shareField}>
         <ReferralField
           required
           label="Mi comisión por derivación (%)"
@@ -140,7 +140,7 @@ export function TermsSplit({ d, change, disabled }: Props) {
           }}
         />
       </View>
-      <View style={s.field}>
+      <View style={s.shareField}>
         <ReferralField
           required
           label="Su parte por atención (%)"
@@ -376,6 +376,7 @@ export function TermsStepBar({ step, basic = false }: { step: number; basic?: bo
 }
 export const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' },
+  shareField: { flexGrow: 1, flexBasis: 228, minWidth: 0 },
   field: { flexGrow: 1, flexBasis: 154, minWidth: 0, gap: 8 },
   choice: {
     flexGrow: 1,

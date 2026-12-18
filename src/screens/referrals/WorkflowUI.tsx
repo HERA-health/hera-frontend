@@ -53,8 +53,8 @@ export function WorkflowSummary({ title, children }: React.PropsWithChildren<{ t
 
 export function WorkflowMetric({value, label, icon}: {value: string | number; label: string; icon?: Icon}) {
   const { theme } = useTheme();
-  return <View style={{flexGrow:1,flexBasis:124,minWidth:112,padding:14,gap:5,borderWidth:1,borderRadius:12,borderColor:theme.border,backgroundColor:theme.bgCard}}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:9}}>{icon && <Ionicons name={icon} size={20} color={theme.secondaryDark} />}<Text style={{fontFamily:theme.fontSansSemiBold,color:theme.secondaryDark,fontSize:23}}>{value}</Text></View>
+  return <View style={{alignSelf:'stretch',flexGrow:1,flexBasis:124,minWidth:112,padding:14,gap:5,borderWidth:1,borderRadius:12,borderColor:theme.border,backgroundColor:theme.bgCard}}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:9}}>{icon && <Ionicons name={icon} size={20} color={theme.secondaryDark} />}<Text style={{fontFamily:theme.fontSansSemiBold,color:theme.secondaryDark,fontSize:23,flexShrink:1}}>{value}</Text></View>
     <Text style={{fontFamily:theme.fontSans,color:theme.textSecondary,fontSize:13}}>{label}</Text>
   </View>;
 }
@@ -74,9 +74,20 @@ export function WorkflowEmpty({ title, description, icon = 'file-tray-outline', 
   const { theme } = useTheme();
   return <ReferralCard style={workflow.empty}><View style={[workflow.emptyIcon, { backgroundColor: theme.bg }]}><Ionicons name={icon} size={30} color={theme.textSecondary} /></View><WorkflowHeading title={title} /><View style={{ maxWidth: 580 }}><WorkflowHint>{description}</WorkflowHint></View>{action}</ReferralCard>;
 }
-export function WorkflowColumns({ children, primaryWeight = 1 }: { children: React.ReactNode; primaryWeight?: number }) {
+export function WorkflowColumns({ children, primaryWeight = 1, gap = 20 }: {
+  children: React.ReactNode; primaryWeight?: number; gap?: number;
+}) {
   const [wide, setWide] = useState(false);
-  return <View onLayout={event => setWide(event.nativeEvent.layout.width >= 860)} style={{ flexDirection: wide ? 'row' : 'column', gap: 20, alignItems: 'flex-start', width: '100%' }}>{React.Children.toArray(children).filter(Boolean).map((child, index) => <View key={index} style={{ flex: wide ? (index === 0 ? primaryWeight : 1) : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 20 }}>{child}</View>)}</View>;
+  return (
+    <View onLayout={event => setWide(event.nativeEvent.layout.width >= 860)}
+      style={{ flexDirection: wide ? 'row' : 'column', gap, width: '100%' }}>
+      {React.Children.toArray(children).filter(Boolean).map((child, index) => (
+        <View key={index} style={{ flex: wide ? (index === 0 ? primaryWeight : 1) : undefined, minWidth: 0, gap }}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
 }
 export function WorkflowSelect<T extends string>({ label, value, options, onSelect, disabled }: { disabled?: boolean; label: string; value: T; options: readonly DropdownOption<T>[]; onSelect: (value: T) => void }) {
   const { theme } = useTheme();
@@ -89,7 +100,7 @@ export function WorkflowSearch({label, placeholder, value, onChange, onSubmit, m
   const { theme } = useTheme();
   return <View style={{gap:7, flexGrow:1, flexBasis:190, minWidth:0}}>
     <Text style={{fontFamily:theme.fontSansSemiBold,color:theme.textPrimary,fontSize:14}}>Buscar</Text>
-    <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderRadius:10,borderColor:theme.border,backgroundColor:theme.bgCard,paddingLeft:12}}>
+    <View style={{flexDirection:'row',alignItems:'center',minHeight:48,borderWidth:1,borderRadius:10,borderColor:theme.border,backgroundColor:theme.bgCard,paddingLeft:12}}>
       <TextInput value={value} accessibilityLabel={label} placeholder={placeholder} maxLength={maxLength}
         onChangeText={onChange} returnKeyType="search" onSubmitEditing={onSubmit} placeholderTextColor={theme.textMuted}
         style={{flex:1,minWidth:0,minHeight:44,color:theme.textPrimary,fontFamily:theme.fontSans,fontSize:14}} />
@@ -104,6 +115,8 @@ export const workflow = StyleSheet.create({
   actions: {flexDirection:'row',flexWrap:'wrap',gap:10,alignItems:'center'},
   actionEnd: {flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-end',alignItems:'center',gap:10},
   filterbar: {flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',gap:12},
+  filterButton: {alignSelf:'flex-end',minHeight:48},
+  panel: { flexGrow: 1 },
   filterItem: {flexGrow:1,flexBasis:154,minWidth:0},
   page: { width: '100%', maxWidth: 1400, alignSelf: 'center', padding: 20, gap: 20 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20, paddingVertical: 6 }, headerCopy: { flex: 1, minWidth: 220, gap: 8 },

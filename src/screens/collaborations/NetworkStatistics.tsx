@@ -89,8 +89,8 @@ function NetworkOverview({
 
   return (
     <>
-      <WorkflowColumns primaryWeight={1.5}>
-        <Card>
+      <WorkflowColumns gap={16} primaryWeight={1.5}>
+        <Card style={workflow.panel}>
           <WorkflowHeading title="Evolución de la red profesional" />
           <WorkflowTabs value={measure} options={measures} onSelect={setMeasure} />
           {monetary && unknown ? (
@@ -105,7 +105,7 @@ function NetworkOverview({
             />
           )}
         </Card>
-        <Card>
+        <Card style={workflow.panel}>
           <WorkflowHeading title="Distribución de ingresos de la red" />
           {received === null ? (
             <WorkflowHint>El reparto histórico por atención no está disponible.</WorkflowHint>
@@ -125,8 +125,8 @@ function NetworkOverview({
         </Card>
       </WorkflowColumns>
       {rows.length > 0 && (
-        <WorkflowColumns primaryWeight={1.16}>
-        <Card>
+        <WorkflowColumns gap={16} primaryWeight={1.16}>
+        <Card style={workflow.panel}>
           <WorkflowHeading title="Rendimiento por colaborador" />
           {rows.map((r) => (
             <View
@@ -139,16 +139,20 @@ function NetworkOverview({
                   {r.role === 'ORIGIN' ? 'Derivaciones enviadas' : 'Derivaciones recibidas'}
                 </WorkflowHint>
               </View>
-              <WorkflowHint>
-                {r.patients} {r.patients === 1 ? 'paciente' : 'pacientes'} · {r.sessions} {r.sessions === 1 ? 'sesión' : 'sesiones'}
-              </WorkflowHint>
-              <Text>
-                {r.role === 'ORIGIN'
-                  ? money(r.generatedCents)
-                  : r.recipientCents === null
-                    ? '—'
-                    : money(r.recipientCents)}
-              </Text>
+              <View style={{ minWidth: 158 }}>
+                <WorkflowHint>
+                  {r.patients} {r.patients === 1 ? 'paciente' : 'pacientes'} · {r.sessions} {r.sessions === 1 ? 'sesión' : 'sesiones'}
+                </WorkflowHint>
+              </View>
+              <View style={{ minWidth: 84, alignItems: 'flex-end' }}>
+                <Text>
+                  {r.role === 'ORIGIN'
+                    ? money(r.generatedCents)
+                    : r.recipientCents === null
+                      ? '—'
+                      : money(r.recipientCents)}
+                </Text>
+              </View>
               {r.partnerId && (
                 <Button size="small" variant="outline" onPress={() => selectPartner(r.partnerId!)}>
                   Filtrar
@@ -157,7 +161,7 @@ function NetworkOverview({
             </View>
           ))}
         </Card>
-        {comparison.length > 0 && <Card>
+        {comparison.length > 0 && <Card style={workflow.panel}>
           <WorkflowHeading title="Comparativa de colaboradores" subtitle={label + (comparison.length > colors.length ? ' · Primeros cuatro del período' : ' por mes')} />
           {monetary && unknown ? <WorkflowHint>Hay importes sin desglosar. Selecciona pacientes o sesiones.</WorkflowHint> :
             <PeriodBars buckets={dates} monetary={monetary}
@@ -390,7 +394,7 @@ export function NetworkStatistics({
                 ? [...new Set(chartMonths)] : months.flatMap(m => m.month ? [m.month] : []);
               const peak = Math.max(1, ...ranking.map((p) => Math.max(p.patients, p.sessions)));
               return (
-                <View key={row.role} style={{ gap: 14 }}>
+                <View key={row.role} style={{ gap: 16 }}>
                   <Text title>
                     {row.role === 'ORIGIN' ? 'Pacientes derivados' : 'Pacientes recibidos'} · {row.patients}
                   </Text>
@@ -463,8 +467,8 @@ export function NetworkStatistics({
                       {!!exportError && <Text error>{exportError}</Text>}
                     </View>
                   )}
-                  <WorkflowColumns primaryWeight={1.35}>
-                    <Card>
+                  <WorkflowColumns gap={16} primaryWeight={1.35}>
+                    <Card style={workflow.panel}>
                       <WorkflowHeading
                         icon="trending-up-outline"
                         title={
@@ -506,7 +510,7 @@ export function NetworkStatistics({
                         </View>
                       ))}
                     </Card>
-                    <Card>
+                    <Card style={workflow.panel}>
                       <WorkflowHeading
                         icon="pie-chart-outline"
                         title={referralActivity ? 'Derivaciones por colaborador' : 'Reparto de las sesiones'}
@@ -521,7 +525,7 @@ export function NetworkStatistics({
                             count: p.patients,
                             color: [theme.primary, theme.secondaryDark, theme.warning, theme.link][i % 4],
                           }))}
-                          unit="pacientes por colaborador"
+                          unit="pacientes"
                           detail="en el periodo"
                           empty="Sin pacientes derivados."
                         />
