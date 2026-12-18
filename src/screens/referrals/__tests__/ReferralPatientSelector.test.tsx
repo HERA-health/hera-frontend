@@ -14,7 +14,7 @@ it('searches beyond the first page on the server and selects a patient without s
   expect(await screen.findByText('Paciente 0')).toBeTruthy();
   fireEvent.changeText(screen.getByPlaceholderText('Buscar por nombre o email'), 'Paciente 59');
   expect(await screen.findByText('Paciente 59')).toBeTruthy();
-  expect(read).toHaveBeenLastCalledWith({ q: 'Paciente 59', archive: 'OPEN', provenance: 'OWN', page: 1 }, expect.anything());
+  expect(read).toHaveBeenLastCalledWith({ q: 'Paciente 59', archive: 'OPEN', provenance: 'REFERRABLE', page: 1 }, expect.anything());
   fireEvent.press(screen.getByLabelText('Paciente 59, sin email'));
   expect(onSelect).toHaveBeenCalledWith('59');
 });
@@ -24,7 +24,7 @@ it('loads another bounded page while preserving earlier results', async () => {
   fireEvent.press(await screen.findByText('Cargar más fichas'));
   expect(await screen.findByText('Paciente 1')).toBeTruthy();
   expect(screen.getByText('Paciente 0')).toBeTruthy();
-  expect(read).toHaveBeenLastCalledWith({ q: '', archive: 'OPEN', provenance: 'OWN', page: 2 }, expect.anything());
+  expect(read).toHaveBeenLastCalledWith({ q: '', archive: 'OPEN', provenance: 'REFERRABLE', page: 2 }, expect.anything());
 });
 it('keeps failures distinct from empty results and supports retry', async () => {
   read.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(page([]));

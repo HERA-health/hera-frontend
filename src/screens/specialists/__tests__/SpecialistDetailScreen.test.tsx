@@ -79,6 +79,13 @@ it('continuity reuses booking and presents exploration as a secondary button', a
   expect(navigation.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ payload: { name: 'SpecialistsDirectory', pop: true } }));
 });
 
+it('vuelve al mismo Directorio al explorar un cambio en curso', async () => {
+  jest.mocked(getSpecialistDetails).mockResolvedValue(data('one'));
+  render(<SpecialistDetailScreen route={{ params: { specialistId: 'one', continuityId: 'caso' } }} navigation={navigation} />);
+  fireEvent.press(await screen.findByRole('link', { name: 'Ver todos los especialistas' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('SpecialistsDirectory', { continuityId: 'caso' }, { pop: true });
+});
+
 it('keeps a temporary failure on the profile and recovers when retried', async () => {
   jest.mocked(getSpecialistDetails).mockRejectedValueOnce(new Error('Fallo temporal')).mockResolvedValueOnce(data('one'));
   render(<SpecialistDetailScreen route={{ params: { specialistId: 'one' } }} navigation={navigation} />);

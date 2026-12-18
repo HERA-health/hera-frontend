@@ -49,6 +49,9 @@ export function MatchingAdviceScreen() {
   useEffect(() => {
     if (!admin && route.params?.continuityId) void clearPendingContinuityIntent();
   }, [admin, route.params?.continuityId]);
+  const caseId = route.params?.continuityId;
+  const view = !admin && route.params && 'view' in route.params ? route.params.view : undefined;
+  const casesOnly = !!(caseId || view === 'changes') && !route.params?.id && view !== 'advice';
   const [items, setItems] = useState<AdviceRequest[]>([]);
   const [definition, setDefinition] = useState<QuestionnaireDefinition | null>(
     null,
@@ -64,7 +67,12 @@ export function MatchingAdviceScreen() {
     continuityId: current?.status === 'DRAFT' ? undefined : route.params?.continuityId,
     draftId: current?.status === 'DRAFT' ? current.id : undefined,
     specialistId: route.params && 'specialistId' in route.params ? route.params.specialistId : undefined,
-    onSent: async (result) => { setSelected(result.id); setSent(true); await load(); },
+    onSent: async (result) => {
+      setSelected(result.id);
+      setSent(true);
+      if (caseId) setItems([result]);
+      else await load();
+    },
   });
   const busy = loading || composer.busy;
   const text = {
@@ -86,7 +94,7 @@ export function MatchingAdviceScreen() {
     setError('');
     try {
       const [rows, catalog] = await Promise.all([
-        listAdvice(admin),
+        caseId ? Promise.resolve<AdviceRequest[]>([]) : listAdvice(admin),
         getQuestionnaireDefinition(),
       ]);
       const target = ignoreRouteTarget ? undefined : route.params?.id;
@@ -103,18 +111,30 @@ export function MatchingAdviceScreen() {
   useEffect(() => {
     composer.reset();
     setSelected(route.params?.id);
-    void load();
-  }, [admin, route.params?.id, route.params?.continuityId]);
+    setSent(false);
+    setResponse('');
+    if (!casesOnly) void load();
+  }, [admin, route.params?.id, caseId, casesOnly]);
   useEffect(() => { setShowAnswers(false); }, [selected]);
   if (admin && !user?.isAdmin)
     return <Text style={text}>No tienes acceso a esta bandeja.</Text>;
   return (
     <ScrollView
+      key={casesOnly ? 'changes' : 'advice'}
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={{ padding: !admin && width < 600 ? 16 : 28, alignItems: 'center' }}
     >
       <View style={{ width: '100%', maxWidth: 850, gap: admin ? 20 : 16 }}>
-        <DirectoryCasesPanel key={route.params?.continuityId??'list'} admin={admin} caseId={route.params?.continuityId} />
+        {casesOnly || !caseId ? <DirectoryCasesPanel key={caseId ?? 'list'} admin={admin} caseId={caseId} /> : null}
+        {!casesOnly && <>
+        {caseId ? (
+          <Button variant="ghost" onPress={() => admin
+            ? navigation.navigate('AdminMatchingAdvice', { continuityId: caseId })
+            : navigation.navigate('MatchingAdvice', { continuityId: caseId })}>
+            {admin ? 'Volver a la reasignación' : 'Volver a mi solicitud de cambio'}
+          </Button>
+        ) : null}
         {!admin ? <Text style={{ ...text, fontSize: 12, lineHeight: 18, color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>ORIENTACIÓN HERA</Text> : null}
         <Text
           accessibilityRole="header"
@@ -124,9 +144,7 @@ export function MatchingAdviceScreen() {
             color: theme.textPrimary,
           }}
         >
-          {admin
-            ? 'Solicitudes de orientación'
-            : 'Te ayudamos a dar el siguiente paso'}
+          {admin ? 'Solicitudes de orientación' : caseId ? 'Atención personalizada' : 'Te ayudamos a dar el siguiente paso'}
         </Text>
         {!admin ? (
           <Text style={text}>
@@ -153,7 +171,7 @@ export function MatchingAdviceScreen() {
             Solicitud guardada. Podrás consultar la respuesta aquí.
           </Text>
         ) : null}
-        {items.length ? (
+        {!caseId && (items.length ? (
           <View style={{ gap: 8 }}>
             {items.map((item) => !admin ? (
               <AnimatedPressable
@@ -194,7 +212,7 @@ export function MatchingAdviceScreen() {
           </View>
         ) : (
           <Text style={text}>Todavía no hay solicitudes.</Text>
-        )}
+        ))}
         {current ? (
           <View
             style={{
@@ -206,7 +224,11 @@ export function MatchingAdviceScreen() {
               gap: 14,
             }}
           >
-            <Text style={admin ? text : { ...text, fontSize: 12, color: theme.textSecondary }}>Referencia: {current.id}</Text>
+            {admin ? <Text style={text}>Referencia · {current.id}</Text> : (
+              <Text style={{ ...text, color: theme.textSecondary }}>
+                {current.status === 'RESPONDED' ? 'Respondida' : current.status === 'SUBMITTED' ? 'Enviada' : 'Borrador privado'} · {new Date(current.createdAt).toLocaleDateString('es-ES')}
+              </Text>
+            )}
             {current.contact ? (
               <Text style={text}>
                 {current.contact.name} · {current.contact.email} ·{' '}
@@ -377,7 +399,7 @@ export function MatchingAdviceScreen() {
           <View style={{ padding: width < 600 ? 16 : 22, borderRadius: 16, backgroundColor: theme.bgCard, borderWidth: 1, borderColor: theme.borderLight }}>
             <AdviceRequestForm controller={composer} disabled={busy} />
           </View>
-        ) : !admin ? (
+        ) : !admin && !caseId ? (
           <Button
             variant="outline"
             onPress={() => {
@@ -390,6 +412,7 @@ export function MatchingAdviceScreen() {
             Nueva solicitud
           </Button>
         ) : null}
+        </>}
       </View>
     </ScrollView>
   );

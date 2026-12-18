@@ -9,7 +9,7 @@ export type ActivityFilter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'NO_SESSIONS';
 export type ConsentFilter = 'GRANTED' | 'PENDING' | 'REVOKED' | 'ALL';
 export interface DirectoryFilters {
   page?: number; limit?: number; q?: string; archive?: 'OPEN' | 'ARCHIVED' | 'ALL'; activity?: ActivityFilter; consent?: ConsentFilter;
-  source?: 'REGISTERED' | 'MANAGED' | 'ALL'; provenance?: 'DIRECTORY' | 'OWN' | 'REFERRED' | 'UNDETERMINED' | 'ALL';
+  source?: 'REGISTERED' | 'MANAGED' | 'ALL'; provenance?: 'DIRECTORY' | 'OWN' | 'REFERRABLE' | 'REFERRED' | 'UNDETERMINED' | 'ALL';
 }
 const patientSchema = z.object({
   id: z.string(), userId: z.string().nullable(), source: z.enum(['REGISTERED', 'MANAGED']),

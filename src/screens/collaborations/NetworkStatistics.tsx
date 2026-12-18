@@ -38,7 +38,7 @@ function CaseLink({ id }: { id: string }) {
   const navigation = useNavigation<AppNavigationProp>();
   return (
     <Button size="small" variant="outline" onPress={() => navigation.navigate('Referrals', { id })}>
-      Ver derivación
+      Ver caso
     </Button>
   );
 }

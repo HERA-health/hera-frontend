@@ -48,6 +48,7 @@ import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/nativ
 import { useProfileDraftExit } from './useProfileDraftExit';
 import { shadows, spacing, borderRadius, typography, layout } from '../../constants/colors';
 import type { Theme } from '../../constants/theme';
+import { DirectoryReferralPreferences } from '../referrals/ReferralPreferencesForm';
 import * as professionalService from '../../services/professionalService';
 import * as authService from '../../services/authService';
 import { billingService, type FullBillingConfig } from '../../services/billingService';
@@ -2995,6 +2996,7 @@ export function SpecialistProfileScreen() {
           </View>
 
         </View>
+        <DirectoryReferralPreferences />
         <Button style={styles.startButton} variant="ghost" onPress={() => setMenu('requirements')}>Ver requisitos del directorio</Button>
       </ProfileEditorSection>
     </View>

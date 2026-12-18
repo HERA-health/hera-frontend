@@ -1,4 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+
+// A collaborator can act from another session while this screen stays open.
+// Background reads keep the current form mounted and never submit changes.
+export function useAgreementRefresh(refresh: () => void, enabled = true) {
+  useFocusEffect(useCallback(() => {
+    if (!enabled) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') refresh();
+    }, 20000);
+    return () => { subscription.remove(); clearInterval(timer); };
+  }, [enabled, refresh]));
+}
 
 // Refresh labels at the next scheduled cutoff, also when the view stays open.
 export function useCollaborationClock(cutOffs: Array<string | null>) {

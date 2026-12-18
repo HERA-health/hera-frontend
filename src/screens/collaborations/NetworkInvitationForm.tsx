@@ -55,7 +55,6 @@ export function NetworkInvitationForm({
   const [d, setDraft] = useState(emptyTerms);
   const [withTerms, setWithTerms] = useState(true);
   const [error, setError] = useState('');
-  const [wide, setWide] = useState(false);
   const controls = {
     d,
     disabled: busy,
@@ -89,7 +88,7 @@ export function NetworkInvitationForm({
     </View>
   );
   return (
-    <View style={{ gap: 14 }} onLayout={(e) => setWide(e.nativeEvent.layout.width >= 1030)}>
+    <View style={{ gap: 14 }}>
       <Button size="small" variant="ghost" onPress={onCancel} disabled={busy}>
         ‹ Colaboradores
       </Button>
@@ -97,14 +96,12 @@ export function NetworkInvitationForm({
         title="Invitar a un colaborador"
         subtitle="Incorpora a un profesional a tu red y prepara las condiciones de colaboración."
       />
-      <TermsStepBar step={step} />
+      <TermsStepBar step={step === 2 && !withTerms ? 1 : step} basic={step === 2 && !withTerms} />
       {notice}
       <WorkflowColumns primaryWeight={2.75}>
         <View style={{ gap: 12 }}>
           {step === 0 && (
-            <>
-              <View style={{ gap: 12, flexDirection: wide ? 'row' : 'column' }}>
-                <Card style={[s.card, wide && { flex: 1 }]}>
+                <Card style={s.card}>
                   <Heading icon="person-outline" title="Datos del colaborador" />
                   <View style={s.row}>
                     {field('firstName', 'Nombre', 'Nombre')}
@@ -127,30 +124,6 @@ export function NetworkInvitationForm({
                     Recibirá un enlace por correo para completar su perfil profesional en HERA.
                   </WorkflowHint>
                 </Card>
-                <Card style={[s.card, wide && { flex: 1 }]}>
-                  <Heading icon="people-outline" title="Colaboración y acuerdo" />
-                  <TermsRole {...controls} />
-                  <TermsSplit {...controls} />
-                  <WorkflowHint>
-                    Ambas partes suman el 100 % del importe de cada sesión elegible.
-                  </WorkflowHint>
-                </Card>
-              </View>
-              <Card style={s.card}>
-                <Heading icon="layers-outline" title="Modalidades, vigencia y condiciones" />
-                <View style={s.row}>
-                  <View style={s.field}>
-                    <Text>Modalidades de atención</Text>
-                    <TermsModalities {...controls} />
-                  </View>
-                  <View style={{ flexGrow: 1.55, flexBasis: 255, gap: 8 }}>
-                    <Text>Vigencia del acuerdo</Text>
-                    <TermsValidity {...controls} />
-                  </View>
-                </View>
-                <TermsExtra {...controls} />
-              </Card>
-            </>
           )}
           {step === 1 && (
             <>
@@ -180,7 +153,8 @@ export function NetworkInvitationForm({
                 </View>
               </Card>
               <Card style={s.card}>
-                <Heading icon="calendar-outline" title="Vigencia del acuerdo" />
+                <Heading icon="calendar-outline" title="Modalidades y vigencia" />
+                <TermsModalities {...controls} />
                 <TermsValidity {...controls} />
                 <TermsExtra {...controls} />
               </Card>
@@ -195,7 +169,7 @@ export function NetworkInvitationForm({
               {!!contact.specialty && <Text>{contact.specialty}</Text>}
               <WorkflowHint>
                 {withTerms
-                  ? 'La invitación incluye las condiciones que has preparado. Al completar la incorporación podréis formalizar el acuerdo.'
+                  ? 'El profesional verá tus condiciones orientativas. Tras la incorporación podrás enviar la propuesta formal.'
                   : 'Enviarás una invitación a tu red. Podréis definir las condiciones después de la incorporación.'}
               </WorkflowHint>
               <Button size="small" variant="outline" onPress={() => go(0)}>
@@ -210,15 +184,15 @@ export function NetworkInvitationForm({
           )}
         </View>
         <View style={{ gap: 12 }}>
-          {(step !== 2 || withTerms) && (
-            <TermsSummary brief={step === 0} d={d} name={name} email={contact.email} />
+          {step !== 0 && withTerms && (
+            <TermsSummary invitation="SENDER" d={d} name={name} email={contact.email} />
           )}
           <Card style={[s.card, { backgroundColor: theme.successLight }]}>
             <Heading icon="help-circle-outline" title="¿Qué sucede después?" />
             {[
               'Enviaremos un enlace al correo profesional.',
               'El colaborador accederá y completará su perfil.',
-              'Ambos revisaréis y aceptaréis el acuerdo.',
+              'Tras la incorporación, quien deriva puede proponer un acuerdo para que lo reviséis ambos.',
               'Con el acuerdo vigente podrás proponer derivaciones.',
             ].map((line, i) => (
               <WorkflowHint key={line}>
@@ -240,17 +214,17 @@ export function NetworkInvitationForm({
         <View style={s.row}>
           {step === 0 && (
             <Button
-              variant="outline"
               disabled={!validContact || busy}
               onPress={() => {
                 setWithTerms(false);
                 go(2);
               }}
             >
-              Invitar sin acuerdo
+              Revisar invitación
             </Button>
           )}
           <Button
+            variant={step === 0 ? 'outline' : undefined}
             loading={busy}
             disabled={!validContact || busy}
             onPress={() => {
@@ -269,7 +243,7 @@ export function NetworkInvitationForm({
               go(step + 1);
             }}
           >
-            {step === 0 ? 'Continuar al acuerdo' : step === 1 ? 'Revisar invitación' : 'Enviar invitación'}
+            {step === 0 ? 'Añadir condiciones orientativas' : step === 1 ? 'Revisar invitación' : 'Enviar invitación'}
           </Button>
         </View>
       </View>

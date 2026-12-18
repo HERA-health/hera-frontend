@@ -17,6 +17,7 @@ export interface ContinuityCase {
   effectiveAt?: string | null;
   selectedSpecialistId?: string | null;
   selectedName?: string;
+  appointment?: { date: string; status: 'PENDING' | 'CONFIRMED'; type: 'VIDEO_CALL' | 'IN_PERSON' | 'PHONE_CALL' };
   assignedTo?: string | null;
   adviceId?: string | null;
   deliveryStates?: string[];

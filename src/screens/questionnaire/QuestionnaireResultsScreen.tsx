@@ -1,3 +1,6 @@
+import { useDirectoryChange } from '../specialists/DirectoryContinuity';
+import { decide } from '../../services/directoryContinuityService';
+import { createSecureRandomUuid } from '../../utils/secureRandom';
 import { navigatePatientSpecialists } from '../../navigation/patientSpecialistsNavigation';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,7 +46,9 @@ export function QuestionnaireResultsScreen() {
   const adviceId = route.params?.adviceId;
   const continuityId = route.params?.continuityId;
   const caseParams = continuityId ? { continuityId } : {};
-  const [specialists, setSpecialists] = useState<SpecialistData[]>([]);
+  const change = useDirectoryChange(continuityId);
+  const [matches, setSpecialists] = useState<SpecialistData[]>([]);
+  const specialists = matches.filter(s => s.id !== change.row?.previousId);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(false);
@@ -56,7 +61,23 @@ export function QuestionnaireResultsScreen() {
   const [advice, setAdvice] = useState<{ key: string; specialistId?: string; draftId?: string; visible: boolean } | null>(null);
   const orientationButton = useRef<AnimatedPressableHandle>(null);
   const returnFocus = useRef<AnimatedPressableHandle | null>(null);
-  const openAdvice = (specialistId?: string, trigger = orientationButton.current) => {
+  const openAdvice = async (specialistId?: string, trigger = orientationButton.current) => {
+    if (continuityId && !adviceId) {
+      const row = change.row;
+      if (!row || row.closedAt || loading) return;
+      setLoading(true);
+      try {
+        const next = row.adviceId || row.option === 'ADVICE'
+          ? row : await decide(false, row, { action: 'CHOOSE', option: 'ADVICE' }, createSecureRandomUuid());
+        navigation.navigate('MatchingAdvice', next.adviceId
+          ? { continuityId, id: next.adviceId } : { continuityId, view: 'advice' }, { pop: true });
+      } catch (e) {
+        setError(getErrorMessage(e, 'No se pudo abrir la solicitud. Vuelve a tu cambio para actualizarlo.'));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     if (adviceId && !privateDraft) { navigation.navigate('MatchingAdvice', { ...caseParams, id: adviceId, specialistId }); return; }
     returnFocus.current = trigger;
     setAdvice({ key: (adviceId ?? 'new') + ':' + (specialistId ?? 'none'), draftId: adviceId, specialistId, visible: true });
@@ -166,7 +187,7 @@ export function QuestionnaireResultsScreen() {
             onPress={() =>
               adviceId
                 ? navigation.navigate('MatchingAdvice', { ...caseParams, id: adviceId })
-                : navigation.navigate('Questionnaire')
+                : continuityId ? navigation.navigate('Questionnaire', { continuityId }) : navigation.navigate('Questionnaire')
             }
           >
             {adviceId
@@ -178,18 +199,18 @@ export function QuestionnaireResultsScreen() {
             style={{ minHeight: 44 }}
             variant={adviceId ? 'primary' : 'outline'}
             focusRef={orientationButton}
-            disabled={!!adviceId && loading}
+            disabled={!!change.notice || (!!(adviceId || continuityId) && loading)}
             onPress={() => openAdvice()}
           >
-            {adviceId ? privateDraft ? 'Solicitar ayuda para empezar' : 'Ver solicitud' : 'Pedir orientación'}
+            {adviceId ? privateDraft ? 'Solicitar ayuda para empezar' : 'Ver solicitud' : change.row?.adviceId ? 'Ver solicitud de orientación' : 'Pedir orientación'}
           </Button>
           <Button
             size="small"
             style={{ minHeight: 44 }}
             variant="outline"
-            onPress={() => navigation.navigate('MatchingAdvice', caseParams)}
+            onPress={() => navigation.navigate('MatchingAdvice', caseParams, { pop: true })}
           >
-            Mis solicitudes
+            {continuityId ? 'Volver a mi solicitud de cambio' : 'Mis solicitudes'}
           </Button>
           <Button
             size="small"
@@ -201,6 +222,7 @@ export function QuestionnaireResultsScreen() {
             Ver todos los especialistas
           </Button>
         </View>
+        {change.notice}
         {loading ? (
           <ActivityIndicator
             color={theme.primary}
@@ -245,7 +267,7 @@ export function QuestionnaireResultsScreen() {
               Los profesionales del directorio no son recomendaciones de
               este cuestionario.
             </Text>
-            {needsClarification && adviceId ? <Button variant="outline" onPress={() => navigation.navigate('Questionnaire')}>Iniciar otro cuestionario</Button> : null}
+            {needsClarification && adviceId ? <Button variant="outline" onPress={() => continuityId ? navigation.navigate('Questionnaire', { continuityId }) : navigation.navigate('Questionnaire')}>Iniciar otro cuestionario</Button> : null}
             <Button
               variant="outline"
               onPress={() => continuityId ? navigation.navigate('SpecialistsDirectory', {continuityId}) : navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
@@ -255,7 +277,7 @@ export function QuestionnaireResultsScreen() {
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
-        {!loading ? specialists.slice(0, count).map((specialist, index) => (
+        {!loading && !change.notice ? specialists.slice(0, count).map((specialist, index) => (
           <View key={specialist.id} style={{ width: cardWidth ?? '100%' }}>
           <MatchedSpecialistRow
             key={specialist.id}

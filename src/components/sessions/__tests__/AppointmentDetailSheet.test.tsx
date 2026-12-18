@@ -98,19 +98,17 @@ describe('AppointmentDetailSheet service and tariff labels', () => {
     paymentBooking: { id: 'payment', status: 'AWAITING_ACCEPTANCE', totalCents: 7000, paidAt: null, acceptanceDeadline: null },
   });
   const openDirectoryReturn = async () => {
-    fireEvent.press(await screen.findByLabelText('Más acciones de la cita'));
-    await act(async () => {
-      fireEvent.press(screen.getByRole('menuitem', { name: 'Devolver al Directorio HERA' }));
-    });
+    const action = await screen.findByText('No puedo atender esta solicitud');
+    await act(async () => { fireEvent.press(action); });
   };
   const confirmReturn = () => screen.getByRole('button', { name: 'Cancelar cita y avisar a HERA' });
 
-  it('keeps the first appointment return in More and sends the reviewed refund only on confirmation', async () => {
+  it('shows the first appointment return directly and sends the reviewed refund only on confirmation', async () => {
     jest.mocked(cases.eligible).mockResolvedValue({ available: true, specialistId: 'specialist' });
     const onDirectoryReturned = jest.fn(), onCancel = jest.fn();
     render(<AppointmentDetailSheet visible mode="professional" professionalSession={directorySession}
       onClose={jest.fn()} onCancel={onCancel} onDirectoryReturned={onDirectoryReturned} />);
-    await screen.findByLabelText('Más acciones de la cita');
+    await screen.findByText('No puedo atender esta solicitud');
     expect(cases.eligible).toHaveBeenCalledWith('client-1', 'session-1');
     expect(screen.queryByText('Solicitud de cita del Directorio HERA')).toBeNull();
     expect(screen.getByText('Horario')).toBeTruthy();
@@ -158,7 +156,7 @@ describe('AppointmentDetailSheet service and tariff labels', () => {
     view.rerender(<AppointmentDetailSheet {...props} professionalSession={{ ...directorySession, status: 'COMPLETED' }} />);
     view.rerender(<AppointmentDetailSheet {...props} professionalSession={buildProfessionalSession()} />);
     expect(cases.eligible).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText('Más acciones de la cita')).toBeNull();
+    expect(screen.queryByText('No puedo atender esta solicitud')).toBeNull();
   });
 
   it('only offers the return for the eligible appointment and skips refunds without a payment', async () => {
@@ -166,16 +164,15 @@ describe('AppointmentDetailSheet service and tariff labels', () => {
     const session = { ...directorySession, paymentBooking: null };
     const props = { visible: true, mode: 'professional' as const, onClose: jest.fn(), professionalSession: session };
     const view = render(<AppointmentDetailSheet {...props} />);
-    await screen.findByLabelText('Más acciones de la cita');
+    await screen.findByText('No puedo atender esta solicitud');
     view.rerender(<AppointmentDetailSheet {...props} processing />);
-    expect(screen.queryByLabelText('Más acciones de la cita')).toBeNull();
+    expect(screen.queryByText('No puedo atender esta solicitud')).toBeNull();
     view.rerender(<AppointmentDetailSheet {...props} />);
     await openDirectoryReturn();
     expect(mockGetPayment).not.toHaveBeenCalled();
     expect(screen.queryByText('Reembolso previsto')).toBeNull();
     view.rerender(<AppointmentDetailSheet {...props} professionalSession={{ ...session, id: 'other' }} />);
-    expect(screen.queryByText('Devolver al Directorio HERA')).toBeNull();
-    expect(screen.queryByLabelText('Más acciones de la cita')).toBeNull();
+    expect(screen.queryByText('No puedo atender esta solicitud')).toBeNull();
     expect(cases.start).not.toHaveBeenCalled();
   });
 

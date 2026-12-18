@@ -6,7 +6,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { getMadridDateKey, formatMadridDateKey } from '../../utils/madridTime';
 import type { AgreementDraft } from '../../services/professionalNetworkService';
 import { ReferralCard, ReferralCheck, ReferralField } from '../referrals/ReferralElements';
-import { WorkflowDate, WorkflowHeading, WorkflowSelect } from '../referrals/WorkflowUI';
+import { WorkflowDate, WorkflowHeading, WorkflowHint, WorkflowSelect } from '../referrals/WorkflowUI';
 
 export function emptyTerms(): AgreementDraft {
   return {
@@ -34,8 +34,8 @@ export function otherShare(value: string) {
 }
 export function draftIssue(d: AgreementDraft) {
   const part = otherShare(d.share);
-  if (!part || part === '0' || part === '100')
-    return 'Indica un reparto en el que ambos porcentajes sean mayores que cero y sumen 100 %.';
+  if (!part || part === '0')
+    return 'El porcentaje de origen debe estar entre 0 y 99,99 %.';
   if (!d.online && !d.inPerson && !d.phone) return 'Elige al menos una modalidad de atención.';
   if (!d.from || (d.duration === 'FIXED' && (!d.until || d.until < d.from)))
     return 'Revisa las fechas de vigencia del acuerdo.';
@@ -111,24 +111,12 @@ function Choice({
 }
 export function TermsRole({ d, change, disabled }: Props) {
   return (
-    <View style={s.row}>
-      <Choice
-        paired
-        title="Yo derivo pacientes"
-        hint="Propongo pacientes propios a este profesional."
-        selected={!d.reciprocal}
-        disabled={disabled}
-        onPress={() => change({ reciprocal: false })}
-      />
-      <Choice
-        paired
-        title="Derivación mutua"
-        hint="Cada profesional propone un acuerdo para los pacientes que deriva. Ambos debéis aceptar cada acuerdo."
-        selected={!!d.reciprocal}
-        disabled={disabled}
-        onPress={() => change({ reciprocal: true })}
-      />
-    </View>
+    <ReferralCheck
+      label="También me interesa recibir pacientes. Para ello hará falta otro acuerdo en sentido inverso."
+      checked={!!d.reciprocal}
+      onChange={reciprocal => change({ reciprocal })}
+      disabled={disabled}
+    />
   );
 }
 export function TermsSplit({ d, change, disabled }: Props) {
@@ -143,6 +131,7 @@ export function TermsSplit({ d, change, disabled }: Props) {
           keyboardType="decimal-pad"
           maxLength={6}
           placeholder="Ej. 40"
+          hint="Indica 0 si no vas a cobrar comisión."
           value={d.share}
           editable={!disabled}
           onChangeText={(value) => {
@@ -250,7 +239,9 @@ export function TermsSummary({
   name,
   email,
   brief = false,
+  invitation,
 }: {
+  invitation?: 'SENDER' | 'INVITEE';
   brief?: boolean;
   d: AgreementDraft;
   name?: string;
@@ -262,7 +253,7 @@ export function TermsSummary({
     formatMadridDateKey(value, { day: 'numeric', month: 'short', year: 'numeric' });
   const rows = [
     ['person-outline', 'Colaborador', [name, email].filter(Boolean).join('\n') || 'Pendiente de completar'],
-    ['people-outline', 'Tipo de colaboración', d.reciprocal ? 'Derivación mutua' : 'Yo derivo pacientes'],
+    ['people-outline', 'Tipo de colaboración', invitation === 'INVITEE' ? name + ' deriva y tú atiendes' : 'Tú derivas' + (name ? ' y ' + name + ' atiende' : '')],
     [
       'swap-horizontal-outline',
       'Reparto económico',
@@ -270,7 +261,7 @@ export function TermsSummary({
         ? 'Por derivación · ' + d.share + ' %\nPor atención · ' + otherShare(d.share) + ' %'
         : 'Pendiente de definir',
     ],
-    ['layers-outline', 'Base de cálculo', 'Importe de la sesión, tras descuentos y antes de impuestos'],
+    ['layers-outline', 'Base de cálculo', 'Tras descuentos y antes de impuestos. En el Directorio se descuenta primero la comisión de HERA.'],
     ['calendar-outline', 'Liquidación', d.settlement === 'SESSION' ? 'Por sesión' : 'Mensual'],
     [
       'videocam-outline',
@@ -296,7 +287,9 @@ export function TermsSummary({
   ] as const;
   return (
     <ReferralCard style={s.card}>
-      <WorkflowHeading icon="reader-outline" title="Resumen del acuerdo" />
+      <WorkflowHeading icon="reader-outline" title={invitation ? invitation === 'INVITEE' ? 'Condiciones orientativas de ' + name : 'Condiciones orientativas' : 'Resumen del acuerdo'} />
+      {invitation && <WorkflowHint>El reparto solo se aplicará cuando ambos aceptéis la propuesta formal.</WorkflowHint>}
+      {d.reciprocal && <WorkflowHint>Para derivar también en sentido inverso hace falta un segundo acuerdo.</WorkflowHint>}
       {rows
         .filter(
           ([, label]) =>
@@ -325,11 +318,12 @@ export function TermsSummary({
     </ReferralCard>
   );
 }
-export function TermsStepBar({ step }: { step: number }) {
+export function TermsStepBar({ step, basic = false }: { step: number; basic?: boolean }) {
+  const labels = basic ? ['Datos del colaborador', 'Revisión y envío'] : ['Datos del colaborador', 'Condiciones opcionales', 'Revisión y envío'];
   const { theme } = useTheme();
   return (
     <View style={s.steps}>
-      {['Datos del colaborador', 'Acuerdo de colaboración', 'Revisión y envío'].map((label, i) => (
+      {labels.map((label, i) => (
         <View key={label} style={s.step}>
           <View style={s.track}>
             <View
@@ -361,7 +355,7 @@ export function TermsStepBar({ step }: { step: number }) {
               style={{
                 flex: 1,
                 height: 1,
-                backgroundColor: i === 2 ? 'transparent' : i < step ? theme.secondaryDark : theme.border,
+                backgroundColor: i === labels.length - 1 ? 'transparent' : i < step ? theme.secondaryDark : theme.border,
               }}
             />
           </View>

@@ -903,6 +903,11 @@ export function ClientProfileScreen() {
                     </Button>
                   ) : null}
 
+                  {continuity.action && (
+                    <Button variant="outline" size="small" onPress={continuity.action.onPress}>
+                      {continuity.action.label}
+                    </Button>
+                  )}
                   <PatientActionsMenu
                     items={[
                       {
@@ -933,7 +938,7 @@ export function ClientProfileScreen() {
                         onPress: () => setShowReferrals(true),
                       }] : []),
                       ...(summary?.privateReferralAvailable ? [{
-                        label: "Proponer derivación",
+                        label: "Derivar o colaborar",
                         icon: "people-outline" as const,
                         disabled: isClientArchived,
                         hint: "Paciente archivado",
@@ -942,7 +947,6 @@ export function ClientProfileScreen() {
                             clientId: client.id,
                           }),
                       }] : []),
-                      ...(continuity.action ? [continuity.action] : []),
                       ...(isManagedClient
                         ? [
                             {

@@ -126,8 +126,8 @@ type DirectoryAppointment = {
   onDone?: () => void;
 };
 
-const continuityLabel = 'Interrumpir el seguimiento';
-const returnLabel = 'Devolver al Directorio HERA';
+const continuityLabel = 'No puedo continuar con este acompañamiento';
+const returnLabel = 'No puedo atender esta solicitud';
 const retryLabel = 'Reintentar consulta de continuidad';
 
 export function usePatientContinuity(clientId?: string, appointment?: DirectoryAppointment) {
@@ -387,6 +387,30 @@ export function PatientChangeEntry({ specialistId }: { specialistId?: string }) 
   </>;
 }
 
+// The previous professional cannot be chosen as the replacement.
+export function useDirectoryChange(caseId?: string) {
+  const [current, setCurrent] = useState<cases.ContinuityCase>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useFocusEffect(useCallback(() => {
+    if (!caseId) return;
+    let active = true;
+    setFailed(false);
+    void cases.readCase(false, caseId).then(row => {
+      if (active) setCurrent(row);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [caseId, attempt]));
+  const row = caseId && current?.id === caseId ? current : undefined;
+  const notice = failed && caseId
+    ? <Button variant="outline" onPress={() => setAttempt(n => n + 1)}>Reintentar consulta de mi cambio</Button>
+    : row?.closedAt ? <Text>Esta solicitud de cambio ya está cerrada.</Text>
+    : caseId && !row ? <ActivityIndicator accessibilityLabel="Consultando solicitud de cambio" /> : null;
+  return { row, notice };
+}
+
 export function DirectoryCasesPanel({
   admin = false,
   caseId,
@@ -448,7 +472,9 @@ export function DirectoryCasesPanel({
     const go = (next: cases.ContinuityCase) => {
       if (option === 'DIRECTORY') navigation.navigate('SpecialistsDirectory', { continuityId: c.id });
       else if (option === 'QUESTIONNAIRE') navigation.navigate('Questionnaire', { continuityId: c.id });
-      else navigation.navigate('MatchingAdvice', { continuityId: c.id, id: next.adviceId ?? undefined });
+      else navigation.navigate('MatchingAdvice', next.adviceId
+        ? { continuityId: c.id, id: next.adviceId }
+        : { continuityId: c.id, view: 'advice' });
     };
     if (c.option === option) go(c);
     else act(c, { action: 'CHOOSE', option }, go);
@@ -505,7 +531,7 @@ export function DirectoryCasesPanel({
               subtitle={c.previousName + ' · ' + dateTime(c.createdAt)}
             />
             <WorkflowBadge label={states[c.status]} tone={c.status === 'PENDING' ? 'pending' : c.status === 'WITHDRAWN' ? 'neutral' : 'success'} />
-            {!admin && c.kind !== 'PATIENT' ? (
+            {!admin && !c.closedAt && c.kind !== 'PATIENT' ? (
               <Text>
                 {c.previousName}
                 {c.kind === 'INITIAL'
@@ -514,9 +540,26 @@ export function DirectoryCasesPanel({
                 El equipo HERA gestiona tu solicitud de cambio.
               </Text>
             ) : null}
-            {c.message ? <Text>{c.message}</Text> : null}
+            {c.message && (admin || (!c.closedAt && !c.selectedSpecialistId)) ? <Text>{c.message}</Text> : null}
             {c.effectiveAt ? <Text>Fecha de interrupción · {dateTime(c.effectiveAt)}</Text> : null}
             {c.selectedName ? <Text>Profesional seleccionado · {c.selectedName}</Text> : null}
+            {!admin && !c.closedAt && c.appointment ? (
+              <View accessibilityLiveRegion="polite" style={{ gap: 8, padding: 14, borderRadius: 12, backgroundColor: theme.bgMuted }}>
+                <Text title>{c.appointment.status === 'CONFIRMED' ? 'Cita confirmada' : 'Cita pendiente de confirmación'}</Text>
+                <Text>{dateTime(c.appointment.date)} (Madrid) · {c.appointment.type === 'VIDEO_CALL' ? 'Videollamada' : c.appointment.type === 'IN_PERSON' ? 'Presencial' : 'Llamada'}</Text>
+                <Text>El cambio de profesional se completará después de la primera sesión.</Text>
+                <Button variant="outline" onPress={() => navigation.navigate('Sessions')}>Ver mis sesiones</Button>
+              </View>
+            ) : !admin && !c.closedAt && c.selectedSpecialistId ? (
+              <Button onPress={() => {
+                if (c.selectedSpecialistId) navigation.navigate('SpecialistDetail', { specialistId: c.selectedSpecialistId, continuityId: c.id });
+              }}>Ver perfil de {c.selectedName}</Button>
+            ) : null}
+            {!admin && c.closedAt && c.adviceId ? (
+              <Button variant="outline" onPress={() => navigation.navigate('MatchingAdvice', { continuityId: c.id, id: c.adviceId ?? undefined })}>
+                Ver solicitud de orientación
+              </Button>
+            ) : null}
             {admin ? (
               <>
                 <Text>
@@ -543,6 +586,11 @@ export function DirectoryCasesPanel({
                   </View>
                 ) : null}
                 {c.option ? <Text>Opción elegida · {choices[c.option]}</Text> : null}
+                {c.adviceId ? (
+                  <Button variant="outline" onPress={() => navigation.navigate('AdminMatchingAdvice', { continuityId: c.id, id: c.adviceId ?? undefined })}>
+                    Ver solicitud de orientación
+                  </Button>
+                ) : null}
                 {c.deliveryStates?.includes('FAILED') ? (
                   <Button disabled={busy} onPress={() => act(c, { action: 'RETRY' })}>
                     Reintentar avisos fallidos
@@ -550,9 +598,9 @@ export function DirectoryCasesPanel({
                 ) : null}
                 {!c.closedAt && (
                   <>
-                    <Button disabled={busy} variant="outline" onPress={() => act(c, { action: 'CLAIM' })}>
+                    {!c.assignedTo && <Button disabled={busy} variant="outline" onPress={() => act(c, { action: 'CLAIM' })}>
                       Asignarme el caso
-                    </Button>
+                    </Button>}
                     <Button
                       variant="outline"
                       onPress={() => {
@@ -586,24 +634,30 @@ export function DirectoryCasesPanel({
             ) : !c.closedAt ? (
               <>
                 <Text>
-                  Elige cómo quieres continuar. Puedes cambiar de opción mientras el caso esté abierto.
+                  {c.selectedSpecialistId
+                    ? 'Si cambias de opción se quitará la selección actual. Tus citas se mantienen.'
+                    : 'Puedes cambiar de opción mientras la solicitud esté abierta.'}
                 </Text>
                 <View style={{gap:8}}>
                   {(Object.keys(choices) as cases.ContinuityOption[]).map(option => {
                     const chosen = c.option === option;
+                    const linked = option === 'ADVICE' && !!c.adviceId;
+                    const label = linked ? 'Ver solicitud de orientación' : choices[option];
                     const icons = { QUESTIONNAIRE:'reader-outline', DIRECTORY:'search-outline', ADVICE:'chatbubbles-outline' } as const;
-                    return <AnimatedPressable key={option} accessibilityRole="button" accessibilityLabel={choices[option]}
-                      accessibilityState={{selected:chosen,disabled:busy}} disabled={busy} onPress={() => switchOption(c, option)} hoverLift={false}
+                    return <AnimatedPressable key={option} accessibilityRole="button" accessibilityLabel={label}
+                      accessibilityState={{selected:chosen,disabled:busy}} disabled={busy} onPress={() => linked && c.adviceId
+                        ? navigation.navigate('MatchingAdvice', { continuityId: c.id, id: c.adviceId })
+                        : switchOption(c, option)} hoverLift={false}
                       style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:52,borderWidth:1,borderRadius:12,paddingHorizontal:14,backgroundColor:chosen ? theme.successLight : theme.bgCard,borderColor:chosen ? theme.secondaryDark : theme.border}}>
                       <Ionicons name={icons[option]} size={20} color={theme.secondaryDark} />
-                      <View style={{flex:1,minWidth:0,gap:3,paddingVertical:9}}><NativeText style={{color:theme.textPrimary,fontSize:15,fontFamily:theme.fontSansSemiBold}}>{choices[option]}</NativeText><NativeText style={{color:theme.textSecondary,fontSize:13,fontFamily:theme.fontSans}}>{choiceDetails[option]}</NativeText></View>
+                      <View style={{flex:1,minWidth:0,gap:3,paddingVertical:9}}><NativeText style={{color:theme.textPrimary,fontSize:15,fontFamily:theme.fontSansSemiBold}}>{label}</NativeText><NativeText style={{color:theme.textSecondary,fontSize:13,fontFamily:theme.fontSans}}>{linked ? 'Consulta el mensaje y la respuesta del equipo.' : choiceDetails[option]}</NativeText></View>
                       <Ionicons name={chosen ? 'checkmark-circle' : 'chevron-forward'} size={17} color={theme.secondaryDark} />
                     </AnimatedPressable>;
                   })}
                 </View>
                 {withdraw === c.id ? (
                   <>
-                    <Text>Se cerrará esta solicitud de cambio.</Text>
+                    <Text>Se cerrará esta solicitud de cambio. Tus citas se mantienen.</Text>
                     <Button disabled={busy} onPress={() => act(c, { action: 'WITHDRAW' })}>
                       Confirmar desistimiento
                     </Button>

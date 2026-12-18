@@ -1,4 +1,4 @@
-import { PatientChangeEntry } from './DirectoryContinuity';
+import { PatientChangeEntry, useDirectoryChange } from './DirectoryContinuity';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -60,6 +60,8 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
   const [locationAttempt, setLocationAttempt] = useState(0);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const data = usePatientSpecialists(filters, isClient);
+  const change = useDirectoryChange(continuityId);
+  const previousId = change.row?.previousId;
   const text = { color: theme.textSecondary, fontFamily: theme.fontSans };
   const label = { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold };
   const surface = { backgroundColor: theme.bgCard, borderColor: theme.borderLight };
@@ -134,8 +136,8 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
     ? favorites.map(item => data.available.find(current => current.id === item.id) ?? item)
     : data.available, [tab, hasServerFilters, favorites, data.available]);
   const cards = useMemo(() => searchAndSortPatientCards(
-    patientDirectoryCards(source, matched, filters).filter(card => tab !== 'favorites' || favoriteIds.includes(card.id)), query, effectiveSort, favoriteIds,
-  ), [source, matched, filters, tab, favoriteIds, query, effectiveSort]);
+    patientDirectoryCards(source, matched, filters).filter(card => card.id !== previousId && (tab !== 'favorites' || favoriteIds.includes(card.id))), query, effectiveSort, favoriteIds,
+  ), [source, matched, filters, tab, favoriteIds, query, effectiveSort, previousId]);
   const sortOptions: { label: string; value: PatientDirectorySort }[] = [
     ...(isClient ? [{ label: 'Favoritos primero', value: 'favorites' as const }] : []),
     ...(matched.length ? [{ label: 'Recomendaciones', value: 'recommended' as const }] : []),
@@ -211,13 +213,14 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
         {isClient ? <View style={styles.headerActions}><Button variant="primary" icon={<Ionicons aria-hidden name="sparkles-outline" size={20} color={theme.actionPrimaryText} />} disabled={!data.matches || data.matchesError} onPress={() => data.matches?.hasCompletedQuestionnaire
           ? navigation.navigate('QuestionnaireResults', { ...(continuityId ? { continuityId } : {}), adviceId: undefined }) : navigation.navigate('Questionnaire', continuityId ? { continuityId } : undefined)}>
           Ver recomendaciones</Button>
-          {primary && !data.personalError ? <Button variant="outline" icon={<Ionicons aria-hidden name="person-outline" size={20} color={theme.primary} />}
+          {!continuityId && primary && !data.personalError ? <Button variant="outline" icon={<Ionicons aria-hidden name="person-outline" size={20} color={theme.primary} />}
             onPress={() => navigatePatientSpecialists(navigation, 'Specialists')}>
             Mi especialista
           </Button> : null}
         </View> : null}
       </View>
-      {isClient ? <View style={styles.headerActions}><PatientChangeEntry /><Button variant="outline" onPress={()=>navigation.navigate('MatchingAdvice', continuityId ? { continuityId } : undefined)}>{continuityId ? 'Volver a mi solicitud de cambio' : 'Mis solicitudes de cambio'}</Button></View> : null}
+      {isClient ? <View style={styles.headerActions}>{!continuityId && <PatientChangeEntry />}<Button variant="outline" onPress={() => navigation.navigate('MatchingAdvice', continuityId ? { continuityId } : {view: 'changes'}, {pop: true})}>{continuityId ? 'Volver a mi solicitud de cambio' : 'Mis solicitudes de cambio'}</Button></View> : null}
+      {change.notice}
       {data.matchesError ? <View style={styles.notice}><Text style={text}>No se pudieron cargar tus recomendaciones.</Text>
         <Button variant="outline" onPress={data.retryMatches}>Reintentar recomendaciones</Button></View> : null}
       <View style={[styles.searchControls, desktop && styles.searchControlsDesktop]}>
@@ -268,7 +271,7 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
                 {tab === 'favorites' && !favoriteIds.length ? <Button variant="outline" onPress={() => setTab('all')}>Explorar especialistas</Button> : activeFilters.length ? <Button variant="outline" onPress={clear}>Limpiar filtros</Button> : null}
               </View> : null}
           <View testID="patient-directory-grid" onLayout={event => setGridWidth(event.nativeEvent.layout.width)} style={styles.grid}>
-            {!resultsLoading && !resultsError ? Array.from({ length: Math.ceil(cards.length / columns) }, (_, index) => <View key={index} style={styles.row}>
+            {!change.notice && !resultsLoading && !resultsError ? Array.from({ length: Math.ceil(cards.length / columns) }, (_, index) => <View key={index} style={styles.row}>
               {cards.slice(index * columns, (index + 1) * columns).map(card => <View key={card.id} style={styles.cell}>{renderCard(card)}</View>)}
               {columns === 2 && index * columns + 1 === cards.length ? <View style={styles.cell} /> : null}
             </View>) : null}

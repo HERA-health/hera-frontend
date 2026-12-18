@@ -155,7 +155,7 @@ export function CollaborationOverview({
               <>
                 <Text>
                   Versión {version.number} ·{' '}
-                  {version.reciprocal ? 'Derivación mutua' : 'Derivación en un sentido'}
+                  {collaboration.origin.name} envía pacientes a {collaboration.recipient.name}
                 </Text>
                 <WorkflowHint>
                   {version.originShareBps / 100} % por derivación · {(10000 - version.originShareBps) / 100} %
@@ -179,7 +179,7 @@ export function CollaborationOverview({
                   value={selected}
                   options={detail.periods.map((p) => ({
                     value: p.id,
-                    label: p.month + (p.groupKey ? ' · ' + p.groupKey.slice(-6) : ''),
+                    label: p.month + (p.groupKey && p.groupKey !== 'MONTHLY' ? ' · Sesión ' + p.groupKey.slice(-6) : ' · Mensual'),
                   }))}
                   onSelect={setSelected}
                 />

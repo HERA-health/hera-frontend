@@ -11,7 +11,12 @@ export type NetworkStatus =
   | 'EXPIRED'
   | 'CANCELLED';
 export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'JOIN' | 'DECLINE' | 'CANCEL' | 'RESEND';
+interface NetworkTerms { shareBps: number; outgoing: boolean; validUntil: string | null; renewalMonths: number | null; reciprocal: boolean }
 export interface NetworkEntry {
+  ownProfileComplete?: boolean;
+  outgoingTerms?: NetworkTerms | null;
+  incomingTerms?: NetworkTerms | null;
+  agreementConflict?: boolean;
   id: string;
   linkId: string;
   name: string;
@@ -30,7 +35,7 @@ export interface NetworkEntry {
   sentTerms?: AgreementDraft;
   profileComplete?: boolean | null;
   outgoingVersionId?: string | null;
-  terms?:{shareBps:number;outgoing:boolean;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean}|null;
+  terms?: NetworkTerms | null;
   caseCounts?:{sent:number;received:number};
   activeAgreement?: boolean;
   pendingAgreement?: boolean;
@@ -41,7 +46,8 @@ export interface NetworkEntry {
     effectiveVersion: number | null;
     outgoing?: boolean; currentVersionId?: string | null; acceptedAt?: string | null;
     terms?:{number:number;originShareBps:number;sessionTypes:string[];validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;scope:string;additionalConditions:string|null;settlementMode:string};
-    versions: Array<{ number: number; status: string }>;
+    changesRequested?: boolean;
+    versions: Array<{ number: number; status: string; validUntil?: string | null }>;
   }>;
   cases?: Array<{ outgoing?:boolean; patientName?:string; purpose?:string; id: string; status: import('./referralService').ReferralStatus; createdAt: string }>;
   profile: {

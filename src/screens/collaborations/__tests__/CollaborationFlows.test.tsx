@@ -54,7 +54,7 @@ it('conserva el signo de un ajuste y permite consultar ambos meses del gráfico'
   expect(view.getByRole('button',{name:'Ver 2026-12 en Facturación'})).toBeTruthy();
 });
 
-const collaboration: service.Collaboration = { id: 'agreement', revision: 1, origin: { id: 'a', name: 'Profesional A' }, recipient: { id: 'b', name: 'Profesional B' }, role: 'RECIPIENT', terminatedAt: null, terminationReason: null, deliveries: [], versions: [{ id: 'v1', number: 1, status: 'PROPOSED', templateId: 'fixture', contractText: 'Texto contractual exacto de la versión propuesta', territory: 'ES', object: 'Objeto fixture', scope: 'Servicios fixture', terminationClause: 'Fin prospectivo', sessionTypes: ['VIDEO_CALL'], originShareBps: 2000, validFrom: '2026-09-01T00:00:00Z', validUntil: '2027-09-01T00:00:00Z', originAcceptedAt: '2026-09-01T00:00:00Z', recipientAcceptedAt: null, responseReason: null, originIdentity: { name: 'A fixture', taxId: 'FA', address: 'A' }, recipientIdentity: null }] };
+const collaboration: service.Collaboration = { id: 'agreement', revision: 1, origin: { id: 'a', name: 'Profesional A' }, recipient: { id: 'b', name: 'Profesional B' }, role: 'RECIPIENT', terminatedAt: null, terminationReason: null, deliveries: [], versions: [{ id: 'v1', number: 1, status: 'PROPOSED', templateId: 'fixture', contractText: 'Texto contractual exacto de la versión propuesta', territory: 'ES', object: 'Objeto fixture', scope: 'Servicios fixture', terminationClause: 'Fin prospectivo', sessionTypes: ['VIDEO_CALL'], originShareBps: 2000, validFrom: '2026-09-01T00:00:00Z', validUntil: null, originAcceptedAt: '2026-09-01T00:00:00Z', recipientAcceptedAt: null, responseReason: null, originIdentity: { name: 'A fixture', taxId: 'FA', address: 'A' }, recipientIdentity: null }] };
 const run = jest.fn(async (_values: unknown, operation: (key: string) => Promise<unknown>) => { await operation('command-fixture'); return true; });
 
 beforeEach(() => { jest.clearAllMocks(); });
@@ -190,12 +190,9 @@ it('uses Spain and the current exact contract, and requires renewed acceptance a
   fireEvent.press(view.getByText('Elegir día de vigencia'));
   const accept = () => fireEvent.press(view.getByRole('checkbox', { name: 'Actúo como profesional autónomo habilitado en el territorio indicado y acepto el texto contractual y estas condiciones como origen' }));
   fireEvent.changeText(view.getByLabelText('Mi comisión por derivación (%)'), '20');
-  const review = () => fireEvent.press(view.getByRole('button', {name:'Continuar a revisión'}));
-  review();
+  expect(view.queryByText('Continuar a revisión')).toBeNull();
   accept();
-  fireEvent.press(view.getByRole('button', {name:'Editar condiciones'}));
   fireEvent.changeText(view.getByLabelText('Mi comisión por derivación (%)'), '15');
-  review();
   expect(view.getByRole('button', { name: 'Proponer estas condiciones' }).props.accessibilityState.disabled).toBe(true);
   accept();
   fireEvent.press(view.getByRole('button', { name: 'Proponer estas condiciones' }));
@@ -206,7 +203,7 @@ it('keeps submission unavailable after contract loading fails and recovers on re
   jest.mocked(service.getConfiguration).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ territory: 'ES', professions: ['PSYCHOLOGIST_HEALTH'], templateId: 'recovered', contractText: 'Contrato recuperado' }]);
   const view = render(<CollaborationTermsForm busy={false} onSubmit={jest.fn()} onCancel={jest.fn()} />);
   await view.findByText('No se pudo cargar el texto contractual vigente. Reintenta la consulta.');
-  expect(view.getByRole('button', { name: 'Continuar a revisión' }).props.accessibilityState.disabled).toBe(true);
+  expect(view.getByRole('button', { name: 'Proponer estas condiciones' }).props.accessibilityState.disabled).toBe(true);
   fireEvent.press(view.getByRole('button', { name: 'Reintentar consulta del texto' }));
   await view.findByRole('button', { name: 'Leer contrato completo' });
   expect(view.queryByText('No se pudo cargar el texto contractual vigente. Reintenta la consulta.')).toBeNull();
@@ -268,6 +265,36 @@ it('refreshes a concurrent transfer rejection and retains the entered reference 
   await view.findByRole('button', { name: 'Declarar transferencia realizada' });
   expect(view.getByDisplayValue('Referencia conservada')).toBeTruthy();
   expect(view.getByDisplayValue('8')).toBeTruthy();
+});
+it('lets the recipient ask for changes without rejecting or signing and shows the request to the origin', async () => {
+  const view = render(<CollaborationAgreement collaboration={collaboration} busy={false} run={run} />);
+  fireEvent.press(view.getByText('Solicitar modificaciones'));
+  expect(view.queryByText('Aceptar versión 1')).toBeNull();
+  fireEvent.changeText(view.getByLabelText(/Qué quieres que revise/), 'Revisar el reparto');
+  fireEvent.press(view.getByText('Enviar solicitud'));
+  await waitFor(() => expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {
+    action:'REQUEST_CHANGES', versionId:'v1', revision:1, reason:'Revisar el reparto',
+  }, 'command-fixture'));
+  view.rerender(<CollaborationAgreement collaboration={{...collaboration, role:'ORIGIN', revision:2,
+    changeRequest:{versionId:'v1',kept:false,reason:'Revisar el reparto'}}} busy={false} run={run} />);
+  expect(view.getByText('Revisar el reparto')).toBeTruthy();
+  fireEvent.press(view.getByText('Mantener condiciones'));
+  await waitFor(() => expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {
+    action:'KEEP_TERMS', versionId:'v1', revision:2,
+  }, 'command-fixture'));
+});
+it('removes both responses when an open proposal expires', () => {
+  jest.useFakeTimers();
+  try {
+    const v = {...collaboration.versions[0], validUntil:new Date(Date.now()+1000).toISOString()};
+    const view = render(<CollaborationAgreement collaboration={{ ...collaboration, versions:[v] }} busy={false} run={run} />);
+    expect(view.getByText('Aceptar versión 1')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(1200); });
+    expect(view.getByText('Propuesta caducada')).toBeTruthy();
+    expect(view.queryByText('Aceptar versión 1')).toBeNull();
+    expect(view.queryByText('Rechazar esta versión')).toBeNull();
+    expect(view.queryByText('Solicitar modificaciones')).toBeNull();
+  } finally { jest.useRealTimers(); }
 });
 it('requires B to accept the exact visible contract version explicitly', async () => {
   const view = render(<CollaborationAgreement collaboration={collaboration} busy={false} run={run} />);

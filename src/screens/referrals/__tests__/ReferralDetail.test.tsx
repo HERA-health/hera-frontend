@@ -24,7 +24,7 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('../../booking/BookingScreen', () => ({ BookingScreen: () => null }));
 jest.mock('../ReferralComposer', () => ({ ReferralComposer: () => null }));
 const detail: service.ReferralDetail = {
-  id: 'referral-1', revision: 2, purpose: 'COMPLEMENTARY', status: 'PENDING_PATIENT', role: 'PATIENT', origin: { id: 'a', name: 'Profesional A' }, recipientId: null,
+  id: 'referral-1', revision: 2, purpose: 'COMPLEMENTARY', channel: 'DIRECTORY', status: 'PENDING_PATIENT', role: 'PATIENT', origin: { id: 'a', name: 'Profesional A' }, recipientId: null,
   client: { id: 'patient-1', name: 'Paciente fixture' }, content: { reason: 'PREFERENCE', explanation: 'Una alternativa para ti', summary: 'Resumen exacto', needs: '', transition: '' }, documents: [],
   candidates: [{ id: 'b', publicSlug: 'profesional-b', professionalType: null, specialization: 'Psicología', pricePerSession: 80, priceCents: 8000, languagesSpoken: ['Español'], verificationStatus: 'VERIFIED', referralCapabilities: [], referralExclusions: [], user: { name: 'Profesional B' } }],
   authorizedAt: null, withdrawnAt: null, acceptedAt: null, expiresAt: '2026-09-15T12:00:00Z', careContextId: null, agreementVersionId: null, previousId: null,
@@ -78,22 +78,79 @@ describe('decisión de paciente en derivación', () => {
   });
 
   it('registra la información al paciente antes de enviar una derivación con reparto por asistencia', async () => {
-    jest.mocked(service.getReferral).mockResolvedValue({...detail,role:'ORIGIN',status:'DRAFT',economicInterest:{accrualPolicy:'ATTENDANCE_V2',originShareBps:4000,billingProfessional:'RECIPIENT'}});
+    jest.mocked(service.getReferral).mockResolvedValue({...detail,role:'ORIGIN',status:'DRAFT',channel:'OWN',agreementVersionId:'version',economicInterest:{accrualPolicy:'ATTENDANCE_V2',originShareBps:4000,billingProfessional:'RECIPIENT'}});
     const view=render(<ReferralDetailView id="referral-1" access={{}} onBack={jest.fn()}/>);
-    const send=await view.findByRole('button',{name:'Enviar al paciente'});
+    const send=await view.findByRole('button',{name:'Enviar al colaborador'});
     expect(send.props.accessibilityState.disabled).toBe(true);
     fireEvent.press(view.getByRole('checkbox',{name:/He informado al paciente/}));
     fireEvent.press(send);
-    await waitFor(()=>expect(service.decideReferral).toHaveBeenCalledWith('referral-1',expect.objectContaining({action:'SEND',patientInformed:true}),{}));
+    await waitFor(()=>expect(service.decideReferral).toHaveBeenCalledWith('referral-1',expect.objectContaining({action:'SEND',patientInformed:true,authorizationOnFile:true}),{}));
   });
+  it('envía el borrador del Directorio al paciente sin atribuirle una autorización previa', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', status:'DRAFT', channel:'DIRECTORY', agreementVersionId:'version'});
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    const send = await view.findByRole('button', {name:'Enviar al paciente'});
+    expect(view.queryByText('Enviar al colaborador')).toBeNull();
+    fireEvent.press(view.getByRole('checkbox', {name:/He informado al paciente/}));
+    fireEvent.press(send);
+    await waitFor(() => expect(service.decideReferral).toHaveBeenCalledWith(detail.id, expect.objectContaining({action:'SEND', patientInformed:true}), {}));
+    expect(jest.mocked(service.decideReferral).mock.calls[0][1].authorizationOnFile).toBeUndefined();
+  });
+
+  it('muestra la autorización ya dada y el reparto de la colaboración sin pedir otra aceptación al paciente', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', status:'PENDING_RECIPIENT',
+      authorizedAt:'2026-09-10T12:00:00Z', recipientId:'b', collaborationId:'agreement',
+      agreement:{validFrom:'2026-08-01',validUntil:null,renewalMonths:null,reciprocal:false,settlementMode:'MONTHLY'},
+      economicInterest:{originShareBps:4000,number:1,accrualPolicy:'ATTENDANCE_V2',billingProfessional:'RECIPIENT'},
+    });
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    expect(await view.findByText(/El paciente autorizó el envío/)).toBeTruthy();
+    expect(view.getByText('Para el origen')).toBeTruthy();
+    expect(view.getByText(/Acuerdo en un sentido/)).toBeTruthy();
+    expect(view.getAllByText(/comisión de HERA/)).toHaveLength(1);
+    expect(view.queryByText(/El paciente debe aceptar/)).toBeNull();
+    expect(view.queryByText('Por derivación')).toBeNull();
+  });
+
+  it('distingue la colaboración recibida sin ofrecer cerrar el acuerdo al finalizar el caso', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'RECIPIENT', purpose:'COMPLEMENTARY', status:'ACCEPTED', channel:'OWN'});
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    fireEvent.press(await view.findByLabelText('Más acciones del caso'));
+    expect(view.getByRole('menuitem', {name:'Finalizar caso'})).toBeTruthy();
+    expect(view.queryByRole('menuitem', {name:'Cerrar mi relación asistencial'})).toBeNull();
+  });
+
+  it('ofrece alternativas tras un rechazo sin compartir el caso automáticamente', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, status:'REJECTED'});
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    expect(await view.findByRole('button',{name:'Explorar el Directorio'})).toBeTruthy();
+    expect(view.queryByRole('button',{name:'Aceptar propuesta'})).toBeNull();
+    expect(service.decideReferral).not.toHaveBeenCalled();
+  });
+
+  it('separa pedir información de rechazar y exige una nota antes de devolver', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'RECIPIENT', status:'PENDING_RECIPIENT'});
+    const view = render(<ReferralDetailView id={detail.id} access={{clinicalToken:'fixture'}} onBack={jest.fn()} />);
+    fireEvent.press(await view.findByRole('button',{name:'Pedir información'}));
+    const submit = () => view.getByRole('button',{name:'Devolver para completar'});
+    expect(submit()).toBeDisabled();
+    expect(view.queryByText('Motivo del rechazo')).toBeNull();
+    fireEvent.changeText(view.getByLabelText('¿Qué información necesitas?'), 'Indica la modalidad');
+    await act(async () => { fireEvent.press(submit()); });
+    expect(service.decideReferral).toHaveBeenCalledWith(detail.id, expect.objectContaining({
+      action:'REQUEST_INFORMATION', reasonNote:'Indica la modalidad', revision:detail.revision,
+    }), {clinicalToken:'fixture'});
+  });
+
   it('requires explicit adult and sharing decisions before sending the chosen recipient and revision', async () => {
     const view = render(<ReferralDetailView id="referral-1" access={{}} onBack={jest.fn()} />);
     await view.findByText('Resumen exacto');
-    const authorize = view.getByRole('button', { name: 'Autorizar y enviar al elegido' });
+    expect(view.getByText('Seguimiento opcional')).toBeTruthy();
+    const authorize = view.getByRole('button', { name: 'Aceptar propuesta' });
     expect(authorize.props.accessibilityState.disabled).toBe(true);
     fireEvent.press(view.getByRole('checkbox', { name: 'Soy mayor de edad y decido por mí mismo, sin representación' }));
-    fireEvent.press(view.getByRole('checkbox', { name: 'Autorizo enviar al profesional elegido la explicación, el resumen y los documentos que acabo de revisar' }));
-    fireEvent.press(view.getByRole('button', { name: 'Autorizar y enviar al elegido' }));
+    fireEvent.press(view.getByRole('checkbox', { name: 'Autorizo compartir con este profesional la información de esta propuesta' }));
+    fireEvent.press(view.getByRole('button', { name: 'Aceptar propuesta' }));
     await waitFor(() => expect(service.decideReferral).toHaveBeenCalledWith('referral-1', expect.objectContaining({ action: 'AUTHORIZE', recipientId: 'b', revision: 2, adultAndSelfDeciding: true, coordinationAuthorized: false }), {}));
   });
   it('retains the reviewed content and choices after a recoverable mutation failure', async () => {

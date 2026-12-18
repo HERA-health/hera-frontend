@@ -81,7 +81,7 @@ interface BookingScreenProps {
     params: BookingRouteParams;
   };
   navigation: {
-    navigate: (screen: string, params?: Record<string, unknown>) => void;
+    navigate: (screen: string, params?: Record<string, unknown>, options?: { pop: boolean }) => void;
     goBack: () => void;
     addListener?: (event: 'focus', callback: () => void) => () => void;
     getState?: () => { routeNames: readonly string[] };
@@ -937,8 +937,11 @@ const BookingExperience: React.FC<BookingExperienceProps> = ({
         modality: sessionType === 'IN_PERSON' ? 'in_person' : sessionType === 'PHONE_CALL' ? 'phone' : 'video',
       });
 
-      if (route.params.continuityId) navigation.navigate('MatchingAdvice', { continuityId: route.params.continuityId });
-      else navigation.navigate('Sessions', { refresh: true, showSuccess: true });
+      if (route.params.continuityId) {
+        navigation.navigate('MatchingAdvice', { continuityId: route.params.continuityId }, { pop: true });
+        return;
+      }
+      navigation.navigate('Sessions', { refresh: true, showSuccess: true });
 
       setTimeout(() => {
         const formattedDate = formatMadridDateKey(selectedDate, {

@@ -1,7 +1,6 @@
 import { ActionsMenu } from '../../components/common/ActionsMenu';
 import { ManagedSessionPatientSelector } from '../../components/professional/ManagedSessionPatientSelector';
 import type { Client } from '../../services/professionalService';
-import { ReferralPreferencesForm } from './ReferralPreferencesForm';
 import { NetworkStatistics } from '../collaborations/NetworkStatistics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -46,8 +45,6 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
   const [directoryOnly, setDirectoryOnly] = useState<boolean>();
   const openDirectory = () => navigation.navigate('PublicSpecialists');
   const [choosingPatient, setChoosingPatient] = useState(false);
-  const [preferences, setPreferences] = useState<service.ReferralPreferences | null>(null);
-  const [preferencesError, setPreferencesError] = useState('');
   const generation = useRef(0); const submitting = useRef(false);
   const id = route.params?.id; const clientId = route.params?.clientId;
   useEffect(() => { setGuestSession(''); setChallenge(''); setCode(''); setError(''); setMessage(''); }, [id, token, user?.id]);
@@ -62,9 +59,9 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
   }, [isAuthenticated, user?.id, id, clientId, page, direction, status, professional, query, month, patientFilter, partnerId]);
   useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; }; }, [load]));
   useEffect(() => { if (isAuthenticated && id) clearPendingReferralIntent(); }, [isAuthenticated, id]);
-  const run = async (operation: () => Promise<void>, reportError = setError) => {
-    if (submitting.current) return; submitting.current = true; setBusy(true); reportError('');
-    try { await operation(); } catch (err) { reportError(getErrorMessage(err, 'No se pudo completar la operación. Reintenta.')); } finally { setBusy(false); submitting.current = false; }
+  const run = async (operation: () => Promise<void>) => {
+    if (submitting.current) return; submitting.current = true; setBusy(true); setError('');
+    try { await operation(); } catch (err) { setError(getErrorMessage(err, 'No se pudo completar la operación. Reintenta.')); } finally { setBusy(false); submitting.current = false; }
   };
   if (id && token && !isAuthenticated && !guestSession) return <ScrollView contentContainerStyle={workflow.page} keyboardShouldPersistTaps="handled"><ReferralCard style={{ maxWidth: 640, width: "100%", alignSelf: "center" }}><WorkflowHeading icon="mail-outline" title="Tu propuesta privada" /><ReferralText>Verifica tu correo para conocer los profesionales, el precio y la información que puedes autorizar. No necesitas crear una cuenta.</ReferralText>
     <Button loading={busy} onPress={() => void run(async () => { const result = await service.requestReferralOtp(id, token); setChallenge(result.challenge); setMessage('Código solicitado al correo del paciente. Puede tardar unos minutos. Usa el último código recibido.'); })}>{challenge ? 'Solicitar otro código' : 'Enviar código a mi correo'}</Button>
@@ -88,25 +85,16 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
       <WorkflowMetric icon="time-outline" value={overview.pending} label="Pendientes" />
       <WorkflowMetric icon="wallet-outline" value={direction==='RECEIVED' ? overview.receivedIncomeCents == null ? '—' : money(overview.receivedIncomeCents) : money(overview.commissionCents)} label={direction==='RECEIVED'?'Ingresos por atención':'Comisiones generadas como origen'} />
     </View> : null;
-  const openPreferences = () => void run(async () => { setMessage(''); setPreferences(await service.getReferralPreferences()); }, setPreferencesError);
   const openRequests = () => navigation.navigate('ProfessionalSessions');
   const hasFilters = !!(status || query || patientFilter || month || partnerId);
-  return <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={[workflow.page, narrow && { gap: 12 }]} keyboardShouldPersistTaps="handled"><WorkflowHeader eyebrow="RED PROFESIONAL" title="Derivaciones" subtitle={professional ? "Gestiona las derivaciones de pacientes, su seguimiento y la actividad asociada." : "Revisa las propuestas de tus profesionales y decide con quién quieres continuar."} />
+  return <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={[workflow.page, narrow && { gap: 12 }]} keyboardShouldPersistTaps="handled"><WorkflowHeader eyebrow="RED PROFESIONAL" title="Derivaciones" subtitle={professional ? "Gestiona las derivaciones y colaboraciones con otros especialistas." : "Consulta las propuestas de tus profesionales y responde a las que están pendientes."} />
     {!narrow && summary}
     <View style={listStyles.toolbar}>
       {professional ? <WorkflowTabs value={direction} options={[{value:'ALL',label:overview?'Todas ('+overview.total+')':'Todas',accessibilityLabel:'Todas'},{value:'SENT',label:overview?'Enviadas ('+overview.sent+')':'Enviadas',accessibilityLabel:'Enviadas'},{value:'RECEIVED',label:overview?'Recibidas ('+overview.received+')':'Recibidas',accessibilityLabel:'Recibidas'}]} onSelect={value=>{setPage(0);setDirection(value);}} /> : null}
       {professional && <View style={[listStyles.actions, narrow && {gap:8}]}>
-        {directoryOnly ? <Button size="small" onPress={openDirectory}>Explorar el Directorio</Button> : <Button accessibilityLabel="Nueva derivación" disabled={busy || directoryOnly === undefined} size="small" style={controlStyles.action} icon={!narrow && <Ionicons name="add-outline" size={18} color={theme.actionPrimaryText} />} onPress={() => {navigation.setParams({agreementVersionId:undefined});setChoosingPatient(true);}}>Nueva derivación</Button>}
-        {narrow ? <>
-          {summary && <WorkflowSummary title="Resumen de derivaciones">{summary}</WorkflowSummary>}
-          <ActionsMenu compact context="de derivaciones" items={[
-            {label:'Recepción de casos', icon:'options-outline', disabled:busy, onPress:openPreferences},
-            ...(direction === 'RECEIVED' ? [{label:'Solicitudes del Directorio', icon:'calendar-outline' as const, onPress:openRequests}] : []),
-          ]} />
-        </> : <>
-          <Button size="small" variant="outline" disabled={busy} onPress={openPreferences}>Recepción de casos</Button>
-          {direction === 'RECEIVED' && <Button size="small" variant="outline" onPress={openRequests}>Solicitudes del Directorio</Button>}
-        </>}
+        {directoryOnly ? <Button size="small" onPress={openDirectory}>Explorar el Directorio</Button> : <Button accessibilityLabel="Derivar o colaborar" disabled={busy || directoryOnly === undefined} size="small" style={controlStyles.action} icon={!narrow && <Ionicons name="add-outline" size={18} color={theme.actionPrimaryText} />} onPress={() => {navigation.setParams({agreementVersionId:undefined});setChoosingPatient(true);}}>Derivar o colaborar</Button>}
+        {narrow && summary && <WorkflowSummary title="Resumen de derivaciones">{summary}</WorkflowSummary>}
+        {direction === 'RECEIVED' && <Button size="small" variant="outline" onPress={openRequests}>Solicitudes del Directorio</Button>}
       </View>}
     </View>
     <View onLayout={event => setFilterWidth(event.nativeEvent.layout.width)} style={[workflow.filterbar,{paddingVertical:6,borderTopWidth:1,borderColor:theme.borderLight}]}>
@@ -126,13 +114,6 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
       {hasFilters ? <Button size="small" variant="ghost" style={controlStyles.action} onPress={() => { setStatus(undefined); setSearch(''); setQuery(''); setPatientFilter(null); setMonth('');setPartnerId(''); setPage(0); }}>Limpiar filtros</Button> : null}
 
     {professional ? <>
-      {preferences ? <ReferralPreferencesForm initial={preferences} busy={busy} error={preferencesError}
-        onCancel={() => {setPreferences(null); setPreferencesError('');}}
-        onSave={value => void run(async () => {
-          await service.saveReferralPreferences(value);
-          setPreferences(null);
-          setMessage('Preferencias guardadas.');
-        }, setPreferencesError)} /> : preferencesError ? <ReferralText error>{preferencesError}</ReferralText> : null}
       {choosingPatient && directoryOnly === false && <ReferralPatientSelector
         onClose={() => setChoosingPatient(false)}
         onCreate={() => {
@@ -141,7 +122,7 @@ export function ReferralsScreen({ route, navigation }: NativeStackScreenProps<Ro
         }}
         onSelect={patientId => navigation.setParams({ clientId: patientId })} />}
     </> : null}
-    {loading ? <ActivityIndicator accessibilityLabel="Cargando derivaciones" /> : !items.length && !error ? <WorkflowColumns><WorkflowEmpty icon="swap-horizontal-outline" title="No hay propuestas en esta vista" description={status ? "No hay propuestas con este estado. Puedes quitar el filtro para consultar el resto." : professional ? "Las propuestas aparecerán aquí para que puedas seguir su evolución, desde el borrador hasta la aceptación." : "Cuando un profesional te proponga una derivación, podrás revisarla y decidir aquí."} action={status ? <Button variant="outline" onPress={() => { setStatus(undefined); setPage(0); }}>Ver todos los estados</Button> : undefined} /><ReferralCard><WorkflowHeading icon="shield-checkmark-outline" title="Cada paso, con tu paciente" /><WorkflowHeading number="01" title="El profesional propone" subtitle="Prepara el motivo y las opciones de atención." /><WorkflowHeading number="02" title="El paciente elige" subtitle="Decide qué profesional recibe la información y autoriza el intercambio." /><WorkflowHeading number="03" title="El receptor valora" subtitle="Confirma su encaje y disponibilidad antes de aceptar el caso." /></ReferralCard></WorkflowColumns> : !error ? <ReferralInbox received={direction==='RECEIVED'} items={items} professional={professional} onOpen={id=>navigation.setParams({id})} onBilling={id=>navigation.navigate('ProfessionalBilling',{referralId:id})} /> : null}
+    {loading ? <ActivityIndicator accessibilityLabel="Cargando derivaciones" /> : !items.length && !error ? <WorkflowColumns><WorkflowEmpty icon="swap-horizontal-outline" title="No hay propuestas en esta vista" description={status ? "No hay propuestas con este estado. Puedes quitar el filtro para consultar el resto." : professional ? "Las propuestas aparecerán aquí para que puedas seguir su evolución, desde el borrador hasta la aceptación." : "Aquí podrás consultar las propuestas de tus profesionales."} action={status ? <Button variant="outline" onPress={() => { setStatus(undefined); setPage(0); }}>Ver todos los estados</Button> : undefined} /><ReferralCard><WorkflowHeading icon="shield-checkmark-outline" title="Derivaciones y colaboraciones" /><WorkflowHeading title="Cartera propia" subtitle="El especialista envía la propuesta directamente a su colaborador." /><WorkflowHeading title="Directorio HERA" subtitle="El paciente recibe un correo para aceptar o rechazar antes de que el colaborador reciba el caso." /></ReferralCard></WorkflowColumns> : !error ? <ReferralInbox received={direction==='RECEIVED'} items={items} professional={professional} onOpen={id=>navigation.setParams({id})} onBilling={id=>navigation.navigate('ProfessionalBilling',{referralId:id})} /> : null}
     {error ? <ReferralLoadError message={error} loading={loading} onRetry={() => void load()} /> : null}{message ? <ReferralText>{message}</ReferralText> : null}
     {!error && (items.length > 0 || page > 0) ? <ReferralPagination total={total} page={page} hasMore={more} loading={loading} onChange={setPage} /> : null}
     {professional ? <NetworkStatistics /> : null}
@@ -159,14 +140,14 @@ function InboxPerson({name,avatar,reference}:{name:string;avatar?:string|null;re
 }
 function ReferralInbox({items,professional,received,onOpen,onBilling}:{received:boolean;items:service.ReferralListItem[];professional:boolean;onOpen:(id:string)=>void;onBilling:(id:string)=>void}) {
   const {theme}=useTheme(),[wide,setWide]=useState(false);
-  const headers=professional && received ? ['Paciente','Profesional que deriva','Fecha de derivación','Estado','Sesiones','Importe repartido','Tu importe (atención)'] : professional?['Paciente','Colaborador','Tipo de derivación','Fecha de derivación','Estado','Sesiones','Comisión generada']:['Propuesta','Profesionales','Tipo de derivación','Fecha de derivación','Estado'];
+  const headers=professional && received ? ['Paciente','Profesional de origen','Propuesta','Estado','Sesiones','Importe repartido','Tu importe (atención)'] : professional?['Paciente','Colaborador','Tipo de propuesta','Fecha','Estado','Sesiones','Comisión generada']:['Propuesta','Profesionales','Tipo de propuesta','Fecha','Estado'];
   const widths=[1.6,1.45,1.35,1.05,1.05,0.65,0.9];
   return <View onLayout={e=>setWide(e.nativeEvent.layout.width>=940)}><ReferralCard style={{padding:10,gap:0}}>
     {wide && <View style={[listStyles.line,{backgroundColor:theme.bgMuted,paddingVertical:10}]}>{headers.map((h,i)=><Text key={h} style={{flex:widths[i],minWidth:0,color:theme.textPrimary,fontFamily:theme.fontSansBold,fontSize:12}}>{h}</Text>)}<View style={{width:140}}/></View>}
     {items.map(item=>{
-      const purpose=item.purpose==='TRANSFER'?'Continuidad asistencial':'Atención complementaria';
-      const direction=item.reciprocal?'Derivación mutua':item.outgoing === true?'Yo derivo pacientes':item.outgoing === false?'Recibo pacientes':'Derivación';
-      const peer=professional?item.partner?.name ?? (item.outgoing?'Pendiente de elección':item.origin.user.name):[item.origin.user.name,item.recipient?.user.name].filter(Boolean).join(' → ');
+      const purpose=item.purpose==='TRANSFER'?'Derivación':'Colaboración';
+      const direction=item.outgoing === true?'Enviada':item.outgoing === false?'Recibida':'Propuesta';
+      const peer=professional?item.partner?.name ?? (item.outgoing?'Pendiente de aceptación':item.origin.user.name):[item.origin.user.name,item.recipient?.user.name].filter(Boolean).join(' → ');
       const patient=<InboxPerson name={item.patientName|| (professional?'Paciente de la propuesta':purpose)} reference={item.id.slice(-8)}/>;
       const partner=<InboxPerson name={peer} avatar={item.partner?.avatar}/>;
       const kind=<View style={{gap:3}}><ReferralText>{professional?direction:purpose}</ReferralText>{professional&&<Text style={{color:theme.textSecondary,fontSize:12,fontFamily:theme.fontSans}}>{purpose}</Text>}</View>;
@@ -174,7 +155,7 @@ function ReferralInbox({items,professional,received,onOpen,onBilling}:{received:
       const state=<WorkflowBadge label={(!professional&&item.status==='PENDING_PATIENT')?'Pendiente de tu decisión':referralStatusLabels[item.status]} tone={item.status==='ACCEPTED'?'success':item.status.startsWith('PENDING')?'pending':'neutral'}/>;
       const action=<View style={{flexDirection:'row',alignItems:'center',gap:4}}><Button size="small" style={{minWidth:94,paddingHorizontal:8,flexShrink:0}} variant="outline" onPress={()=>onOpen(item.id)}>Ver detalle</Button>
         {professional&&!!item.economics&&<ActionsMenu compact context={'de '+item.id.slice(-8)} items={[{label:'Ver reparto en Facturación',icon:'wallet-outline',onPress:()=>onBilling(item.id)}]}/>}</View>;
-      const cells=professional && received ? [patient,partner,<ReferralText>{date}</ReferralText>,state] : [patient,partner,kind,<ReferralText>{date}</ReferralText>,state];
+      const cells=professional && received ? [patient,partner,<View style={{gap:3}}><ReferralText>{purpose}</ReferralText><WorkflowHint>{date}</WorkflowHint></View>,state] : [patient,partner,kind,<ReferralText>{date}</ReferralText>,state];
       const attending = item.economics?.recipientCents;
       if(professional && received) cells.push(<ReferralText>{item.economics?.sessions??"—"}</ReferralText>,<ReferralText>{attending!=null && item.economics?money(attending+item.economics.commissionCents):"—"}</ReferralText>,<ReferralText>{attending!=null?money(attending):"—"}</ReferralText>);
       if(professional && !received) cells.push(<ReferralText>{item.economics?.sessions??'—'}</ReferralText>,<ReferralText>{item.economics?money(item.economics.commissionCents):'—'}</ReferralText>);

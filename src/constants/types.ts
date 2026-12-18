@@ -184,7 +184,7 @@ export type RootStackParamList = {
   };
   Questionnaire: { continuityId?: string } | undefined;
   QuestionnaireResults: { continuityId?: string; adviceId?: string } | undefined;
-  MatchingAdvice: { id?: string; specialistId?: string; continuityId?: string } | undefined;
+  MatchingAdvice: { view?: 'changes' | 'advice'; id?: string; specialistId?: string; continuityId?: string } | undefined;
   AdminMatchingAdvice: { id?: string; continuityId?: string } | undefined;
   ProfessionalHome: undefined;
   ProfessionalHelp: {

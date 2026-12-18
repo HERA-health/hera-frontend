@@ -63,7 +63,7 @@ it.each([
 it('mantiene la elección al retomar y exige confirmación para desistir', async () => {
   jest.mocked(cases.readCase).mockResolvedValue({ ...row, option: 'ADVICE', adviceId: 'advice-one' });
   render(<DirectoryCasesPanel caseId={row.id} />);
-  fireEvent.press(await screen.findByText('Pedir atención personalizada'));
+  fireEvent.press(await screen.findByText('Ver solicitud de orientación'));
   expect(mockNavigate).toHaveBeenCalledWith('MatchingAdvice', { continuityId: row.id, id: 'advice-one' });
   fireEvent.press(screen.getByText('Desistir del cambio'));
   expect(cases.decide).not.toHaveBeenCalled();
@@ -77,6 +77,32 @@ it('mantiene la elección al retomar y exige confirmación para desistir', async
     ),
   );
 });
+it('diferencia la selección de una cita confirmada sin pedir una segunda aceptación', async () => {
+  jest.mocked(cases.readCase).mockResolvedValue({
+    ...row, status: 'SELECTED', selectedName: 'María', selectedSpecialistId: 'maria',
+    appointment: { date: '2026-12-19T10:00:00Z', type: 'IN_PERSON', status: 'CONFIRMED' },
+  });
+  render(<DirectoryCasesPanel caseId={row.id} />);
+  expect(await screen.findByText('Cita confirmada')).toBeTruthy();
+  expect(screen.getByText(/Madrid.*Presencial/)).toBeTruthy();
+  expect(screen.queryByText('Aceptar')).toBeNull();
+  fireEvent.press(screen.getByText('Ver mis sesiones'));
+  expect(mockNavigate).toHaveBeenCalledWith('Sessions');
+  expect(cases.decide).not.toHaveBeenCalled();
+});
+
+it('consultar la ayuda recibida no borra el nuevo especialista', async () => {
+  jest.mocked(cases.readCase).mockResolvedValue({
+    ...row, status: 'SELECTED', option: 'DIRECTORY', selectedSpecialistId: 'maria', selectedName: 'María', adviceId: 'advice-one',
+  });
+  render(<DirectoryCasesPanel caseId={row.id} />);
+  fireEvent.press(await screen.findByText('Ver solicitud de orientación'));
+  expect(mockNavigate).toHaveBeenCalledWith('MatchingAdvice', { continuityId: row.id, id: 'advice-one' });
+  expect(cases.decide).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('Ver perfil de María'));
+  expect(mockNavigate).toHaveBeenCalledWith('SpecialistDetail', { continuityId: row.id, specialistId: 'maria' });
+});
+
 it('visitar el perfil deja intacto el caso hasta la elección expresa', async () => {
   jest.mocked(cases.readCase).mockResolvedValue({ ...row, option: 'DIRECTORY' });
   render(<DirectoryCasesPanel caseId={row.id} profileId="maria" />);

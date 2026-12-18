@@ -96,7 +96,7 @@ const renderDirectoryProfile = async () => {
 };
 
 const openActions = () => fireEvent.press(screen.getByLabelText('Más acciones del paciente'));
-const actionName = 'Interrumpir el seguimiento';
+const actionName = 'No puedo continuar con este acompañamiento';
 
 test('las derivaciones no desplazan la ficha y mantienen su estado y destino desde Más', async () => {
   jest.mocked(getPatientSummary).mockResolvedValue({...summary, referrals:[
@@ -114,17 +114,14 @@ test('las derivaciones no desplazan la ficha y mantienen su estado y destino des
   expect(screen.queryByText('Derivaciones del paciente')).toBeNull();
 });
 
-test('continuity opens from More without a banner and only sends on explicit confirmation', async () => {
+test('continuity opens directly without a banner and only sends on explicit confirmation', async () => {
   await renderDirectoryProfile();
   expect(screen.queryByText('Continuidad en el Directorio HERA')).toBeNull();
-  expect(screen.queryByText(actionName)).toBeNull();
-  openActions();
-  fireEvent.press(await screen.findByRole('menuitem', { name: actionName }));
+  fireEvent.press(await screen.findByText(actionName));
   expect(screen.getByRole('button', { name: 'Confirmar y avisar a HERA' })).toBeDisabled();
   fireEvent.press(screen.getByLabelText('Cerrar'));
   expect(screen.queryByText('Fecha de la interrupción')).toBeNull();
-  openActions();
-  fireEvent.press(screen.getByRole('menuitem', { name: actionName }));
+  fireEvent.press(screen.getByText(actionName));
   fireEvent.press(screen.getByLabelText('Motivo para el equipo HERA'));
   fireEvent.press(await screen.findByRole('radio', { name: 'Disponibilidad de agenda' }));
   expect(continuity.start).not.toHaveBeenCalled();
@@ -135,17 +132,14 @@ test('continuity opens from More without a banner and only sends on explicit con
     kind: 'CONTINUITY', reason: 'SCHEDULE', effectiveAt: expect.any(String),
   }), 'test-command');
   fireEvent.press(screen.getByLabelText('Cerrar'));
-  openActions();
-  expect(screen.queryByRole('menuitem', { name: actionName })).toBeNull();
+  expect(screen.queryByText(actionName)).toBeNull();
 });
 
-test('failed eligibility can be retried from More and unavailable continuity stays hidden', async () => {
+test('failed eligibility can be retried directly and unavailable continuity stays hidden', async () => {
   jest.mocked(continuity.eligible).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ available: false });
   await renderDirectoryProfile();
-  openActions();
-  fireEvent.press(await screen.findByRole('menuitem', { name: 'Reintentar consulta de continuidad' }));
+  fireEvent.press(await screen.findByText('Reintentar consulta de continuidad'));
   await waitFor(() => expect(continuity.eligible).toHaveBeenCalledTimes(2));
-  openActions();
   expect(screen.queryByText(actionName)).toBeNull();
   expect(screen.queryByText('Reintentar consulta de continuidad')).toBeNull();
   expect(continuity.start).not.toHaveBeenCalled();

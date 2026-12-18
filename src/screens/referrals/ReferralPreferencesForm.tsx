@@ -1,9 +1,45 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import type { ReferralPreferences } from '../../services/referralService';
+import { getErrorMessage } from '../../constants/errors';
+import { getReferralPreferences, saveReferralPreferences, type ReferralPreferences } from '../../services/referralService';
 import { ReferralCheck, ReferralField, ReferralText, styles } from './ReferralElements';
 import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 import { WorkflowButton as Button, WorkflowColumns, WorkflowHint } from './WorkflowUI';
+
+export function DirectoryReferralPreferences() {
+  const [preferences, setPreferences] = useState<ReferralPreferences | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const update = async (value?: ReferralPreferences) => {
+    if (busy) return;
+    setBusy(true);
+    setSaved(false);
+    setError('');
+    try {
+      if (value) {
+        await saveReferralPreferences(value);
+        setPreferences(null);
+        setSaved(true);
+      } else {
+        setPreferences(await getReferralPreferences());
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo actualizar la disponibilidad. Vuelve a intentarlo.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <>
+    <Button variant="outline" loading={busy && !preferences} onPress={() => void update()}>Disponibilidad en el Directorio</Button>
+    {saved && <WorkflowHint>Disponibilidad guardada.</WorkflowHint>}
+    {preferences ? <ReferralPreferencesForm initial={preferences} busy={busy} error={error}
+      onCancel={() => {setPreferences(null); setError('');}}
+      onSave={value => void update(value)} /> : error ? <ReferralText error>{error}</ReferralText> : null}
+  </>;
+}
 
 export function ReferralPreferencesForm({ initial, busy, error, onSave, onCancel }: { initial: ReferralPreferences; busy: boolean; error?: string; onSave: (value: ReferralPreferences) => void; onCancel: () => void }) {
   const [accepts, setAccepts] = useState(initial.acceptsReferrals);

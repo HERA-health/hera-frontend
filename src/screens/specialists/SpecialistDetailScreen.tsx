@@ -188,7 +188,9 @@ export const SpecialistProfileContent: React.FC<SpecialistDetailScreenProps & { 
       canBook={canBook}
       isAuthenticated={isAuthenticated}
       isClient={user?.type === 'client'}
-      onBrowseSpecialists={() => navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
+      onBrowseSpecialists={() => route.params?.continuityId
+        ? navigation.navigate('SpecialistsDirectory', { continuityId: route.params.continuityId }, { pop: true })
+        : navigatePatientSpecialists(navigation, 'SpecialistsDirectory')}
       onBookSession={handleBookSession}
       onOpenCertificate={(certificate) => void handleOpenCertificate(certificate)}
       onReviewSubmitted={() => void loadSpecialistDetails()}

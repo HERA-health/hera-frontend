@@ -1,6 +1,7 @@
 import { ActionsMenu } from '../../components/common/ActionsMenu';
 import * as Clipboard from 'expo-clipboard';
 import { getProfessionalTypeLabel } from '../../constants/professionalTypes';
+import { useAgreementRefresh } from './useCollaborationClock';
 import {NetworkNotes, NetworkProfile} from './NetworkProfile';
 import {NetworkInvitationForm} from './NetworkInvitationForm';
 import {TermsSummary} from './NetworkTermsEditor';
@@ -116,10 +117,9 @@ export function ProfessionalNetwork({
   const running = useRef(false);
   const resentLink = useRef<string | null>(null);
   const last = useRef({ key: '', fingerprint: '' });
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const current = ++sequence.current;
-    setLoading(true);
-    setError('');
+    if (!silent) { setLoading(true); setError(''); }
     try {
       if (link) {
         const entry = await service.readInvitation(link);
@@ -146,6 +146,7 @@ export function ProfessionalNetwork({
       if (sequence.current === current) setLoading(false);
     }
   }, [link, page, direction, status, query,group,specialty]);
+  useAgreementRefresh(useCallback(() => { void load(true); }, [load]), !busy && !form && !loading && !error && (!link || tab === 'profile' || tab === 'agreements'));
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -194,16 +195,19 @@ export function ProfessionalNetwork({
   if (link) {
     const entry = selected;
     const outgoingVersionId = entry?.outgoingVersionId;
-    const receivesReciprocal = entry?.agreements?.some(agreement =>
-      agreement.outgoing === false && agreement.terms?.reciprocal && agreement.effectiveVersion &&
-      !agreement.suspendedAt && !agreement.terminatedAt);
-    const outgoingAgreement = entry?.agreements?.find(agreement =>
-      agreement.outgoing && !agreement.terminatedAt &&
-      (agreement.effectiveVersion || ['PROPOSED', 'ACCEPTED'].includes(agreement.versions[0]?.status)));
-    const needsReverseAgreement = receivesReciprocal && !outgoingVersionId && !outgoingAgreement;
-    const pendingReverse = receivesReciprocal && !outgoingVersionId && outgoingAgreement?.versions[0]?.status === 'PROPOSED'
-      ? outgoingAgreement : undefined;
-    const proposeLabel = needsReverseAgreement ? 'Proponer acuerdo inverso' : 'Proponer acuerdo';
+    const agreements = entry?.agreements ?? [];
+    const open = agreements.filter(a => !a.terminatedAt || Date.parse(a.terminatedAt) > Date.now());
+    const outgoingAgreement = open.find(a => a.outgoing);
+    const incoming = open.find(a => !a.outgoing);
+    const actionNeeded = open.find(a => a.outgoing && a.changesRequested) ?? open.find(a => {
+      const latest = a.versions[0];
+      return !a.outgoing && !a.terminatedAt && !a.changesRequested && latest?.status === 'PROPOSED' &&
+        (!latest.validUntil || Date.parse(latest.validUntil) > Date.now());
+    });
+    const needsReverseAgreement = incoming?.terms?.reciprocal && incoming.effectiveVersion && !incoming.suspendedAt && !incoming.terminatedAt && !outgoingAgreement;
+    const proposeLabel = incoming ? 'Proponer acuerdo inverso' : 'Proponer acuerdo';
+    const awaitingProposal = entry?.role === 'INVITEE' && !!entry.sentTerms && !agreements.length;
+    const viewAgreement = (id: string) => navigation.navigate('Collaborations', { id });
     const pending =
       entry && ['PENDING', 'STARTED', 'PROFILE_INCOMPLETE', 'PROFILE_COMPLETE'].includes(entry.status);
     return (
@@ -226,9 +230,13 @@ export function ProfessionalNetwork({
                 </View>
               </View>
               {entry.profile && <View style={[styles.row, {maxWidth:'100%'}]}>
-                {entry.canProposeAgreement === false ? <Button size="small" variant="outline" onPress={() => navigation.navigate('PublicSpecialists')}>Explorar el Directorio</Button> : outgoingVersionId ? <Button size="small" onPress={()=>navigation.navigate('Referrals',{agreementVersionId:outgoingVersionId,choosePatient:true})}>Proponer derivación</Button>
-                  : pendingReverse ? <Button size="small" onPress={()=>navigation.navigate('Collaborations',{id:pendingReverse.id})}>Ver acuerdo inverso</Button>
-                  : <Button size="small" onPress={()=>onAgreement(entry.profile!.email,entry.linkId,entry.name)}>{proposeLabel}</Button>}
+                {actionNeeded ? <Button size="small" onPress={() => viewAgreement(actionNeeded.id)}>{actionNeeded.outgoing ? 'Revisar solicitud' : 'Revisar propuesta'}</Button>
+                  : entry.agreementConflict && !outgoingVersionId ? <Button size="small" onPress={() => setTab('agreements')}>Revisar acuerdos</Button>
+                  : outgoingVersionId ? <Button size="small" onPress={() => navigation.navigate('Referrals',{agreementVersionId:outgoingVersionId,choosePatient:true})}>Derivar o colaborar</Button>
+                  : outgoingAgreement ? <Button size="small" onPress={() => viewAgreement(outgoingAgreement.id)}>Ver mi acuerdo</Button>
+                  : incoming && !needsReverseAgreement ? <Button size="small" onPress={() => viewAgreement(incoming.id)}>Ver acuerdo recibido</Button>
+                  : entry.canProposeAgreement === false ? <Button size="small" variant="outline" onPress={() => navigation.navigate('PublicSpecialists')}>Explorar el Directorio</Button>
+                  : !awaitingProposal && <Button size="small" onPress={()=>onAgreement(entry.profile!.email,entry.linkId,entry.name)}>{proposeLabel}</Button>}
                 <View style={[styles.row, {maxWidth:'100%'}]}>
                 <Button size="small" variant="outline" onPress={()=>void Linking.openURL('mailto:'+entry.profile!.email).catch(()=>setError('No se pudo abrir la aplicación de correo.'))}>Enviar mensaje</Button>
                 <ActionsMenu compact context="del colaborador" items={[
@@ -238,22 +246,25 @@ export function ProfessionalNetwork({
                 </View>
               </View>}
             </View>
-            {entry.canProposeAgreement !== false && needsReverseAgreement && <WorkflowHint>{entry.name} ya puede derivarte pacientes. Para derivarle los tuyos, propón el acuerdo inverso. Podrás empezar cuando ambos lo hayáis aceptado.</WorkflowHint>}
-            {pendingReverse && <WorkflowHint>Tu acuerdo para derivar pacientes a {entry.name} está pendiente de su aceptación.</WorkflowHint>}
+            {entry.canProposeAgreement !== false && needsReverseAgreement && <WorkflowHint>{entry.name} ya puede derivarte pacientes. Solo necesitas otro acuerdo si quieres enviarle pacientes tú también.</WorkflowHint>}
+            {entry.agreementConflict && <Text error>Hay varios acuerdos vigentes en un mismo sentido. Podéis suspender o cerrar el acuerdo que ya no corresponda antes de volver a derivar en ese sentido.</Text>}
+            {entry.profile && !agreements.length && <WorkflowHint>{awaitingProposal
+              ? 'Estáis en la misma red. ' + entry.name + ' debe enviar la propuesta formal para que puedas revisarla.'
+              : 'Ya podéis colaborar. El profesional que deriva prepara la propuesta y quien atiende la revisa.'}</WorkflowHint>}
             </Card>
             {pending && <View style={{gap:8}}>
               <WorkflowHeading title="Progreso de incorporación" />
               <View style={styles.row}>
                 <WorkflowBadge tone={entry.role === 'INVITEE' || entry.delivery === 'SENT' ? 'success' : 'pending'} label={entry.role === 'INVITEE' ? 'Invitación recibida' : entry.delivery ? deliveryLabels[entry.delivery] : 'Envío sin confirmar'} />
-                <WorkflowBadge tone={entry.status === 'PENDING' ? 'neutral' : 'success'} label={entry.status === 'PENDING' ? 'Registro pendiente' : 'Registro iniciado'} />
-                <WorkflowBadge tone={entry.status === 'PROFILE_COMPLETE' ? 'success' : 'neutral'} label={entry.status === 'PROFILE_COMPLETE' ? 'Perfil completo' : 'Perfil pendiente'} />
+                {entry.role === 'SENDER' && <WorkflowBadge tone={entry.status === 'PENDING' ? 'neutral' : 'success'} label={entry.status === 'PENDING' ? 'Pendiente de respuesta' : 'Registro iniciado'} />}
+                <WorkflowBadge tone={(entry.ownProfileComplete ?? (entry.status === 'PROFILE_COMPLETE')) ? 'success' : 'neutral'} label={(entry.ownProfileComplete ?? (entry.status === 'PROFILE_COMPLETE')) ? 'Perfil completo' : 'Perfil pendiente'} />
                 {entry.role === 'SENDER' && <Button size="small" variant="ghost" disabled={busy} onPress={() => void load()}>Actualizar estado del correo</Button>}
               </View>
             </View>}
             {pending && entry.role === 'SENDER' && entry.delivery === 'FAILED' && <Text error>Se han agotado los intentos de envío. Puedes reenviar el enlace para volver a intentarlo.</Text>}
-            {pending && entry.sentTerms && <TermsSummary d={entry.sentTerms} name={entry.name}/>}
+            {entry.sentTerms && (pending || tab === 'agreements') && <TermsSummary d={entry.sentTerms} name={entry.name} invitation={entry.role}/>}
             {pending && entry.expiresAt ? <Text>Caduca el {dateTime(entry.expiresAt)}</Text> : null}
-            {entry.profile && <WorkflowTabs value={tab} onSelect={setTab} options={[
+            {entry.profile && <WorkflowTabs value={tab} onSelect={value => { setTab(value); if (value === 'agreements') void load(true); }} options={[
               {value:'profile',label:'Información general',icon:'person-outline'}, {value:'agreements',label:'Acuerdo y condiciones',icon:'document-text-outline'},
               {value:'cases',label:'Derivaciones',icon:'swap-horizontal-outline'}, {value:'activity',label:'Actividad',icon:'stats-chart-outline'},{value:'notes',label:'Notas',icon:'clipboard-outline'},
             ] as const} />}
@@ -269,20 +280,22 @@ export function ProfessionalNetwork({
               />
             ) : null}
             {tab === 'agreements' && <Card>
-              {entry.profile && entry.canProposeAgreement !== false && !pendingReverse && <Button size="small" variant="outline" onPress={()=>onAgreement(entry.profile!.email,entry.linkId,entry.name)}>{proposeLabel}</Button>}
-              <WorkflowHeading icon="document-text-outline" title="Acuerdos recientes" />
-              {!entry.agreements?.length && <WorkflowHint>Aún no hay acuerdos.</WorkflowHint>}
+              {entry.profile && entry.canProposeAgreement !== false && !outgoingAgreement && !actionNeeded && !awaitingProposal && <Button size="small" variant="outline" onPress={()=>onAgreement(entry.profile!.email,entry.linkId,entry.name)}>{proposeLabel}</Button>}
+              <WorkflowHeading icon="document-text-outline" title="Acuerdos y condiciones" />
+              {!entry.agreements?.length && !entry.sentTerms && <WorkflowHint>Aún no hay acuerdos.</WorkflowHint>}
               {entry.agreements?.map(agreement => {
                 const state = agreement.terminatedAt
                   ? Date.parse(agreement.terminatedAt) > Date.now() ? 'Finalización programada' : 'Finalizado'
+                  : agreement.changesRequested ? 'Modificaciones solicitadas'
                   : agreement.suspendedAt ? 'Suspendido' : agreement.effectiveVersion ? 'Activo · Versión ' + agreement.effectiveVersion
+                  : agreement.versions[0]?.validUntil && Date.parse(agreement.versions[0].validUntil) <= Date.now() ? 'Caducado'
                   : agreement.versions[0]?.status === 'ACCEPTED' ? 'Aceptado fuera de vigencia'
                   : agreement.versions[0]?.status === 'REJECTED' ? 'Rechazado' : 'Pendiente de aceptación';
                 return <View key={agreement.id} style={[workflow.footer, {borderTopWidth:1,borderColor:theme.borderLight,paddingTop:12}]}>
                   <View style={{gap:6}}>
                     <WorkflowBadge label={state} tone={state.startsWith('Activo') ? 'success' : state === 'Pendiente de aceptación' ? 'pending' : 'neutral'} />
-                    {agreement.terms && <><Text>{agreement.terms.reciprocal?'Derivación mutua':agreement.outgoing?'Yo derivo pacientes':'Recibo pacientes'} · {agreement.terms.originShareBps/100} % por derivación / {(10000-agreement.terms.originShareBps)/100} % por atención</Text><WorkflowHint>{agreement.terms.scope}</WorkflowHint><WorkflowHint>{agreement.terms.sessionTypes.map(type=>({VIDEO_CALL:'Online',IN_PERSON:'Presencial',PHONE_CALL:'Telefónica'})[type] ?? type).join(' · ')} · Liquidación {agreement.terms.settlementMode==='SESSION'?'por sesión':'mensual'} · {agreement.terms.validUntil?'Hasta '+new Date(Date.parse(agreement.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):agreement.terms.renewalMonths?'Renovación cada '+agreement.terms.renewalMonths+' meses':'Vigencia indefinida'}</WorkflowHint>{!!agreement.terms.additionalConditions&&<WorkflowHint>{agreement.terms.additionalConditions}</WorkflowHint>}</>}
-                    {Boolean(agreement.effectiveVersion) && agreement.versions[0]?.status === 'PROPOSED' && <WorkflowHint>Nueva versión pendiente</WorkflowHint>}
+                    {agreement.terms && <><Text>{agreement.outgoing ? 'Derivas a ' + entry.name : entry.name + ' te deriva pacientes'} · {agreement.terms.originShareBps/100} % por derivación / {(10000-agreement.terms.originShareBps)/100} % por atención</Text><WorkflowHint>{agreement.terms.scope}</WorkflowHint><WorkflowHint>{agreement.terms.sessionTypes.map(type=>({VIDEO_CALL:'Online',IN_PERSON:'Presencial',PHONE_CALL:'Telefónica'})[type] ?? type).join(' · ')} · Liquidación {agreement.terms.settlementMode==='SESSION'?'por sesión':'mensual'} · {agreement.terms.validUntil?'Hasta '+new Date(Date.parse(agreement.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):agreement.terms.renewalMonths?'Renovación cada '+agreement.terms.renewalMonths+' meses':'Vigencia indefinida'}</WorkflowHint>{!!agreement.terms.additionalConditions&&<WorkflowHint>{agreement.terms.additionalConditions}</WorkflowHint>}</>}
+                    {Boolean(agreement.effectiveVersion) && agreement.versions[0]?.status === 'PROPOSED' && !agreement.changesRequested && (!agreement.versions[0].validUntil || Date.parse(agreement.versions[0].validUntil) > Date.now()) && <WorkflowHint>Nueva versión pendiente</WorkflowHint>}
                   </View>
                   <Button size="small" variant="outline" onPress={() => navigation.navigate('Collaborations', {id:agreement.id})}>Ver acuerdo</Button>
                 </View>;
@@ -295,7 +308,7 @@ export function ProfessionalNetwork({
               {entry.cases?.filter(item=>caseDirection==='ALL' || item.outgoing===(caseDirection==='SENT')).map(item => <View key={item.id} style={[workflow.footer, {borderTopWidth:1,borderColor:theme.borderLight,paddingTop:12}]}>
                 <View style={{gap:6}}><Text>{item.patientName || "Referencia · "+item.id.slice(-8)}</Text><WorkflowHint>{item.outgoing?"Enviada":"Recibida"} · {item.purpose==="TRANSFER"?"Cambio de profesional":"Atención complementaria"} · {dateTime(item.createdAt)}</WorkflowHint></View>
                 <WorkflowBadge label={referralStatusLabels[item.status]} tone={item.status === 'ACCEPTED' ? 'success' : 'neutral'} />
-                <Button size="small" variant="outline" onPress={() => navigation.navigate('Referrals', {id:item.id})}>Ver derivación</Button>
+                <Button size="small" variant="outline" onPress={() => navigation.navigate('Referrals', {id:item.id})}>Ver caso</Button>
               </View>)}
             </Card>}
             {pending && entry.role === 'SENDER' ? (
@@ -310,22 +323,16 @@ export function ProfessionalNetwork({
             ) : null}
             {pending && entry.role === 'INVITEE' ? (
               <>
-                {entry.status === 'PENDING' ? (
-                  <Button disabled={busy} onPress={() => act(entry, 'START')}>
-                    Iniciar incorporación
-                  </Button>
-                ) : entry.status === 'PROFILE_COMPLETE' ? (
-                  <Button disabled={busy} onPress={() => act(entry, 'JOIN')}>
-                    Aceptar incorporación
-                  </Button>
+                <WorkflowHint>Al incorporarte a la red no aceptas condiciones económicas ni compartes datos de pacientes.</WorkflowHint>
+                {(entry.ownProfileComplete ?? entry.status === 'PROFILE_COMPLETE') ? (
+                  <Button disabled={busy} onPress={() => act(entry, 'JOIN')}>Aceptar incorporación</Button>
                 ) : (
                   <>
-                    <Button disabled={busy} onPress={() => act(entry, 'CHECK_PROFILE')}>
-                      Comprobar mi perfil
-                    </Button>
-                    <Button variant="outline" onPress={() => navigation.navigate('ProfessionalProfile')}>
-                      Completar mi perfil
-                    </Button>
+                    <WorkflowHint>Completa tu perfil profesional para aceptar la invitación. Lo comprobaremos al volver.</WorkflowHint>
+                    <Button disabled={busy} onPress={() => void run(entry.id + '/profile', async key => {
+                      if (entry.status === 'PENDING') await service.decide(entry, 'START', key);
+                      navigation.navigate('ProfessionalProfile');
+                    })}>Completar mi perfil</Button>
                   </>
                 )}
                 <Button variant="ghost" disabled={busy} onPress={() => act(entry, 'DECLINE')}>
@@ -415,8 +422,13 @@ export function ProfessionalNetwork({
               <Text>{entry.name}</Text><WorkflowHint>{entry.profile?.specialty || (entry.role === 'SENDER' ? 'Invitación a tu red' : 'Invitación recibida')}</WorkflowHint>{entry.profile && <WorkflowHint>{entry.profile.email}</WorkflowHint>}
             </View></View>
             <View style={compactList ? styles.row : {flex:1}}><WorkflowBadge label={labels[entry.status]} tone={entry.status === 'JOINED' ? 'success' : ['PENDING','STARTED','PROFILE_INCOMPLETE','PROFILE_COMPLETE'].includes(entry.status) ? 'pending' : 'neutral'} /><WorkflowHint>{entry.delivery ? deliveryLabels[entry.delivery] : entry.profileComplete || entry.status==='JOINED'?'Perfil comprobado':entry.status==='PENDING'?'Registro pendiente':'Perfil pendiente'}</WorkflowHint></View>
-            <View style={compactList ? styles.row : {flex:1}}><Text>{entry.terms ? (entry.terms.outgoing ? entry.terms.shareBps : 10000-entry.terms.shareBps)/100+' % para ti' : compactList ? 'Reparto por definir' : 'Por definir'}</Text>{entry.terms && <WorkflowHint>{entry.terms.reciprocal?'Derivación mutua':entry.terms.outgoing?'Yo derivo pacientes':'Recibo pacientes'}</WorkflowHint>}</View>
-            <View style={compactList ? styles.row : {flex:1}}><WorkflowHint>{agreementLabel(entry)}</WorkflowHint>{entry.terms&&<WorkflowHint>{entry.terms.validUntil?'Hasta '+new Date(Date.parse(entry.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):entry.terms.renewalMonths?'Renovable · '+entry.terms.renewalMonths+' meses':'Indefinida'}</WorkflowHint>}</View>
+            <View style={{flex:1,gap:4}}>
+              {entry.agreementConflict && <WorkflowHint>Revisar acuerdos</WorkflowHint>}
+              {entry.outgoingTerms && <Text>Derivas · {entry.outgoingTerms.shareBps / 100} % para ti</Text>}
+              {entry.incomingTerms && <Text>Atiendes · {(10000-entry.incomingTerms.shareBps) / 100} % para ti</Text>}
+              {!entry.incomingTerms && !entry.outgoingTerms && !entry.agreementConflict && <WorkflowHint>Por definir</WorkflowHint>}
+            </View>
+            <View style={compactList ? styles.row : {flex:1}}><WorkflowHint>{agreementLabel(entry)}</WorkflowHint>{entry.terms && !(entry.outgoingTerms && entry.incomingTerms) && <WorkflowHint>{entry.terms.validUntil?'Hasta '+new Date(Date.parse(entry.terms.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):entry.terms.renewalMonths?'Renovable · '+entry.terms.renewalMonths+' meses':'Indefinida'}</WorkflowHint>}</View>
             <View style={compactList ? undefined : {flex:1}}><WorkflowHint>{compactList?'Invitación · ':''}{new Date(entry.createdAt).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'})}</WorkflowHint></View>
             <Button style={{alignSelf:compactList ? 'flex-start' : undefined,minWidth:110}} size="small" variant="outline" onPress={() => onOpen(entry.linkId)}>
               {entry.status === 'JOINED' ? 'Ver ficha' : 'Ver invitación'}

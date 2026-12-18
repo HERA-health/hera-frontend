@@ -3,13 +3,15 @@ import api from './api';
 import { buildMultipartFormData, type UploadAsset } from '../utils/multipartUpload';
 import type { BookingQuote, BookingResult, SessionStatus, SessionType } from './sessionsService';
 
-export type ReferralStatus = 'DRAFT' | 'PENDING_PATIENT' | 'PENDING_RECIPIENT' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED' | 'FINISHED';
+export type ReferralStatus = 'DRAFT' | 'PENDING_PATIENT' | 'PENDING_RECIPIENT' | 'RETURNED' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED' | 'FINISHED';
 export type ReferralPurpose = 'TRANSFER' | 'COMPLEMENTARY';
 export interface ReferralContent { reason: 'COMPETENCE' | 'AVAILABILITY' | 'PREFERENCE' | 'COMPLEMENTARY' | 'OTHER'; explanation: string; summary: string; needs: string; transition: string }
-export interface ReferralCandidate { agreement?:{number:number;originShareBps:number;settlementMode:string}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
+export type ReferralChannel = 'OWN' | 'DIRECTORY';
+export interface ReferralCandidate { patientName?: string; channel?: ReferralChannel; agreement?:{number:number;originShareBps:number;settlementMode:string}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
 export interface ReferralOverview { receivedIncomeCents?:number; total:number; commissionCents:number; sent:number; received:number; active:number; pending:number; finished:number }
-export interface ReferralListItem { outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
+export interface ReferralListItem { channel?: ReferralChannel | null; outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
 export interface ReferralDetail {
+  channel?: ReferralChannel | null;
   id: string; revision: number; purpose: ReferralPurpose; status: ReferralStatus; role: 'ORIGIN' | 'PATIENT' | 'RECIPIENT';
   origin: { id: string; name: string }; recipientId: string | null; client: { id: string; name: string } | null;
   content: ReferralContent | null; documents: Array<{ id: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string }>;
@@ -23,7 +25,7 @@ export interface ReferralDetail {
   deliveries: Array<{ status: string; sentAt: string | null }>;
 }
 export interface ReferralDraft { commandKey: string; clientId: string; purpose: ReferralPurpose; candidateIds: string[]; content: ReferralContent; previousId?: string; agreementVersionId?: string }
-export interface ReferralDecision { commandKey: string; revision: number; action: 'SEND' | 'AUTHORIZE' | 'REJECT' | 'ACCEPT' | 'CANCEL' | 'WITHDRAW' | 'REQUEST_INFORMATION' | 'POSTPONE' | 'CONFIRM_ATTENDANCE' | 'FINISH'; sessionId?: string; recipientId?: string; adultAndSelfDeciding?: true; coordinationAuthorized?: boolean; competentAndAvailable?: true; patientInformed?: true; reasonNote?:string; reasonCode?: 'MODALITY' | 'SPECIALIST_PROFILE' | 'PATIENT_CHOICE' | 'CAPACITY' | 'COMPETENCE' | 'INFORMATION_REQUIRED' | 'OTHER' }
+export interface ReferralDecision { commandKey: string; revision: number; action: 'SEND' | 'AUTHORIZE' | 'REJECT' | 'ACCEPT' | 'CANCEL' | 'WITHDRAW' | 'REQUEST_INFORMATION' | 'POSTPONE' | 'CONFIRM_ATTENDANCE' | 'FINISH'; sessionId?: string; recipientId?: string; adultAndSelfDeciding?: true; coordinationAuthorized?: boolean; competentAndAvailable?: true; patientInformed?: true; authorizationOnFile?: true; reasonNote?:string; reasonCode?: 'MODALITY' | 'SPECIALIST_PROFILE' | 'PATIENT_CHOICE' | 'CAPACITY' | 'COMPETENCE' | 'INFORMATION_REQUIRED' | 'OTHER' }
 export interface ReferralAccess { clinicalToken?: string; guestSession?: string }
 export const referralHeaders = (a: ReferralAccess) => ({ ...(a.clinicalToken ? { 'x-clinical-access-token': a.clinicalToken } : {}), ...(a.guestSession ? { 'x-referral-session': a.guestSession } : {}) });
 const path = (id: string, a: ReferralAccess) => `/referrals/${a.guestSession ? 'guest/' : ''}${encodeURIComponent(id)}`;

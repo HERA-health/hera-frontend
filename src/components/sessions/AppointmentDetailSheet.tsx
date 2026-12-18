@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button } from '../common/Button';
-import { ActionsMenu } from '../common/ActionsMenu';
 import { SessionMeetingControls } from '../professional/SessionMeetingControls';
 import { downloadPackageInvoice } from '../../services/packageService';
 import { showAppAlert, useAppAlert } from '../common/alert';
@@ -279,12 +278,10 @@ export function AppointmentDetailSheet({
                       <Text style={styles.contextPillText}>Gestionada por clínica</Text>
                     </View>
                   ) : null}
-                  {directory.action && !processing ? (
-                    <View style={{ marginLeft: 'auto' }}>
-                      <ActionsMenu context="de la cita" items={[directory.action]} />
-                    </View>
-                  ) : null}
                 </View>
+                {directory.action && !processing && (
+                  <Button variant="outline" size="small" onPress={directory.action.onPress}>{directory.action.label}</Button>
+                )}
 
                 <Section title="Horario" icon="time-outline">
                   <InfoRow label="Fecha" value={formatDate(detail.date)} />
@@ -408,7 +405,7 @@ export function AppointmentDetailSheet({
                         Ver ficha
                       </Button>
                     ) : null}
-                    {onProposeReferral ? <Button variant="outline" size="small" onPress={onProposeReferral}>Proponer derivación</Button> : null}
+                    {onProposeReferral ? <Button variant="outline" size="small" onPress={onProposeReferral}>Derivar o colaborar</Button> : null}
                     {packageUse && <><Text style={{ color: theme.textPrimary }}>Incluida en bono · Sin importe adicional</Text><Button variant="outline" onPress={() => { void downloadPackageInvoice(packageUse.patientPackageId).catch(() => showAppAlert(packageAlert, 'Factura no disponible', 'No se pudo descargar la factura del bono. Reintenta desde la ficha del paciente.')); }}>Ver factura del bono</Button></>}
                     {canOpenInvoice && !packageUse ? (
                       <Button

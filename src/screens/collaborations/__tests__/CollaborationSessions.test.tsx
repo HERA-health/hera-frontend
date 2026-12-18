@@ -13,6 +13,23 @@ jest.mock('../../../services/collaborationService', () => ({ listSessions: jest.
 jest.mock('../../../services/professionalService', () => ({ getProfessionalSessionDetail: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn() }) }));
 jest.mock('../../../components/common/AnimatedPressable', () => ({ AnimatedPressable: ({ children, onPress, accessibilityLabel, accessibilityRole, accessibilityState, disabled }: { children: React.ReactNode; onPress?: () => void; accessibilityLabel?: string; accessibilityRole?: import('react-native').AccessibilityRole; accessibilityState?: import('react-native').AccessibilityState; disabled?: boolean }) => { const { Pressable } = require('react-native'); return <Pressable onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityRole={accessibilityRole} accessibilityState={accessibilityState} disabled={disabled}>{children}</Pressable>; } }));
+it.each(['ORIGIN', 'RECIPIENT'] as const)('shows HERA, the net base and both shares to %s', async role => {
+  const collaboration: Collaboration = {
+    id:'agreement', revision:1, role, origin:{id:'a',name:'A'}, recipient:{id:'b',name:'B'},
+    terminatedAt:null, terminationReason:null, versions:[], deliveries:[],
+  };
+  jest.mocked(service.listSessions).mockResolvedValue({items:[{
+    id:'snapshot', sessionId:'s', clientId:'c', referralId:'r', date:'2026-09-01T12:00:00Z', type:'VIDEO_CALL',
+    status:'COMPLETED', attendanceOutcome:'ATTENDED', versionNumber:1, originShareBps:4000, bookedPriceCents:6000,
+    baseCents:6000, heraCommissionCents:1200, distributableCents:4800, originAmountCents:1920, recipientAmountCents:2880,
+    exclusionReason:null, netCollectedCents:6000, movements:[],
+  }],hasMore:false});
+  const view = render(<CollaborationSessions collaboration={collaboration} busy={false} run={jest.fn()} />);
+  expect(await view.findByText(/Comisión de HERA · 12,00\s*€ · Base de reparto · 48,00\s*€/)).toBeTruthy();
+  expect(view.getByText(/^19,20\s*€$/)).toBeTruthy();
+  expect(view.getByText(/^28,80\s*€$/)).toBeTruthy();
+});
+
 it('links a refund to the selected original collection and preserves the entered Madrid date and amount', async () => {
   const collaboration: Collaboration = { id:'agreement',revision:1,role:'RECIPIENT',origin:{id:'a',name:'A'},recipient:{id:'b',name:'B'},terminatedAt:null,terminationReason:null,versions:[],deliveries:[] };
   jest.mocked(service.listSessions).mockResolvedValue({ items:[{id:'snapshot',sessionId:'s',clientId:'c',referralId:'r',date:'2026-09-01T12:00:00Z',type:'VIDEO_CALL',status:'COMPLETED',attendanceOutcome:'ATTENDED',versionNumber:1,originShareBps:2000,bookedPriceCents:6000,baseCents:6000,exclusionReason:null,netCollectedCents:6000,originAmountCents:1200,movements:[{id:'collection-original',kind:'COLLECTION',grossCents:6000,baseCents:6000,originalId:null,reference:'Referencia original',occurredAt:'2026-09-01T12:00:00Z'}]}],hasMore:false });
@@ -26,7 +43,7 @@ it('links a refund to the selected original collection and preserves the entered
   fireEvent.press(view.getByRole('radio',{name:'14'}));
   fireEvent.press(view.getByLabelText('Minutos'));
   fireEvent.press(view.getByRole('radio',{name:'30'}));
-  fireEvent.changeText(view.getByLabelText('Referencia externa o motivo de la corrección'), 'Justificante de prueba');
+  fireEvent.changeText(view.getByLabelText('Referencia del movimiento'), 'Justificante de prueba');
   fireEvent.press(view.getByLabelText('Cobro original *'));
   fireEvent.press(view.getByRole('radio', { name: /Referencia original/ }));
   fireEvent.press(view.getByText('Guardar registro'));

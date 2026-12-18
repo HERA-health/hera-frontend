@@ -19,7 +19,7 @@ const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
 let mockRoute: {
   name: string;
-  params?: { id?: string; specialistId?: string };
+  params?: { id?: string; specialistId?: string; continuityId?: string; view?: 'advice' | 'changes' };
 };
 let mockAdmin = false;
 jest.mock('@react-navigation/native', () => ({
@@ -78,6 +78,24 @@ beforeEach(() => {
       labels: {},
       steps: [],
     });
+});
+
+test('la bandeja de cambios no mezcla el formulario general de orientación', async () => {
+  mockRoute.params = { view: 'changes' };
+  render(<MatchingAdviceScreen />);
+  expect(await screen.findByText('Sin casos en esta vista.')).toBeTruthy();
+  expect(screen.queryByText('Enviar solicitud al equipo')).toBeNull();
+  expect(listAdvice).not.toHaveBeenCalled();
+});
+
+test('la ayuda de un cambio abre su formulario y conserva la solicitud al volver', async () => {
+  mockRoute.params = { continuityId: 'case-1', view: 'advice' };
+  render(<MatchingAdviceScreen />);
+  expect(await screen.findByLabelText('Cuéntanos qué necesitas')).toBeTruthy();
+  expect(screen.queryByText('Cambio de profesional')).toBeNull();
+  expect(listAdvice).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('Volver a mi solicitud de cambio'));
+  expect(mockNavigate).toHaveBeenCalledWith('MatchingAdvice', { continuityId: 'case-1' });
 });
 
 test('a direct link can recover a request outside the first page', async () => {
