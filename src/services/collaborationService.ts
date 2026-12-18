@@ -101,7 +101,7 @@ export interface NetworkMetricRow {
   role: 'ORIGIN' | 'RECIPIENT'; month: string | null; patients: number; active: number; finished: number; sessions: number;
   generatedCents: number; includedCents: number; settledCents: number; recipientCents: number | null;
 }
-export interface NetworkMetrics { cases?:Array<NetworkMetricRow & {referralId:string;startedAt:string;patientName?:string}>;partners: Array<{id: string; name: string}>; totals: NetworkMetricRow[]; months: NetworkMetricRow[]; byPartner?: NetworkMetricRow[] }
+export interface NetworkMetrics { cases?:Array<NetworkMetricRow & {referralId:string;startedAt:string;patientName?:string}>;partners: Array<{id: string; name: string}>; totals: NetworkMetricRow[]; months: NetworkMetricRow[]; byPartner?: NetworkMetricRow[]; partnerMonths?: NetworkMetricRow[] }
 export const getNetworkMetrics = async (params: Record<string, string | undefined>) => (await api.get<NetworkMetrics>('/collaborations/statistics', { params })).data;
 export const getConfiguration = async (): Promise<Array<{ territory: string; professions: string[]; templateId: string; contractText: string; accrualPolicy?: AccrualPolicy }>> => (await api.get('/collaborations/configuration')).data;
 

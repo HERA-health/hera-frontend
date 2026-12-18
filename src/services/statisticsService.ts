@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { api } from './api';
 import { getErrorMessage } from '../constants/errors';
 
-export type StatisticsPeriod = { period: 'month'; year: number; month: number } | { period: 'year'; year: number };
+export type StatisticsPeriod = { period: 'month' | 'quarter' | 'sixMonths'; year: number; month: number } | { period: 'year'; year: number };
 const count = z.number().int().nonnegative();
 const kpis = z.object({ income: z.number(), completed: count, newPatients: count, activePatients: count, attendedPatients: count }).strict();
 export const statisticsSchema = z.object({
-  period: z.object({ period: z.enum(['month', 'year']), year: z.number().int(), month: z.number().int().min(1).max(12).optional(),
+  period: z.object({ period: z.enum(['month', 'quarter', 'sixMonths', 'year']), year: z.number().int(), month: z.number().int().min(1).max(12).optional(),
     timeZone: z.literal('Europe/Madrid'), start: z.iso.datetime(), end: z.iso.datetime(), previousStart: z.iso.datetime(), previousEnd: z.iso.datetime(),
     inProgress: z.boolean(), generatedAt: z.iso.datetime(), currentYear: z.number().int() }).strict(),
   current: kpis, previous: kpis,

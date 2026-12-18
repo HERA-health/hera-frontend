@@ -1,3 +1,5 @@
+import { PeriodBars } from './PeriodBars';
+import { billingMetricComparison } from '../../../screens/professional/utils/billingMetricComparison';
 import type { AppNavigationProp } from '../../../constants/types';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
@@ -16,7 +18,6 @@ import {
   WorkflowColumns,
   WorkflowHeading,
   WorkflowHint,
-  WorkflowMetric,
   workflow,
 } from '../../../screens/referrals/WorkflowUI';
 import { DistributionChart, integerChartAxis, Legend, Meter, money } from './StatisticsCharts';
@@ -35,7 +36,7 @@ function OriginTrend({ data, activity }: { data: OriginBreakdown; activity: bool
   const colors = {
     own: theme.secondaryDark,
     directory: theme.primary,
-    referrals: theme.warning,
+    referrals: theme.agendaProvenance.referral.border,
     other: theme.textMuted,
   };
   const series = (Object.keys(labels) as Origin[])
@@ -117,11 +118,15 @@ export function OriginActivityPanel({
   period,
   activity,
   summary,
+  previousSummary,
+  compare = true,
   compact = false,
 }: {
   period: StatisticsPeriod;
   activity: boolean;
   summary?: StatisticsData['current'];
+  previousSummary?: StatisticsData['previous'];
+  compare?: boolean;
   compact?: boolean;
 }) {
   const { theme } = useTheme();
@@ -156,7 +161,7 @@ export function OriginActivityPanel({
   const colors = {
     own: theme.secondaryDark,
     directory: theme.primary,
-    referrals: theme.warning,
+    referrals: theme.agendaProvenance.referral.border,
     other: theme.textMuted,
   };
   const groups = (Object.keys(labels) as Origin[])
@@ -174,9 +179,19 @@ export function OriginActivityPanel({
     });
   const sum = (field: 'income' | 'sessions' | 'patients') =>
     groups.reduce((total, row) => total + row[field], 0);
-  const previous = data.rows
-    .filter((row) => row.bucket === 'previous')
-    .reduce((n, row) => n + (activity ? row.sessions : row.income), 0);
+  const before = data.rows.filter(row => row.bucket === 'previous');
+  const previous = before.reduce((n, row) => n + (activity ? row.sessions : row.income), 0);
+  const metric = (label: string, value: number, prior: number | undefined, color: string, monetary = false) => {
+    const change = compare && prior !== undefined ? billingMetricComparison(value, prior) : '';
+    return <ReferralCard key={label} style={{flexGrow: 1, flexBasis: 144, minWidth: 0, padding: 14, gap: 6}}>
+      <Text style={{fontFamily:theme.fontSansMedium, fontSize:13, color:theme.textPrimary}}>{label}</Text>
+      <View style={workflow.actions}>
+        <Text style={{fontFamily:theme.fontSansBold, fontSize:21, color}}>{monetary ? money(value) : value}</Text>
+        {!!change && <Text style={{fontFamily:theme.fontSansMedium, fontSize:11,
+          color:change.startsWith('−') ? theme.error : change.startsWith('+') ? theme.success : theme.textSecondary}}>{change}</Text>}
+      </View>
+    </ReferralCard>;
+  };
   const amount = activity ? 'patients' : 'income';
   const total = sum(amount);
   const modalities = [
@@ -193,18 +208,46 @@ export function OriginActivityPanel({
       color={theme.secondaryDark}
     />
   ));
+  const sessions = <ReferralCard>
+    <WorkflowHeading title="Sesiones por origen" />
+    <PeriodBars stacked buckets={data.buckets} series={groups.map(g => ({
+      label: g.label, color: g.color,
+      values: data.buckets.map(key => data.rows.find(r => r.origin === g.origin && r.bucket === key)?.sessions ?? 0),
+    }))} />
+  </ReferralCard>;
+  const distribution = <DistributionChart
+    items={groups.map(g => ({ ...g, count: g[amount] }))}
+    total={total} monetary={!activity} unit={activity ? 'pacientes' : 'cobros netos'} detail="del periodo"
+    empty={activity ? 'Sin pacientes atendidos en el periodo.' : 'Saldo de cobros del periodo igual a cero.'}
+  />;
   if (compact)
     return (
+      <>
       <WorkflowColumns primaryWeight={1.6}>
         <ReferralCard>
           <WorkflowHeading title="Evolución de ingresos por origen" />
           <OriginTrend data={data} activity={false} />
         </ReferralCard>
         <ReferralCard>
+          <WorkflowHeading title="Ingresos por origen" />
+          {distribution}
+        </ReferralCard>
+      </WorkflowColumns>
+      <WorkflowColumns primaryWeight={1.3}>
+        {sessions}
+        {summary && <ReferralCard>
+          <WorkflowHeading title="Pacientes nuevos y recurrentes" />
+          <DistributionChart total={summary.attendedPatients} items={[
+            {label:'Nuevos', count:summary.newPatients, color:theme.primary},
+            {label:'Recurrentes', count:summary.attendedPatients - summary.newPatients, color:theme.agendaProvenance.referral.border},
+          ]} unit="pacientes" detail="atendidos" empty="Sin pacientes atendidos en el periodo." />
+        </ReferralCard>}
+        <ReferralCard>
           <WorkflowHeading title="Actividad por tipo de sesión" />
           {modalityMeters}
         </ReferralCard>
       </WorkflowColumns>
+      </>
     );
   return (
     <View style={{ gap: 16 }}>
@@ -216,32 +259,15 @@ export function OriginActivityPanel({
             : 'Cobros de pacientes y devoluciones del periodo, agrupados por procedencia.'
         }
       />
-      <View style={workflow.inline}>
-        <WorkflowMetric
-          label={activity ? 'Sesiones realizadas' : 'Total cobrado'}
-          value={activity ? sum('sessions') : money(total)}
-          icon="stats-chart-outline"
-        />
-        {activity && summary ? (
-          <>
-            <WorkflowMetric
-              label="Pacientes atendidos"
-              value={summary.attendedPatients}
-              icon="people-outline"
-            />
-            <WorkflowMetric label="Ingresos cobrados" value={money(summary.income)} icon="wallet-outline" />
-            <WorkflowMetric label="Pacientes nuevos" value={summary.newPatients} icon="person-add-outline" />
-            <WorkflowMetric label="Pacientes activos" value={summary.activePatients} icon="pulse-outline" />
-          </>
-        ) : (
-          groups.map((g) => (
-            <WorkflowMetric key={g.origin} label={g.label} value={money(g.income)} icon="people-outline" />
-          ))
-        )}
+      <View style={[workflow.actions, {alignItems: 'stretch'}]}>
+        {metric(activity ? 'Sesiones realizadas' : 'Total cobrado', activity ? sum('sessions') : total, previous, theme.textPrimary, !activity)}
+        {activity ? summary && <>
+          {metric('Pacientes atendidos', summary.attendedPatients, previousSummary?.attendedPatients, theme.secondaryDark)}
+          {metric('Ingresos cobrados', summary.income, previousSummary?.income, theme.secondaryDark, true)}
+          {metric('Pacientes nuevos', summary.newPatients, previousSummary?.newPatients, theme.secondaryDark)}
+          {metric('Pacientes recurrentes', summary.attendedPatients - summary.newPatients, previousSummary && previousSummary.attendedPatients - previousSummary.newPatients, theme.secondaryDark)}
+        </> : groups.map(g => metric(g.label, g.income, before.find(r => r.origin === g.origin)?.income ?? 0, g.color, true))}
       </View>
-      <WorkflowHint>
-        Periodo anterior · {activity ? previous + ' sesiones' : money(previous) + ' cobrados'}
-      </WorkflowHint>
       <WorkflowColumns primaryWeight={1.6}>
         <ReferralCard>
           <WorkflowHeading
@@ -251,53 +277,40 @@ export function OriginActivityPanel({
         </ReferralCard>
         <ReferralCard>
           <WorkflowHeading title={activity ? 'Pacientes por origen' : 'Distribución de ingresos'} />
-          <DistributionChart
-            items={groups.map((g) => ({ ...g, count: g[amount] }))}
-            total={total}
-            monetary={!activity}
-            unit={activity ? 'pacientes' : 'cobros netos'}
-            detail="del periodo"
-            empty={
-              activity
-                ? 'Sin pacientes atendidos en el periodo.'
-                : 'Saldo de cobros del periodo igual a cero.'
-            }
-          />
+          {distribution}
         </ReferralCard>
       </WorkflowColumns>
-      <WorkflowColumns primaryWeight={1.45}>
+      <WorkflowColumns primaryWeight={1.25}>
+        {!activity && sessions}
+        {!activity && <ReferralCard>
+          <WorkflowHeading title="Pacientes por origen" />
+          <DistributionChart items={groups.map(g => ({...g, count: g.patients}))} total={sum('patients')}
+            unit="pacientes" detail="atendidos" empty="Sin pacientes atendidos en el periodo." />
+        </ReferralCard>}
         <ReferralCard>
           <WorkflowHeading title="Detalle por origen" />
-          <View style={workflow.footer}>
-            <WorkflowHint>Procedencia</WorkflowHint>
-            <WorkflowHint>Pacientes · Sesiones · Cobros</WorkflowHint>
+          <View style={{flexDirection:'row', gap:4, alignItems:'center'}}>
+            {['Origen','Pacientes','Sesiones','Cobros'].map((col,i) => <Text key={col} style={{
+              flex:i === 0 ? 1.5 : 1, textAlign:i === 0 ? 'left' : 'right', fontSize:12,
+              fontFamily:theme.fontSansMedium, color:theme.textSecondary,
+            }}>{col}</Text>)}
           </View>
           {groups.map((g) => (
             <View
               key={g.origin}
-              style={[workflow.footer, { borderTopWidth: 1, borderColor: theme.borderLight, paddingTop: 8 }]}
+              style={{flexDirection:'row',alignItems:'center',gap:4,borderTopWidth:1,borderColor:theme.borderLight,paddingTop:10}}
             >
-              <Text style={{ fontFamily: theme.fontSansSemiBold, color: theme.textPrimary }}>{g.label}</Text>
-              <WorkflowHint>
-                {g.patients} · {g.sessions} · {money(g.income)}
-              </WorkflowHint>
+              {[g.label,g.patients,g.sessions,money(g.income)].map((value,i) => <Text key={i} style={{
+                fontFamily:i === 0 ? theme.fontSansSemiBold : theme.fontSansMedium, color:i === 0 ? g.color : theme.textPrimary,
+                flex:i === 0 ? 1.5 : 1, fontSize:13, textAlign:i === 0 ? 'left' : 'right',
+              }}>{value}</Text>)}
             </View>
           ))}
         </ReferralCard>
-        <ReferralCard>
-          <WorkflowHeading title={activity ? 'Actividad por tipo de sesión' : 'Sesiones por origen'} />
-          {activity
-            ? modalityMeters
-            : groups.map((g) => (
-                <Meter
-                  key={g.origin}
-                  label={g.label}
-                  count={g.sessions}
-                  max={sum('sessions')}
-                  color={g.color}
-                />
-              ))}
-        </ReferralCard>
+        {activity && <ReferralCard>
+          <WorkflowHeading title="Actividad por tipo de sesión" />
+          {modalityMeters}
+        </ReferralCard>}
       </WorkflowColumns>
       {activity && (
         <ReferralCard>

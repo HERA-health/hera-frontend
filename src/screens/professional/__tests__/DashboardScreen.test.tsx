@@ -64,6 +64,27 @@ it('renders all planned blocks and preserves secondary information', async () =>
   expect(view.getByText('1 de octubre · 80,00 € cobrados · 2 sesiones completadas')).toBeTruthy();
 });
 
+it('uses calendar quarters, a rolling six-month window and identical network boundaries', async () => {
+  jest.mocked(getNetworkMetrics).mockResolvedValue({ partners: [], totals: [], months: [] });
+  const view = render(<DashboardScreen />);
+  await view.findByText('Ingresos cobrados');
+  fireEvent.press(view.getByLabelText('Vista trimestral'));
+  await view.findByText('Ingresos cobrados');
+  const quarter = jest.mocked(getStatistics).mock.calls[1][0];
+  expect(quarter.period).toBe('quarter');
+  expect(quarter.period !== 'year' && [1, 4, 7, 10].includes(quarter.month)).toBe(true);
+  fireEvent.press(view.getByLabelText('Últimos seis meses'));
+  await view.findByText('Ingresos cobrados');
+  const rolling = jest.mocked(getStatistics).mock.calls[2][0];
+  if (rolling.period !== 'sixMonths') throw Error('Se esperaba un intervalo de seis meses');
+  fireEvent.press(view.getByLabelText('Ver estadísticas de la red profesional'));
+  await waitFor(() => expect(getNetworkMetrics).toHaveBeenCalledWith(expect.objectContaining({
+    from: new Date(Date.UTC(rolling.year,rolling.month - 6,1)).toISOString().slice(0,7),
+    until: new Date(Date.UTC(rolling.year,rolling.month - 1,1)).toISOString().slice(0,7),
+    comparePartners:'1',
+  })));
+});
+
 it('opens network statistics for the selected period independently of the general indicators', async () => {
   jest.mocked(getNetworkMetrics).mockResolvedValue({partners:[],totals:[],months:[]});
   const view = render(<DashboardScreen />);

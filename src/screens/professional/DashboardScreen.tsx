@@ -53,6 +53,7 @@ export function DashboardScreen() {
   const [availableWidth, setAvailableWidth] = useState(0);
   const today = currentStatisticsMonth();
   const [period, setPeriod] = useState<StatisticsPeriod>({ period: 'month', ...today });
+  const [compare, setCompare] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(today.month);
   const [data, setData] = useState<StatisticsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,11 +93,22 @@ export function DashboardScreen() {
   const changePeriod = (next: StatisticsPeriod) => {
     request.current++;
     setData(null); setLoading(true); setError(null); setPeriod(next);
-    if (next.period === 'month') setSelectedMonth(next.month);
   };
-  const changeYear = (year: number) => changePeriod(period.period === 'month'
-    ? { period: 'month', year, month: Math.min(period.month, year === today.year ? today.month : 12) } : { period: 'year', year });
-  const periodLabel = period.period === 'month' ? `${MONTHS[period.month - 1]} ${period.year}` : String(period.year);
+  const lastMonth = (year: number) => Math.min(selectedMonth, year === today.year ? today.month : 12);
+  const quarterStart = (month: number) => 1 + 3 * Math.floor((month - 1) / 3);
+  const selectPeriod = (mode: StatisticsPeriod['period'], year = period.year, month = lastMonth(year)) => {
+    if (mode === 'year') return changePeriod({ period: mode, year });
+    setSelectedMonth(month);
+    changePeriod({ period: mode, year, month: mode === 'quarter' ? quarterStart(month) : month });
+  };
+  const changeYear = (year: number) => selectPeriod(period.period, year);
+  const first = period.period === 'year' ? 1 : period.month - (period.period === 'sixMonths' ? 5 : 0);
+  const last = period.period === 'year' ? 12 : period.month + (period.period === 'quarter' ? 2 : 0);
+  const monthKey = (month: number) => new Date(Date.UTC(period.year, month - 1, 1)).toISOString().slice(0, 7);
+  const from = monthKey(first), until = monthKey(last);
+  const shortMonth = (key: string) => MONTHS[Number(key.slice(5)) - 1].slice(0, 3) + ' ' + key.slice(0, 4);
+  const periodLabel = period.period === 'month' ? `${MONTHS[period.month - 1]} ${period.year}` :
+    period.period === 'year' ? String(period.year) : shortMonth(from) + ' - ' + shortMonth(until);
   const kpiItems: Array<{ key: keyof StatisticsData['current']; label: string; helper: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
     { key: 'income', label: 'Ingresos cobrados', helper: 'Cobros menos devoluciones', icon: 'wallet-outline' },
     { key: 'completed', label: 'Sesiones completadas', helper: 'Sesiones atendidas', icon: 'calendar-outline' },
@@ -115,25 +127,41 @@ export function DashboardScreen() {
             <Control label="Año siguiente" disabled={period.year >= today.year} onPress={() => changeYear(period.year + 1)}><Ionicons name="chevron-forward" size={16} color={theme.textPrimary} /></Control>
           </View>
           <View style={[styles.controlGroup, styles.segment]}>
-            <Control label="Vista mensual" selected={period.period === 'month'} onPress={() => changePeriod({ period: 'month', year: period.year, month: Math.min(selectedMonth, period.year === today.year ? today.month : 12) })}>Mes</Control>
-            <Control label="Vista anual" selected={period.period === 'year'} onPress={() => changePeriod({ period: 'year', year: period.year })}>Año</Control>
+            <Control label="Vista mensual" selected={period.period === 'month'} onPress={() => selectPeriod('month')}>Mes</Control>
+            <Control label="Vista trimestral" selected={period.period === 'quarter'} onPress={() => selectPeriod('quarter')}>Trimestre</Control>
+            <Control label="Últimos seis meses" selected={period.period === 'sixMonths'} onPress={() => selectPeriod('sixMonths', today.year, today.month)}>6 meses</Control>
+            <Control label="Vista anual" selected={period.period === 'year'} onPress={() => selectPeriod('year')}>Año</Control>
           </View>
-          {period.period === 'month' && <View style={{ minWidth: 134, ...(!medium && { width: '100%' as const }) }}><SimpleDropdown key={availableWidth} compact presentation="portal" keyboardNavigation accessibilityLabel="Mes de las estadísticas"
-            optionsMinWidth={220} optionsAlign="right" maxHeight={300}
-            options={MONTHS.map((label, i) => ({ label, value: i + 1 })).filter(option => period.year < today.year || option.value <= today.month)}
-            value={period.month} onSelect={month => changePeriod({ period: 'month', year: period.year, month })} /></View>}
+          {period.period !== 'year' && <View style={{ minWidth: period.period === 'month' ? 134 : 176, ...(!medium && { width: '100%' as const }) }}>
+            <SimpleDropdown key={availableWidth} compact presentation="portal" keyboardNavigation
+              accessibilityLabel={period.period === 'quarter' ? 'Trimestre de las estadísticas' : period.period === 'sixMonths' ? 'Mes final de los seis meses' : 'Mes de las estadísticas'}
+              optionsMinWidth={220} optionsAlign="right" maxHeight={300}
+              options={MONTHS.map((name, i) => ({
+                label: period.period === 'quarter' ? name.slice(0, 3) + ' - ' + MONTHS[(i + 2) % 12].slice(0, 3)
+                  : period.period === 'sixMonths' ? 'Hasta ' + name.toLowerCase() : name, value: i + 1,
+              })).filter(option => (period.period !== 'quarter' || option.value % 3 === 1) && (period.year < today.year || option.value <= today.month))}
+              value={period.month} onSelect={month => selectPeriod(period.period, period.year, month)} />
+          </View>}
         </View>
       </View>
       <WorkflowTabs value={view} onSelect={setView} options={[
-        {value:'general',label:'General',accessibilityLabel:'Ver estadísticas generales'},
+        {value:'general',label:'Resumen general',icon:'stats-chart-outline',accessibilityLabel:'Ver estadísticas generales'},
         {value:'origins',label:'Origen de ingresos',icon:'pie-chart-outline'},{value:'activity',label:'Actividad de la consulta',icon:'pulse-outline'},
-        {value:'network',label:'Red profesional',accessibilityLabel:'Ver estadísticas de la red profesional'},
+        {value:'network',label:'Red profesional',icon:'people-outline',accessibilityLabel:'Ver estadísticas de la red profesional'},
       ]} />
-      {view==='origins' || view==='activity' ? <OriginActivityPanel key={view} period={period} activity={view==='activity'} summary={visible?.current} /> : view === 'network' ? <NetworkStatistics dashboard expanded from={String(period.year) + '-' + (period.period === 'month' ? String(period.month).padStart(2,'0') : '01')} until={String(period.year) + '-' + (period.period === 'month' ? String(period.month).padStart(2,'0') : '12')} /> : <>
       <View style={styles.periodLine}>
-        <Text style={styles.periodLabel}>{periodLabel}{visible?.period.inProgress ? ' · En curso' : ''}</Text>
-        <Text style={styles.caption}>Comparación con el {period.period === 'month' ? 'mes' : 'año'} anterior completo</Text>
+        <Text style={styles.periodLabel}>{periodLabel}{visible?.period.inProgress ? ' · En curso' : ''}
+          {compare && view !== 'network' && (first === last ? ' · Frente a ' + shortMonth(monthKey(first - 1))
+            : ' · Frente a ' + shortMonth(monthKey(first - (last - first + 1))) + ' - ' + shortMonth(monthKey(first - 1)))}
+        </Text>
+        {view !== 'network' && <View style={styles.controlGroup}>
+          <Text style={styles.caption}>Comparar con  </Text>
+          <View style={{ minWidth: 168 }}><SimpleDropdown compact presentation="portal" keyboardNavigation accessibilityLabel="Comparar con"
+            optionsAlign="right" options={[{value:'previous',label:'Período anterior'},{value:'none',label:'Sin comparación'}]}
+            value={compare ? 'previous' : 'none'} onSelect={value => setCompare(value === 'previous')} /></View>
+        </View>}
       </View>
+      {view==='origins' || view==='activity' ? <OriginActivityPanel key={view} period={period} activity={view==='activity'} summary={visible?.current} previousSummary={visible?.previous} compare={compare} /> : view === 'network' ? <NetworkStatistics dashboard expanded from={from} until={until} chartMonths={visible?.series.map(row => row.key.slice(0, 7))} /> : <>
       {loading && <View accessibilityRole="progressbar" accessibilityLabel="Cargando estadísticas" style={styles.message}><ActivityIndicator color={theme.primary} /><Text style={styles.subtitle}>Preparando tu resumen…</Text></View>}
       {error && <View style={styles.message}><Ionicons name="alert-circle-outline" size={28} color={theme.error} /><Text accessibilityRole="alert" style={styles.subtitle}>{error}</Text><Control label="Reintentar estadísticas" selected onPress={() => { void load(); }}>Reintentar</Control></View>}
       {visible && <>
@@ -145,15 +173,15 @@ export function DashboardScreen() {
               <View style={styles.kpiHeading}><View style={styles.iconBox}><Ionicons name={item.icon} size={18} color={theme.secondaryDark} /></View><Text style={styles.kpiLabel}>{item.label}</Text></View>
               <View style={styles.kpiNumbers}>
               <Text style={styles.kpiValue} adjustsFontSizeToFit numberOfLines={1}>{item.key === 'income' ? money(visible.current.income) : visible.current[item.key].toLocaleString('es-ES')}</Text>
-              <View style={[styles.comparison, { backgroundColor: up ? theme.successBg : down ? theme.errorBg : theme.surfaceMuted }]}>
+              {compare && <View style={[styles.comparison, { backgroundColor: up ? theme.successBg : down ? theme.errorBg : theme.surfaceMuted }]}>
                 <Text style={{ fontFamily: theme.fontSansMedium, fontSize: 11, color: up ? theme.success : down ? theme.error : theme.textSecondary }}>{up ? '↗ ' : down ? '↘ ' : ''}{comparison}</Text>
-              </View>
+              </View>}
               </View>
               <Text style={styles.caption}>{item.helper}</Text>
             </View>;
           })}</View>
         </TourTarget>
-        <OriginActivityPanel period={period} activity={false} compact />
+        <OriginActivityPanel period={period} activity={false} compact summary={visible.current} />
         <View style={styles.mainRow}>
           <View style={{ width: wide ? '45%' : '100%', flexGrow: 1 }}>
             <TourTarget id="professional.dashboard.income-chart" fill style={{ width: '100%', flex: 1 }}><View style={{ flex: 1 }}><Panel title="Ingresos y sesiones" subtitle={period.period === 'month' ? 'Evolución diaria' : 'Evolución mensual'}><StatisticsTimeChart key={`${periodLabel}-income`} data={visible} kind="income" /></Panel></View></TourTarget>

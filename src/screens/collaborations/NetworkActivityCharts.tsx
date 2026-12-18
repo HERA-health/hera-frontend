@@ -40,6 +40,7 @@ export function CommissionTrend({
 }
 export function MonthlyTrend({
   points: input,
+  secondColor,
   labels,
   monetary,
   description,
@@ -48,6 +49,7 @@ export function MonthlyTrend({
   labels: [string, string];
   monetary: boolean;
   description: string;
+  secondColor?: string;
 }) {
   const { theme } = useTheme();
   const [width, setWidth] = useState(360);
@@ -58,7 +60,7 @@ export function MonthlyTrend({
   const span = dateIndex(points[points.length - 1].month) - first;
   const series = [
     { key: 'first', label: labels[0], color: theme.primary },
-    { key: 'second', label: labels[1], color: theme.warning },
+    { key: 'second', label: labels[1], color: secondColor ?? theme.warning },
   ] as const;
   const axis = integerChartAxis(points.flatMap((p) => [p.first, p.second]));
   const left = 57,

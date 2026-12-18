@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { getNetworkMetrics, type NetworkMetrics } from '../../services/collaborationService';
 import { ReferralCard as Card, ReferralText as Text, money, styles } from '../referrals/ReferralElements';
 import { CommissionSplit, CommissionTrend, MonthlyTrend } from './NetworkActivityCharts';
+import { PeriodBars } from '../../components/professional/statistics/PeriodBars';
 import { DistributionChart, Legend } from '../../components/professional/statistics/StatisticsCharts';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
@@ -23,6 +24,7 @@ import {
 
 interface Props {
   dashboard?: boolean;
+  chartMonths?: string[];
   accounting?: boolean;
   periodId?: string;
   collaboratorId?: string;
@@ -45,36 +47,61 @@ function CaseLink({ id }: { id: string }) {
 
 function NetworkOverview({
   data,
+  chartMonths,
   selectPartner,
 }: {
   data: NetworkMetrics;
+  chartMonths?: string[];
   selectPartner: (id: string) => void;
 }) {
   const { theme } = useTheme();
   const received = data.totals.find((r) => r.role === 'RECIPIENT')?.recipientCents;
   const sent = data.totals.find((r) => r.role === 'ORIGIN')?.generatedCents ?? 0;
-  const dates = [...new Set(data.months.flatMap((m) => (m.month ? [m.month] : [])))];
-  const points = dates.map((month) => ({
-    month,
-    first: (data.months.find((m) => m.month === month && m.role === 'RECIPIENT')?.recipientCents ?? 0) / 100,
-    second: (data.months.find((m) => m.month === month && m.role === 'ORIGIN')?.generatedCents ?? 0) / 100,
-  }));
+  const [measure, setMeasure] = useState<'income' | 'sessions' | 'patients'>('income');
+  const monetary = measure === 'income';
+  const dates = [...new Set([...(chartMonths ?? []), ...data.months.flatMap(m => m.month ? [m.month] : [])])].sort();
+  const amount = (row: NetworkMetrics['months'][number]) => measure === 'income'
+    ? (row.role === 'ORIGIN' ? row.generatedCents : (row.recipientCents ?? 0)) / 100
+    : row[measure];
+  const points = dates.map(month => {
+    const rows = data.months.filter(m => m.month === month);
+    const received = rows.find(m => m.role === 'RECIPIENT');
+    const sent = rows.find(m => m.role === 'ORIGIN');
+    return { month, first: received ? amount(received) : 0, second: sent ? amount(sent) : 0 };
+  });
   const unknown =
     received === null || data.months.some((m) => m.role === 'RECIPIENT' && m.recipientCents === null);
   const rows = data.byPartner ?? [];
+  const colors = [theme.primary, theme.agendaProvenance.referral.border, theme.agendaProvenance.own.border, theme.warning];
+  const comparison = data.partners.flatMap(partner => {
+    const matching = data.partnerMonths?.filter(row => row.partnerId === partner.id) ?? [];
+    if (!matching.length) return [];
+    const values = dates.map(month => matching.filter(row => row.month === month).reduce((sum, row) => sum + amount(row), 0));
+    const total = rows.filter(r => r.partnerId === partner.id).reduce((sum, row) => sum + amount(row), 0);
+    return [{
+      label: partner.name, values, total,
+    }];
+  }).sort((a,b) => b.total - a.total);
+  const measures = [
+    {value:'income',label:'Ingresos'}, {value:'patients',label:'Pacientes'}, {value:'sessions',label:'Sesiones'},
+  ] as const;
+  const label = measures.find(m => m.value === measure)?.label ?? '';
+
   return (
     <>
       <WorkflowColumns primaryWeight={1.5}>
         <Card>
           <WorkflowHeading title="Evolución de la red profesional" />
-          {unknown ? (
+          <WorkflowTabs value={measure} options={measures} onSelect={setMeasure} />
+          {monetary && unknown ? (
             <WorkflowHint>Parte de los importes históricos por atención está sin desglosar.</WorkflowHint>
           ) : (
             <MonthlyTrend
               points={points}
               labels={['Por pacientes recibidos', 'Por derivaciones enviadas']}
-              monetary
-              description="Ingresos de la red por atención y por derivación"
+              secondColor={theme.agendaProvenance.referral.border}
+              monetary={monetary}
+              description={label + ' de la red por atención y por derivación'}
             />
           )}
         </Card>
@@ -88,7 +115,7 @@ function NetworkOverview({
               total={(sent + (received ?? 0)) / 100}
               items={[
                 { label: 'Por atención', count: (received ?? 0) / 100, color: theme.primary },
-                { label: 'Por derivación', count: sent / 100, color: theme.secondaryDark },
+                { label: 'Por derivación', count: sent / 100, color: theme.agendaProvenance.referral.border },
               ]}
               unit="ingresos"
               detail="de la red"
@@ -98,6 +125,7 @@ function NetworkOverview({
         </Card>
       </WorkflowColumns>
       {rows.length > 0 && (
+        <WorkflowColumns primaryWeight={1.16}>
         <Card>
           <WorkflowHeading title="Rendimiento por colaborador" />
           {rows.map((r) => (
@@ -112,7 +140,7 @@ function NetworkOverview({
                 </WorkflowHint>
               </View>
               <WorkflowHint>
-                {r.patients} pacientes · {r.sessions} sesiones
+                {r.patients} {r.patients === 1 ? 'paciente' : 'pacientes'} · {r.sessions} {r.sessions === 1 ? 'sesión' : 'sesiones'}
               </WorkflowHint>
               <Text>
                 {r.role === 'ORIGIN'
@@ -129,6 +157,13 @@ function NetworkOverview({
             </View>
           ))}
         </Card>
+        {comparison.length > 0 && <Card>
+          <WorkflowHeading title="Comparativa de colaboradores" subtitle={label + (comparison.length > colors.length ? ' · Primeros cuatro del período' : ' por mes')} />
+          {monetary && unknown ? <WorkflowHint>Hay importes sin desglosar. Selecciona pacientes o sesiones.</WorkflowHint> :
+            <PeriodBars buckets={dates} monetary={monetary}
+              series={comparison.slice(0, colors.length).map((s, i) => ({...s, color:colors[i]}))} />}
+        </Card>}
+        </WorkflowColumns>
       )}
     </>
   );
@@ -136,6 +171,7 @@ function NetworkOverview({
 
 export function NetworkStatistics({
   dashboard = false,
+  chartMonths,
   accounting = false,
   periodId,
   collaboratorId,
@@ -167,6 +203,7 @@ export function NetworkStatistics({
     setLoading(true);
     setError('');
     void getNetworkMetrics({
+      comparePartners: dashboard && from && until ? '1' : undefined,
       detail: dashboard || collaboratorId || agreementId ? '1' : undefined,
       collaboratorId: collaboratorId || partner || undefined,
       agreementId,
@@ -218,10 +255,10 @@ export function NetworkStatistics({
         Ver actividad de la red profesional
       </Button>
     );
-  const Panel = embedded ? React.Fragment : Card;
+  const Panel = embedded || dashboard ? React.Fragment : Card;
   return (
     <Panel>
-      {!embedded && <WorkflowHeading title="Actividad de la red profesional" />}
+      {!embedded && !dashboard && <WorkflowHeading title="Actividad de la red profesional" />}
       <View style={workflow.filterbar}>
         {!collaboratorId && !agreementId && !referralId && data?.partners.length ? (
           <View style={workflow.filterItem}>
@@ -334,7 +371,7 @@ export function NetworkStatistics({
           <Button onPress={() => setAttempt((n) => n + 1)}>Reintentar</Button>
         </>
       ) : data?.totals.length && dashboard && role === 'ALL' ? (
-        <NetworkOverview data={data} selectPartner={setPartner} />
+        <NetworkOverview data={data} chartMonths={chartMonths} selectPartner={setPartner} />
       ) : data?.totals.length ? (
         !data.totals.some((row) => role === 'ALL' || row.role === role) ? (
           <WorkflowHint>No hay actividad en este sentido para los filtros seleccionados.</WorkflowHint>
@@ -349,6 +386,8 @@ export function NetworkStatistics({
                 .filter((p) => p.role === row.role && p.partnerId)
                 .sort((a, b) => b.generatedCents - a.generatedCents);
               const referralActivity = dashboard && role === 'ORIGIN';
+              const buckets = referralActivity && chartMonths?.length
+                ? [...new Set(chartMonths)] : months.flatMap(m => m.month ? [m.month] : []);
               const peak = Math.max(1, ...ranking.map((p) => Math.max(p.patients, p.sessions)));
               return (
                 <View key={row.role} style={{ gap: 14 }}>
@@ -432,7 +471,12 @@ export function NetworkStatistics({
                           referralActivity ? 'Evolución de derivaciones y sesiones' : 'Evolución mensual'
                         }
                       />
-                      <CommissionTrend months={months} activity={referralActivity} />
+                      {referralActivity ? <PeriodBars
+                        buckets={buckets}
+                        series={[
+                          {label:'Pacientes derivados',color:theme.secondary,values:buckets.map(key => months.find(m => m.month === key)?.patients ?? 0)},
+                          {label:'Sesiones realizadas',color:theme.secondaryDark,values:buckets.map(key => months.find(m => m.month === key)?.sessions ?? 0)},
+                        ]} /> : <CommissionTrend months={months} />}
                       {months.map((m) => (
                         <View
                           key={m.month}

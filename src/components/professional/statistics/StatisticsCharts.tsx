@@ -49,8 +49,8 @@ export function StatisticsTimeChart({ data, kind }: { data: StatisticsData; kind
   const x = (index: number) => left + step * (index + 0.5);
   const line = (values: number[], scale: (v: number) => number) => values.map((v, i) => `${i ? 'L' : 'M'} ${x(i)} ${scale(v)}`).join(' ');
   const active = rows.find(row => row.key === selected);
-  const label = (key: string) => data.period.period === 'year' ? MONTHS[Number(key.slice(5, 7)) - 1].slice(0, 3) : String(Number(key.slice(8, 10)));
-  const fullLabel = (key: string) => data.period.period === 'year' ? `${MONTHS[Number(key.slice(5, 7)) - 1]} ${data.period.year}` : `${Number(key.slice(8, 10))} de ${MONTHS[Number(key.slice(5, 7)) - 1].toLowerCase()}`;
+  const label = (key: string) => data.period.period !== 'month' ? MONTHS[Number(key.slice(5, 7)) - 1].slice(0, 3) : String(Number(key.slice(8, 10)));
+  const fullLabel = (key: string) => data.period.period !== 'month' ? `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}` : `${Number(key.slice(8, 10))} de ${MONTHS[Number(key.slice(5, 7)) - 1].toLowerCase()}`;
   const details = (row: StatisticsData['series'][number]) => income ? `${money(row.income)} cobrados · ${row.completed} sesiones completadas` : `${row.newPatients} nuevos · ${row.recurrentPatients} recurrentes`;
   const allZero = [...firstValues, ...secondValues].every(v => v === 0);
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%' }}>
@@ -101,7 +101,7 @@ export function OriginChart({ data }: { data: StatisticsData }) {
   const items = [
     { label: 'Directorio HERA', count: data.origins.directory, color: theme.primary },
     { label: 'Pacientes propios', count: data.origins.own, color: theme.secondaryDark },
-    { label: 'Derivaciones', count: data.origins.referrals, color: theme.secondary },
+    { label: 'Derivaciones', count: data.origins.referrals, color: theme.agendaProvenance.referral.border },
     { label: 'Otros / sin determinar', count: data.origins.other, color: theme.warning },
   ];
   return <DistributionChart total={total} items={items} unit="pacientes" detail="nuevos" empty="Sin nuevos pacientes en este periodo." />;
