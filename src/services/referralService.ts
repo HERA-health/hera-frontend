@@ -7,20 +7,20 @@ export type ReferralStatus = 'DRAFT' | 'PENDING_PATIENT' | 'PENDING_RECIPIENT' |
 export type ReferralPurpose = 'TRANSFER' | 'COMPLEMENTARY';
 export interface ReferralContent { reason: 'COMPETENCE' | 'AVAILABILITY' | 'PREFERENCE' | 'COMPLEMENTARY' | 'OTHER'; explanation: string; summary: string; needs: string; transition: string }
 export type ReferralChannel = 'OWN' | 'DIRECTORY';
-export interface ReferralCandidate { patientName?: string; channel?: ReferralChannel; agreement?:{number:number;originShareBps:number;settlementMode:string}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
+export interface ReferralCandidate { patientName?: string; channel?: ReferralChannel; agreement?:{number:number;originShareBps:number;settlementMode:string;requiresShareDisclosure?:boolean}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
 export interface ReferralOverview { receivedIncomeCents?:number; total:number; commissionCents:number; sent:number; received:number; active:number; pending:number; finished:number }
-export interface ReferralListItem { channel?: ReferralChannel | null; outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
+export interface ReferralListItem { proposedRecipientName?: string; channel?: ReferralChannel | null; outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
 export interface ReferralDetail {
   channel?: ReferralChannel | null;
   id: string; revision: number; purpose: ReferralPurpose; status: ReferralStatus; role: 'ORIGIN' | 'PATIENT' | 'RECIPIENT';
   origin: { id: string; name: string }; recipientId: string | null; client: { id: string; name: string } | null;
-  content: ReferralContent | null; documents: Array<{ id: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string }>;
+  content: (Omit<ReferralContent, 'reason'> & { reason: ReferralContent['reason'] | null }) | null; documents: Array<{ id: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string }>;
   candidates: ReferralCandidate[]; authorizedAt: string | null; withdrawnAt: string | null; acceptedAt: string | null; finishedAt?: string | null; expiresAt: string | null;
-  patientInformedAt?: string | null; careContextId: string | null; agreementVersionId: string | null; previousId: string | null;
+  patientInformedAt?: string | null; careContextId?: string | null; agreementVersionId?: string | null; previousId?: string | null;
   createdAt?:string;
   agreement?:{validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;settlementMode:string}|null;
   collaborationId?: string | null;
-  economicInterest?: { accrualPolicy?: string; number?: number; originShareBps: number; billingProfessional: 'RECIPIENT' } | null;
+  economicInterest?: { requiresShareDisclosure?: boolean; accrualPolicy?: string; number?: number; originShareBps: number; billingProfessional: 'RECIPIENT' } | null;
   milestones: { visible: boolean; booked: boolean; attended: boolean; confirmableSession?: { id: string; date: string } | null }; events: Array<{ action: string; actorType: string; revision: number; reasonNote?:string; reasonCode: string | null; createdAt: string }>;
   deliveries: Array<{ status: string; sentAt: string | null }>;
 }

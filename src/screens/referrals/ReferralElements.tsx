@@ -5,8 +5,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { ReferralStatus } from '../../services/referralService';
 
-export const ownAuthorizationLabel = 'He informado al paciente del profesional, el precio y el reparto. Confirmo que es mayor de edad, decide por sí mismo y tengo registrada su autorización para compartir estos datos.';
-export const directoryInformationLabel = 'He informado al paciente del profesional propuesto, del precio y del reparto económico.';
+export function patientInformationLabel(directory: boolean, requiresShareDisclosure = false) {
+  const information = requiresShareDisclosure
+    ? 'He informado al paciente del profesional propuesto, del precio total de la sesión y de mi porcentaje según el acuerdo vigente.'
+    : 'He informado al paciente del profesional propuesto y del precio total de la sesión.';
+  return directory ? information : information + ' Confirmo que es mayor de edad, decide por sí mismo y tengo registrada su autorización para compartir estos datos.';
+}
+
 export const referralStatusLabels: Record<ReferralStatus, string> = { DRAFT: 'Borrador', PENDING_PATIENT: 'Pendiente de tu paciente', PENDING_RECIPIENT: 'Pendiente del receptor', ACCEPTED: 'Aceptada', RETURNED: 'Devuelta para completar', REJECTED: 'Rechazada', CANCELLED: 'Cancelada', EXPIRED: 'Caducada', FINISHED: 'Finalizada' };
 export const money = (cents: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'medium', timeStyle: 'short' }) : '';

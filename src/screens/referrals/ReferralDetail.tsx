@@ -12,12 +12,31 @@ import { WorkflowButton as Button, WorkflowHeading, WorkflowColumns, WorkflowNot
 import { getErrorMessage } from '../../constants/errors';
 import type { AppNavigationProp } from '../../constants/types';
 import * as service from '../../services/referralService';
-import { ownAuthorizationLabel, directoryInformationLabel, ReferralCard, ReferralCheck, ReferralField, ReferralText, dateTime, money, referralStatusLabels, styles } from './ReferralElements';
+import { patientInformationLabel, ReferralCard, ReferralCheck, ReferralField, ReferralText, dateTime, money, referralStatusLabels, styles } from './ReferralElements';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ReferralComposer } from './ReferralComposer';
 import { BookingScreen } from '../booking/BookingScreen';
 import { openPrivateDocument } from '../../utils/openPrivateDocument';
 import { SessionInvoiceCompletionNotice } from '../../components/sessions/SessionInvoiceCompletionNotice';
+
+function patientSubtitle(detail: service.ReferralDetail) {
+  const origin = detail.origin.name;
+  const destination = detail.candidates.length === 1
+    ? detail.candidates[0].user.name : detail.candidates.find(c => c.id === detail.recipientId)?.user.name;
+  if (!destination) return 'Propuesta de ' + origin;
+  const transfer = detail.purpose === 'TRANSFER';
+  if (detail.status === 'PENDING_PATIENT') {
+    return transfer ? `${origin} te propone continuar tu atención con ${destination}.`
+      : `${origin} te propone que ${destination} también participe en tu atención.`;
+  }
+  if (detail.status === 'PENDING_RECIPIENT') {
+    return `${origin} ha enviado la propuesta a ${destination}. Falta que confirme si puede atenderte.`;
+  }
+  if (detail.status === 'ACCEPTED') {
+    return transfer ? `${origin} te ha derivado a ${destination}.` : `${origin} y ${destination} colaboran en tu atención.`;
+  }
+  return `Propuesta de ${origin} para que te atienda ${destination}.`;
+}
 
 export function ReferralDetailView({ id, access, onBack }: { id: string; access: service.ReferralAccess; onBack: () => void }) {
   const {theme} = useTheme();
@@ -80,7 +99,8 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
   const asking = reasonCode === 'INFORMATION_REQUIRED';
   if ((editing || reproposing) && detail.client) return <ReferralComposer clientId={detail.client.id} initial={editing ? detail : undefined} previousId={reproposing ? id : undefined} returned={reproposing && returned ? detail : undefined} access={access} onCancel={() => { setEditing(false); setReproposing(false); }} onSaved={nextId => { setEditing(false); setReproposing(false); if (nextId === id) void load(); else navigation.navigate('Referrals', { id: nextId }); }} />;
   const reasonLabels: Record<string,string> = {CAPACITY:'Disponibilidad', COMPETENCE:'Ámbito de competencia',MODALITY:'Modalidad de atención',SPECIALIST_PROFILE:'Se necesita otro perfil profesional', OTHER:'Otro motivo', PATIENT_CHOICE:'Decisión del paciente', INFORMATION_REQUIRED:'Se necesita más información'};
-  const decision = detail.events.find(event => ['REJECT','REQUEST_INFORMATION','FINISH'].includes(event.action));
+  const patient = detail.role === 'PATIENT';
+  const decision = patient ? undefined : detail.events.find(event => ['REJECT','REQUEST_INFORMATION','FINISH'].includes(event.action));
   const deliveries = detail.deliveries.filter(d => d.status !== 'CANCELLED');
   const transfer = detail.purpose === 'TRANSFER';
   const recipientSubtitle = directory
@@ -94,7 +114,10 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
       : 'Destinatario de la propuesta.';
   const rejectLabel = transfer ? 'Rechazar derivación' : 'Rechazar propuesta';
   const finishLabel = transfer ? 'Finalizar derivación' : 'Finalizar caso';
-  const canDecide = detail.role === 'PATIENT' && detail.status === 'PENDING_PATIENT';
+  const canDecide = patient && detail.status === 'PENDING_PATIENT';
+  const showInformation = !patient || !!(detail.content?.explanation || detail.content?.summary ||
+    detail.content?.needs || detail.content?.transition || detail.documents.length ||
+    (detail.expiresAt && detail.status.startsWith('PENDING')));
   const candidate = detail.candidates.find(c => c.id === detail.recipientId);
   const canFinish = detail.id === id && detail.status === 'ACCEPTED' && detail.role !== 'PATIENT';
   const careClient = canFinish && detail.role === 'ORIGIN' && detail.purpose === 'TRANSFER' ? detail.client : null;
@@ -105,7 +128,7 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
   };
   return <><View style={workflow.footer}><Button size="small" variant="ghost" onPress={onBack}>Volver a derivaciones</Button><Button variant="ghost" disabled={busy} onPress={() => void load()}>Actualizar</Button></View>
     <WorkflowHeader title={detail.purpose === 'TRANSFER' ? 'Derivación' : 'Colaboración'}
-      subtitle={detail.role === 'RECIPIENT'
+      subtitle={patient ? patientSubtitle(detail) : detail.role === 'RECIPIENT'
         ? [`Paciente · ${detail.client?.name || 'Acceso limitado'}`, (transfer ? 'Deriva ' : 'Propone ') + detail.origin.name,
             detail.createdAt && new Date(detail.createdAt).toLocaleDateString('es-ES', {timeZone:'Europe/Madrid'})].filter(Boolean).join(' · ')
         : 'Propuesta de ' + detail.origin.name + (detail.client ? ' · ' + detail.client.name : '')}
@@ -117,15 +140,23 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
             disabled:busy || loading, destructive:true, onPress:() => openClosing('care')}] : []),
         ]} />}
       </View>}/>
-    <WorkflowColumns primaryWeight={1.22}><View style={{ gap: 16 }}><ReferralCard><WorkflowHeading icon="document-text-outline" title="Información de la propuesta" />
+    <WorkflowColumns primaryWeight={1.22}>
+    {showInformation && <View style={{ gap: 16 }}><ReferralCard><WorkflowHeading icon="document-text-outline" title="Información de la propuesta" />
       {detail.expiresAt && detail.status.startsWith('PENDING') ? <WorkflowHint>Vence el {dateTime(detail.expiresAt)}</WorkflowHint> : null}
-      {detail.economicInterest && detail.role==='PATIENT' && detail.economicInterest.originShareBps === 0 &&
-        <ReferralText>Tu especialista de origen no recibe comisión por esta propuesta. Quien te atiende te factura la sesión. El acuerdo no da acceso general a tu historia clínica.</ReferralText>}
-      {detail.economicInterest && detail.role==='PATIENT' && detail.economicInterest.originShareBps > 0 ? <ReferralText>Existe un interés económico: {detail.origin.name} recibe el {detail.economicInterest.originShareBps / 100}% de la base {detail.economicInterest.accrualPolicy === 'ATTENDANCE_V2' ? 'de las sesiones atendidas, incluso si el pago está pendiente' : 'elegible cobrada por el receptor'}, según el acuerdo entre ambos.{directory ? ' El porcentaje se aplica después de descontar la comisión de HERA.' : ''} El receptor presta la atención y te factura. Este reparto no añade un cargo al precio que aceptas.{canDecide ? ' Puedes rechazar esta propuesta y pedir alternativas.' : ''} El acuerdo no da acceso general a tu historia clínica.</ReferralText> : null}
-      {detail.content ? <><WorkflowHeading title="Motivo de la propuesta"/><WorkflowHint>{({COMPETENCE:'Ámbito de competencia',AVAILABILITY:'Disponibilidad',PREFERENCE:'Preferencia del paciente',COMPLEMENTARY:'Atención complementaria',OTHER:'Otro motivo'})[detail.content.reason]}</WorkflowHint>{!!detail.content.explanation && <ReferralText>{detail.content.explanation}</ReferralText>}{detail.content.needs ? <><ReferralText title>Necesidades y preferencias</ReferralText><ReferralText>{detail.content.needs}</ReferralText></> : null}{detail.content.summary ? <><ReferralText title>Resumen que se comparte</ReferralText><ReferralText>{detail.content.summary}</ReferralText></> : <ReferralText>No se incluye un resumen clínico.</ReferralText>}{detail.content.transition ? <><ReferralText title>Continuidad y citas pendientes</ReferralText><ReferralText>{detail.content.transition}</ReferralText></> : null}</> : <ReferralText>El acceso temporal a la información compartida ha terminado.</ReferralText>}
+      {detail.content ? <>
+        {!patient && detail.content.reason && <>
+          <WorkflowHeading title="Motivo de la propuesta"/>
+          <WorkflowHint>{({COMPETENCE:'Ámbito de competencia',AVAILABILITY:'Disponibilidad',PREFERENCE:'Preferencia del paciente',COMPLEMENTARY:'Atención complementaria',OTHER:'Otro motivo'})[detail.content.reason]}</WorkflowHint>
+        </>}
+        {!!detail.content.explanation && <ReferralText>{detail.content.explanation}</ReferralText>}
+        {detail.content.needs ? <><ReferralText title>Necesidades y preferencias</ReferralText><ReferralText>{detail.content.needs}</ReferralText></> : null}
+        {detail.content.summary ? <><ReferralText title>Resumen que se comparte</ReferralText><ReferralText>{detail.content.summary}</ReferralText></>
+          : !patient && <ReferralText>No se incluye un resumen clínico.</ReferralText>}
+        {detail.content.transition ? <><ReferralText title>Continuidad y citas pendientes</ReferralText><ReferralText>{detail.content.transition}</ReferralText></> : null}
+      </> : <ReferralText>El acceso temporal a la información compartida ha terminado.</ReferralText>}
       {detail.documents.map(doc => <View key={doc.id} style={styles.row}><Button disabled={busy} variant="outline" onPress={() => void download(doc)}>{doc.fileName} · {Math.ceil(doc.sizeBytes / 1024)} KB</Button>{detail.role === 'ORIGIN' && detail.status === 'DRAFT' ? <Button variant="ghost" disabled={busy} onPress={() => void run(() => service.removeReferralDocument(id, doc.id, detail.revision, access), 'Documento retirado del borrador.')}>Quitar</Button> : null}</View>)}
-      {detail.role === 'ORIGIN' && detail.status === 'DRAFT' && detail.agreementVersionId ? <ReferralCheck label={directory ? directoryInformationLabel : ownAuthorizationLabel} checked={informed} onChange={setInformed} disabled={busy} /> : null}
-      {detail.patientInformedAt ? <ReferralText>Información al paciente registrada el {dateTime(detail.patientInformedAt)}.</ReferralText> : null}
+      {detail.role === 'ORIGIN' && detail.status === 'DRAFT' && detail.agreementVersionId ? <ReferralCheck label={patientInformationLabel(directory, detail.economicInterest?.requiresShareDisclosure)} checked={informed} onChange={setInformed} disabled={busy} /> : null}
+      {!patient && detail.patientInformedAt ? <ReferralText>Información al paciente registrada el {dateTime(detail.patientInformedAt)}.</ReferralText> : null}
       {detail.role === 'ORIGIN' && detail.status === 'DRAFT' ? <View style={styles.row}><Button variant="outline" disabled={busy} onPress={() => setEditing(true)}>Editar borrador</Button><Button variant="outline" disabled={busy} onPress={() => void upload()}>Adjuntar documento</Button>{detail.agreementVersionId && <Button loading={busy} disabled={!informed} onPress={() => decide('SEND')}>{directory ? 'Enviar al paciente' : 'Enviar al colaborador'}</Button>}</View> : null}
     {detail.role === 'ORIGIN' && ['DRAFT', 'PENDING_PATIENT', 'PENDING_RECIPIENT'].includes(detail.status) ? <Button variant="ghost" disabled={busy} onPress={() => decide('CANCEL')}>Cancelar propuesta</Button> : null}
     </ReferralCard>
@@ -141,10 +172,11 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
           <WorkflowHint>Base de cálculo · {detail.economicInterest?.accrualPolicy==='ATTENDANCE_V2' ? 'Sesión atendida tras descuentos y antes de impuestos' : 'Base elegible cobrada'}</WorkflowHint>
         </>}
         <NetworkStatistics referralId={detail.id} onBillingMonth={month => navigation.navigate('ProfessionalBilling', { agreementId: detail.collaborationId ?? undefined, referralId: detail.id, month })} /><Button variant="outline" onPress={() => navigation.navigate('ProfessionalBilling', { agreementId: detail.collaborationId ?? undefined, referralId: detail.id })}>Ver reparto en Facturación</Button></ReferralCard> : null}
-    </View><View style={{ gap: 16 }}>
+    </View>}
+    <View style={{ gap: 16 }}>
     {detail.role === 'ORIGIN' ? <ReferralCard><WorkflowHeading icon="people-outline" title={singleRecipient ? "Profesional destinatario" : "Profesionales propuestos"} subtitle={singleRecipient ? recipientSubtitle : "El paciente elige entre los perfiles propuestos."} />{detail.candidates.map(profile => <View key={profile.id} style={{ gap: 6 }}><WorkflowHeading title={profile.user.name} /><WorkflowHint>{profile.specialization} · {money(profile.priceCents ?? Math.round(profile.pricePerSession * 100))} por sesión</WorkflowHint></View>)}<WorkflowNotice icon="shield-checkmark-outline">{detail.channel === 'OWN' ? 'El paciente no tiene que responder en HERA.' : 'La información solo se comparte tras la autorización del paciente.'} Esta bandeja no es un canal de urgencias.</WorkflowNotice></ReferralCard> : null}
-    {detail.role === 'PATIENT' ? <ReferralCard><ReferralText title>{singleRecipient ? 'Profesional propuesto' : canDecide ? 'Elige quién recibe tu propuesta' : 'Profesionales propuestos'}</ReferralText>
-      {canDecide && <ReferralText>{singleRecipient ? 'Tu especialista te propone a este profesional. Solo recibirá la información que autorices si aceptas.' : 'Elige un profesional para autorizar el envío o rechaza la propuesta.'}</ReferralText>}
+    {patient ? <ReferralCard><ReferralText title>{singleRecipient ? (detail.status === 'ACCEPTED' ? 'Profesional que te atiende' : 'Profesional propuesto') : canDecide ? 'Elige quién recibe tu propuesta' : 'Profesionales propuestos'}</ReferralText>
+      {canDecide && <ReferralText>{singleRecipient ? 'Este profesional solo recibirá la información que autorices si aceptas.' : 'Elige un profesional para autorizar el envío o rechaza la propuesta.'}</ReferralText>}
       {detail.candidates.map(c => <ReferralCard key={c.id}><ReferralText title>{c.user.name}</ReferralText><ReferralText>{c.specialization} · {money(c.priceCents ?? Math.round(c.pricePerSession * 100))} por sesión</ReferralText><Button variant="ghost" onPress={() => navigation.navigate('PublicSpecialistProfile', { profileRef: c.publicSlug || c.id })}>Ver perfil</Button>{canDecide && !singleRecipient ? <ReferralCheck checked={selected === c.id} onChange={() => setSelected(c.id)} label={`Elegir a ${c.user.name}`} disabled={busy} /> : null}</ReferralCard>)}
       {canDecide && <>
         <WorkflowHint>Para aceptar, confirma que eres mayor de edad y autoriza el envío.</WorkflowHint>
@@ -154,7 +186,7 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
         <ReferralCheck label="Autorizo comunicar al origen si he reservado y si ha ocurrido la primera atención" checked={coordination} onChange={setCoordination} disabled={busy} />
         <View style={styles.row}><Button disabled={!adult || !sharing || !selected} loading={busy} onPress={() => decide('AUTHORIZE')}>{singleRecipient ? 'Aceptar propuesta' : 'Autorizar y enviar al elegido'}</Button>{!directory && <Button variant="outline" disabled={busy} onPress={() => decide('POSTPONE')}>Decidir más tarde</Button>}<Button variant="ghost" disabled={busy} onPress={() => decide('REJECT')}>Rechazar la propuesta</Button></View>
       </>}
-      {['PENDING_RECIPIENT', 'ACCEPTED'].includes(detail.status) && !detail.withdrawnAt ? <><ReferralText>Puedes retirar futuros intercambios. Una descarga previa no puede deshacerse y la documentación incorporada legítimamente a la atención puede tener que conservarse. Retirar el intercambio no cancela atención ni saldos económicos válidos.</ReferralText><Button variant="outline" disabled={busy} onPress={() => decide('WITHDRAW')}>Retirar futuros intercambios</Button></> : null}
+      {['PENDING_RECIPIENT', 'ACCEPTED'].includes(detail.status) && !detail.withdrawnAt ? <><ReferralText>Puedes retirar futuros intercambios. Una descarga previa no puede deshacerse y la documentación incorporada legítimamente a la atención puede tener que conservarse. Retirar el intercambio no cancela tus citas ni tu atención.</ReferralText><Button variant="outline" disabled={busy} onPress={() => decide('WITHDRAW')}>Retirar futuros intercambios</Button></> : null}
     </ReferralCard> : null}
     {detail.role === 'RECIPIENT' && detail.status === 'PENDING_RECIPIENT' ? <ReferralCard>
       <ReferralText title>Valora el caso</ReferralText>

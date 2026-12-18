@@ -148,7 +148,7 @@ function ReferralInbox({items,professional,received,onOpen,onBilling}:{received:
     {items.map(item=>{
       const purpose=item.purpose==='TRANSFER'?'Derivación':'Colaboración';
       const direction=item.outgoing === true?'Enviada':item.outgoing === false?'Recibida':'Propuesta';
-      const peer=professional?item.partner?.name ?? (item.outgoing?'Pendiente de aceptación':item.origin.user.name):[item.origin.user.name,item.recipient?.user.name].filter(Boolean).join(' → ');
+      const peer=professional?item.partner?.name ?? (item.outgoing?'Pendiente de aceptación':item.origin.user.name):[item.origin.user.name,item.recipient?.user.name ?? item.proposedRecipientName].filter(Boolean).join(' → ');
       const patient=<InboxPerson name={item.patientName|| (professional?'Paciente de la propuesta':purpose)} reference={item.id.slice(-8)}/>;
       const partner=<InboxPerson name={peer} avatar={item.partner?.avatar}/>;
       const kind=<View style={{gap:3}}><ReferralText>{professional?direction:purpose}</ReferralText>{professional&&<Text style={{color:theme.textSecondary,fontSize:12,fontFamily:theme.fontSans}}>{purpose}</Text>}</View>;

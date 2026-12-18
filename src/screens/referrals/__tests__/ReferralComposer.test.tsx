@@ -96,10 +96,11 @@ test('offers the public directory for psychiatry without starting a private prop
   expect(screen.queryByText(/No tienes acuerdos vigentes/)).toBeNull();
 });
 
-test.each(['sent', 'directory', 'patient changed', 'price changed', 'lost response'])('sends from the form and recovers the saved proposal on failure · %s', async outcome => {
+test.each(['sent', 'directory', 'previous terms', 'patient changed', 'price changed', 'lost response'])('sends from the form and recovers the saved proposal on failure · %s', async outcome => {
   const onSaved = jest.fn();
   const channel = outcome === 'directory' ? 'DIRECTORY' as const : 'OWN' as const;
-  const candidate = { ...profiles[0], priceCents:6000, channel, patientName:'Alba López' };
+  const candidate = { ...profiles[0], priceCents:6000, channel, patientName:'Alba López',
+    agreement: { number: 1, originShareBps: 4000, settlementMode: 'MONTHLY', requiresShareDisclosure: outcome === 'previous terms' } };
   jest.mocked(getReferralCandidate).mockResolvedValueOnce(candidate);
   jest.mocked(service.createReferral).mockResolvedValueOnce({id:'draft'});
   jest.mocked(service.getReferral).mockResolvedValueOnce({
@@ -114,7 +115,10 @@ test.each(['sent', 'directory', 'patient changed', 'price changed', 'lost respon
   expect(screen.getByText('Alba López → Profesional A')).toBeTruthy();
   const send = screen.getByRole('button', {name:channel === 'DIRECTORY' ? 'Enviar al paciente' : 'Enviar al colaborador'});
   expect(send).toBeDisabled();
-  fireEvent.press(screen.getByRole('checkbox', {name:/He informado al paciente/}));
+  const confirmation = screen.getByRole('checkbox', {name:/He informado al paciente.*precio total de la sesión/});
+  if (outcome === 'previous terms') expect(confirmation).toHaveTextContent(/mi porcentaje según el acuerdo vigente/);
+  else expect(confirmation).not.toHaveTextContent(/porcentaje|reparto|comisión/);
+  fireEvent.press(confirmation);
   fireEvent.press(send);
   if (outcome === 'price changed' || outcome === 'patient changed' || outcome === 'lost response') {
     const recover = await screen.findByText('Revisar propuesta guardada');

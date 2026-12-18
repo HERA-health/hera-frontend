@@ -12,7 +12,7 @@ import { AnimatedPressable, Button } from '../../components/common';
 import { getErrorMessage } from '../../constants/errors';
 import * as service from '../../services/referralService';
 import { getReferralCandidate, listEligibleAgreements, type EligibleReferralAgreement } from '../../services/collaborationService';
-import { ownAuthorizationLabel, directoryInformationLabel, ReferralCard, ReferralCheck, ReferralField, ReferralText, money, styles } from './ReferralElements';
+import { patientInformationLabel, ReferralCard, ReferralCheck, ReferralField, ReferralText, money, styles } from './ReferralElements';
 
 interface Props { onOpenDirectory?: () => void; clientId: string; access: service.ReferralAccess; initial?: service.ReferralDetail; returned?: service.ReferralDetail; previousId?: string; agreementVersionId?: string; onSaved: (id: string) => void; onCancel: () => void }
 export function ReferralComposer(props: Props) {
@@ -248,6 +248,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
         </View>
         <ComposerSelect label="Motivo principal *" value={content.reason} onSelect={value => { if (!busy) setContent(current => ({ ...current, reason: value })); }} options={reasonOptions} />
         <ReferralField label={needsExplanation ? 'Explicación de la propuesta *' : 'Explicación de la propuesta (opcional)'} placeholder="Explica el motivo de la propuesta. El paciente también podrá leerlo." multiline maxLength={2000} editable={!busy} value={content.explanation} onChangeText={value => changeContent('explanation', value)} />
+        <Hint>El paciente puede leer la explicación y los adjuntos. No incluyas las condiciones del acuerdo en la información compartida.</Hint>
         <Button size="small" variant="ghost" onPress={() => setExtra(value => !value)}>{extra ? 'Ocultar información adicional' : 'Añadir información adicional'}</Button>
         {extra && <>
         <ReferralField label="Necesidades de atención (opcional)" placeholder="Población, apoyo necesario, horarios preferidos u otras necesidades del paciente…" multiline style={{ minHeight: 88 }} maxLength={2000} editable={!busy} value={content.needs} onChangeText={value => changeContent('needs', value)} />
@@ -319,7 +320,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
       </ReferralCard>
     </View>
     {error ? <ReferralText error>{error}</ReferralText> : null}
-    {versionId && channel && <ReferralCheck label={directory ? directoryInformationLabel : ownAuthorizationLabel} checked={informed} onChange={setInformed} disabled={busy} />}
+    {versionId && channel && <ReferralCheck label={patientInformationLabel(directory, agreement?.requiresShareDisclosure)} checked={informed} onChange={setInformed} disabled={busy} />}
     <View style={[composer.footer, { backgroundColor: theme.bgCard, borderColor: theme.border }]}>
       <View style={{ flex: 1, minWidth: 200, gap: 4 }}>
         <FieldLabel label={canSave && patientName && selected.length === 1 ? patientName + ' → ' + selected[0].user.name : canSave ? 'Revisa la propuesta' : 'Completa lo esencial'} />
