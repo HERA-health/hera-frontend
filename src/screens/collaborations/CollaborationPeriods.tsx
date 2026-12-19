@@ -1,13 +1,14 @@
 import { ReferralPagination } from '../referrals/ReferralControls';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowEmpty, WorkflowBadge, WorkflowDate, WorkflowHint, workflow } from '../referrals/WorkflowUI';
+import { WorkflowButton as Button, WorkflowHeader, WorkflowHeading, WorkflowColumns, WorkflowEmpty, WorkflowBadge, WorkflowHint, workflow } from '../referrals/WorkflowUI';
 import { getErrorMessage } from '../../constants/errors';
 import * as service from '../../services/collaborationService';
 import { openPrivateDocument } from '../../utils/openPrivateDocument';
-import { formatMadridDateKey, getMadridDateKey, parseMadridDateTime } from '../../utils/madridTime';
+import { formatMadridDateKey } from '../../utils/madridTime';
 import { ReferralCard as Card, ReferralText as Text, ReferralField as Field, dateTime, money, styles } from '../referrals/ReferralElements';
-import { type CollaborationRun, toCents } from './CollaborationAgreement';
+import { CollaborationTransferForm } from './CollaborationTransferForm';
+import { type CollaborationRun } from './CollaborationAgreement';
 import { CollaborationInvoiceForm } from './CollaborationInvoiceForm';
 
 const periodLabel = { OPEN: 'Preliminar', SUBMITTED: 'Pendiente de aceptación', DISPUTED: 'Con discrepancia', CLOSED: 'Liquidada · cerrada por ambos' };
@@ -20,7 +21,7 @@ const transferBlockMessage = {
 };
 function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBilling }: { onBilling?: (month: string, periodId: string) => void; collaboration: service.Collaboration; id: string; busy: boolean; run: CollaborationRun; onBack: () => void; onSelect: (id: string) => void }) {
   const [detail, setDetail] = useState<service.CollaborationPeriodDetail | null>(null); const [page, setPage] = useState(0); const [error, setError] = useState(''); const [loading, setLoading] = useState(true); const [reason, setReason] = useState(''); const [uploading, setUploading] = useState(false); const [issuing, setIssuing] = useState(false);
-  const [amount, setAmount] = useState(''); const [reference, setReference] = useState(''); const [day, setDay] = useState(getMadridDateKey()); const [invoiceDetail, setInvoiceDetail] = useState<(service.CollaborationInvoice & { fiscal: service.CollaborationFiscalMetadata }) | null>(null);
+  const [invoiceDetail, setInvoiceDetail] = useState<(service.CollaborationInvoice & { fiscal: service.CollaborationFiscalMetadata }) | null>(null);
   const generation = useRef(0); const isOrigin = collaboration.role === 'ORIGIN';
   const load = useCallback(async () => { const current = ++generation.current; setLoading(true); setError(''); try { const data = await service.getPeriod(collaboration.id, id, page); if (current === generation.current) setDetail(data); } catch (err) { if (current === generation.current) setError(getErrorMessage(err, 'No se pudo consultar la liquidación.')); } finally { if (current === generation.current) setLoading(false); } }, [collaboration.id, id, page]);
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
@@ -38,17 +39,6 @@ function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBillin
         : 'Consulta la factura y su estado de revisión. Los pagos y cobros registrados aparecen junto a ella.';
   const reservedCents = detail?.invoices.reduce((total, invoice) => total + invoice.transfers.reduce((reserved, transfer) => reserved + (transfer.status === 'WITHDRAWN' ? 0 : transfer.amountCents), 0), 0) ?? 0;
   const availableCents = Math.max(0, Math.min((latestAccepted?.payableCents ?? 0) - reservedCents, detail?.transferBalance?.availableToDeclareCents ?? 0));
-  const declareTransfer = async (invoiceId: string) => {
-    await run({ action: isOrigin ? 'RECORD_RECEIPT' : 'DECLARE_TRANSFER', invoiceId, amount, day, reference }, async key => {
-      const date = parseMadridDateTime(day, '00:00');
-      if (!date) throw new Error('Revisa la fecha.');
-      await service.decideFinance(collaboration.id, { action: isOrigin ? 'RECORD_RECEIPT' : 'DECLARE_TRANSFER', invoiceId, amountCents: toCents(amount), transferredAt: date.iso, reference }, key);
-      setAmount(''); setReference('');
-    });
-    // A concurrent adjustment can invalidate the displayed balance. Keep the
-    // entered values on failure and refresh the explanation and available work.
-    await load();
-  };
   if ((uploading || issuing) && detail) return <CollaborationInvoiceForm generate={issuing} collaboration={collaboration} period={detail} busy={busy} run={run} onCancel={() => { setUploading(false); setIssuing(false); }} onDone={async () => { setUploading(false); setIssuing(false); await load(); }} />;
   return <><View style={workflow.footer}><Button size="small" variant="ghost" onPress={onBack}>Volver a liquidaciones</Button><Button variant="ghost" onPress={() => void load()} disabled={busy}>Actualizar</Button></View>{loading ? <ActivityIndicator accessibilityLabel="Cargando liquidación" /> : null}{error ? <Text error>{error}</Text> : null}
     {detail ? <><Card><WorkflowHeading icon="wallet-outline" title={'Liquidación · ' + formatMadridDateKey(detail.month + '-01',{month:'long',year:'numeric'})} /><WorkflowBadge label={periodLabel[detail.status]} />{detail.sessions !== undefined ? <Text>{detail.sessions} {detail.sessions === 1 ? 'sesión' : 'sesiones'} · {collaboration.origin.name} y {collaboration.recipient.name}{detail.recognizedBaseCents != null ? ' · Base repartida '+money(detail.recognizedBaseCents)+' · Por atención '+money(detail.recipientCents??0) : ''}</Text> : null}<Text>Importe de la colaboración para {collaboration.origin.name}: {money(detail.amountCents)}</Text>{onBilling ? <Button variant="outline" onPress={() => onBilling(detail.month, detail.id)}>Ver en Facturación</Button> : null}<WorkflowHint>{nextStep}</WorkflowHint><Text>{detail.groupKey && detail.groupKey !== 'MONTHLY' ? 'Liquidación por sesión.' : 'Periodo mensual de Madrid.'} Los ajustes de un periodo cerrado se registran en el siguiente periodo abierto.</Text><Button variant="outline" disabled={busy || loading || !!error} onPress={() => void run({ action: 'DOWNLOAD_SETTLEMENT', periodId: id }, async () => openPrivateDocument(await service.downloadSettlement(collaboration.id, id), `settlement-${id}`, `liquidacion-${detail.month}.pdf`, 'application/pdf'))}>Descargar liquidación PDF</Button><WorkflowHint>Resumen generado por HERA con todos los movimientos. No sustituye la factura de {collaboration.origin.name} a {collaboration.recipient.name}.{detail.status !== 'CLOSED' ? ' Se descargará como documento provisional.' : ''}</WorkflowHint>{detail.discrepancy ? <Text>Discrepancia: {detail.discrepancy}</Text> : null}
@@ -74,13 +64,10 @@ function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBillin
       {invoiceDetail?.id === invoice.id ? <><Text>Emisor: {invoiceDetail.fiscal.issuerName} · {invoiceDetail.fiscal.issuerTaxId} · {invoiceDetail.fiscal.issuerAddress}</Text><Text>Destinatario: {invoiceDetail.fiscal.recipientName} · {invoiceDetail.fiscal.recipientTaxId} · {invoiceDetail.fiscal.recipientAddress}</Text><Text>{invoiceDetail.fiscal.concept}</Text><Text>{invoiceDetail.fiscal.taxDescription} · {invoiceDetail.fiscal.withholdingDescription}</Text></> : null}
       {!isOrigin && index === 0 && invoice.status === 'READY' ? <><Button loading={busy} onPress={() => void mutate({ action: 'ACCEPT_INVOICE', invoiceId: invoice.id })}>Aceptar este documento fiscal</Button><Field label="Motivo para pedir corrección" multiline value={reason} onChangeText={setReason} /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'CORRECT_INVOICE', invoiceId: invoice.id, reason })}>Pedir documento corregido</Button></> : null}
       {invoice.transfers.map(transfer => <Card key={transfer.id}><Text>{money(transfer.amountCents)} · {transferLabel[transfer.status]}</Text><Text>{dateTime(transfer.transferredAt)} · {transfer.reference}{transfer.responseReason ? ` · ${transfer.responseReason}` : ''}</Text>{['DECLARED', 'DISPUTED'].includes(transfer.status) ? <>{isOrigin ? <Button loading={busy} onPress={() => void mutate({ action: 'CONFIRM_TRANSFER', transferId: transfer.id })}>Confirmo la recepción de {money(transfer.amountCents)}</Button> : null}<Field label={isOrigin ? 'Motivo de discrepancia de recepción' : 'Motivo de retirada de la declaración'} multiline value={reason} onChangeText={setReason} /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: isOrigin ? 'DISPUTE_TRANSFER' : 'WITHDRAW_TRANSFER', transferId: transfer.id, reason })}>{isOrigin ? 'Señalar discrepancia' : 'Retirar declaración para corregirla'}</Button></> : null}</Card>)}
-      {!loading && !error && !detail.transferBalance?.blockedReason && availableCents > 0 && invoice.id === latestAccepted?.id ? <>
-        <Text>Pendiente de registrar en esta liquidación: {money(availableCents)}. Los pagos que ya se han registrado están descontados de este importe, aunque falte confirmar su recepción.</Text>
-        <Field required placeholder="Ej. 80,00" hint={isOrigin ? "Registra solo dinero que ya has recibido. Si B ya declaró el pago, confirma esa declaración." : "Registra solo una transferencia ya realizada fuera de HERA."} label={isOrigin ? "Importe cobrado (€)" : "Importe de la transferencia externa (€)"} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
-        <WorkflowDate label="Fecha de la transferencia" value={day} onChangeText={setDay} disabled={busy} />
-        <Field required placeholder="Referencia del justificante bancario" label="Referencia de la transferencia" value={reference} onChangeText={setReference} />
-        <Button loading={busy} disabled={!reference.trim() || !amount} onPress={() => void declareTransfer(invoice.id)}>{isOrigin ? 'Registrar cobro recibido' : 'Declarar transferencia realizada'}</Button>
-      </> : null}
+      {invoice.id === latestAccepted?.id ?
+        <CollaborationTransferForm collaborationId={collaboration.id} invoiceId={invoice.id} isOrigin={isOrigin}
+          availableCents={availableCents} visible={!loading && !error && !detail.transferBalance?.blockedReason && availableCents > 0}
+          busy={busy} run={run} onResult={load} /> : null}
     </Card>)}</> : null}</>;
 }
 

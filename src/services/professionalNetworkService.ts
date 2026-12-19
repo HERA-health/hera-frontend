@@ -12,6 +12,15 @@ export type NetworkStatus =
   | 'CANCELLED';
 export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'JOIN' | 'DECLINE' | 'CANCEL' | 'RESEND';
 interface NetworkTerms { shareBps: number; outgoing: boolean; validUntil: string | null; renewalMonths: number | null; reciprocal: boolean }
+export interface NetworkPaymentsSummary {
+  balanceCents: number;
+  pendingDeclaredCents: number;
+  confirmedReceivedCents: number;
+  blockedReason: import('./collaborationService').CollaborationTransferBalance['blockedReason'];
+  reviewPeriodId?: string;
+  invoices: Array<{ periodId: string; month: string; invoiceId: string; invoiceNumber: string; availableCents: number; pendingCents: number }>;
+}
+
 export interface NetworkEntry {
   ownProfileComplete?: boolean;
   outgoingTerms?: NetworkTerms | null;
@@ -38,9 +47,13 @@ export interface NetworkEntry {
   terms?: NetworkTerms | null;
   caseCounts?:{sent:number;received:number};
   activeAgreement?: boolean;
+  pausedAgreement?: boolean;
   pendingAgreement?: boolean;
   agreements?: Array<{
     id: string;
+    revision: number;
+    resumeRequest: 'SELF' | 'PARTNER' | null;
+    payments?: NetworkPaymentsSummary;
     terminatedAt: string | null;
     suspendedAt: string | null;
     effectiveVersion: number | null;

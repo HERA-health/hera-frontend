@@ -68,9 +68,9 @@ export type FinanceAction =
   | { action: 'DISPUTE_PERIOD'; periodId: string; revision: number; reason: string }
   | { action: 'ACCEPT_INVOICE'; invoiceId: string }
   | { action: 'CORRECT_INVOICE'; invoiceId: string; reason: string }
-  | { action: 'DECLARE_TRANSFER'; invoiceId: string; amountCents: number; reference: string; transferredAt: string }
+  | { action: 'DECLARE_TRANSFER'; invoiceId: string; expectedAvailableCents: number; amountCents: number; reference: string; transferredAt: string }
   | { action: 'CONFIRM_TRANSFER'; transferId: string }
-  | { action: 'RECORD_RECEIPT'; invoiceId: string; amountCents: number; reference: string; transferredAt: string }
+  | { action: 'RECORD_RECEIPT'; invoiceId: string; expectedAvailableCents: number; amountCents: number; reference: string; transferredAt: string }
   | { action: 'DISPUTE_TRANSFER' | 'WITHDRAW_TRANSFER'; transferId: string; reason: string };
 const path = (id: string) => `/collaborations/${encodeURIComponent(id)}`;
 export interface EligibleReferralAgreement { id: string; name: string; number: number; originShareBps: number; validUntil: string | null; scope: string }

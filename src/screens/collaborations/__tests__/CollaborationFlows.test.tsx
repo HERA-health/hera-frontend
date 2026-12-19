@@ -1,6 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CollaborationAgreement, CollaborationTermsForm } from '../CollaborationAgreement';
+import { ResumeAgreement, SuspendAgreementDialog } from '../AgreementPause';
+import { NetworkPayments } from '../NetworkPayments';
 import { NetworkStatistics } from '../NetworkStatistics';
 import { CollaborationPeriods } from '../CollaborationPeriods';
 import { CollaborationInvoiceForm } from '../CollaborationInvoiceForm';
@@ -80,6 +82,30 @@ it('abre la suspensión desde Más, separa los motivos y mantiene la revisión d
   expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {action:'SUSPEND',revision:1,reason:'Pausa'}, 'command-fixture');
 });
 
+it('exige elegir el sentido y conserva el acuerdo seleccionado si se actualiza la ficha', async () => {
+  const options = [{ id: 'out', revision: 3, outgoing: true }, { id: 'in', revision: 9, outgoing: false }];
+  const props = { partner: 'María', busy: false, run, onClose: jest.fn() };
+  const screen = render(<SuspendAgreementDialog {...props} agreements={options} />);
+  const submit = () => screen.getByRole('button', { name: 'Suspender nuevas derivaciones' });
+  fireEvent.changeText(screen.getByLabelText('Motivo de suspensión'), 'Agenda completa');
+  expect(submit()).toBeDisabled();
+  fireEvent.press(screen.getByRole('radio', { name: 'María te deriva pacientes' }));
+  screen.rerender(<SuspendAgreementDialog {...props} agreements={[options[0]]} />);
+  await act(async () => { fireEvent.press(submit()); });
+  expect(service.decideCollaboration).toHaveBeenCalledWith('in', { action: 'SUSPEND', revision: 9, reason: 'Agenda completa' }, 'command-fixture');
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+});
+
+it('muestra la espera al solicitante y reserva la confirmación a la otra parte', async () => {
+  const props = { id: 'out', revision: 5, partner: 'María', busy: false, run };
+  const screen = render(<ResumeAgreement {...props} request="SELF" />);
+  expect(screen.getByText(/Pendiente de la respuesta de María/)).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  screen.rerender(<ResumeAgreement {...props} request="PARTNER" />);
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Confirmar reactivación' })); });
+  expect(service.decideCollaboration).toHaveBeenCalledWith('out', { action: 'RESUME', revision: 5 }, 'command-fixture');
+});
+
 it('shows scheduled termination and lets its initiator cancel with the current cutoff', async () => {
   const cutoff = '2099-10-01T00:00:00Z';
   const view = render(<CollaborationAgreement collaboration={{ ...collaboration, role: 'ORIGIN', terminatedAt: cutoff, terminatedBy: 'a' }} busy={false} run={run} />);
@@ -133,6 +159,77 @@ it('generates an invoice without uploading a PDF after fiscal review', async () 
   fireEvent.press(button());
   await waitFor(() => expect(service.issueInvoice).toHaveBeenCalledWith('agreement', expect.objectContaining({ baseCents: 800, taxCents: 168, payableCents: 968, issuerName: 'A fiscal', recipientName: 'B fiscal' }), 'command-fixture'));
   expect(onDone).toHaveBeenCalled();
+});
+
+const payable = {
+  balanceCents: 2400, confirmedReceivedCents: 0, pendingDeclaredCents: 0, blockedReason: null,
+  invoices: [{ invoiceId: 'inv-1', invoiceNumber: 'RED-101', periodId: 'p1', month: '2026-12', availableCents: 2400, pendingCents: 0 }],
+};
+const profileProps = {
+  collaborationId: 'agreement', isOrigin: true, payments: payable, busy: false, run,
+  onReview: jest.fn(), onRefresh: jest.fn(async () => {}),
+};
+
+it.each([true, false])('registra el pago externo desde la ficha según la parte del acuerdo (origen %s)', async isOrigin => {
+  const view = render(<NetworkPayments {...profileProps} isOrigin={isOrigin} />);
+  const open = isOrigin ? 'Registrar cobro recibido' : 'Declarar transferencia realizada';
+  fireEvent.press(view.getByRole('button', { name: open }));
+  fireEvent.changeText(view.getByLabelText(isOrigin ? 'Importe cobrado (€)' : 'Importe de la transferencia externa (€)'), '10,50');
+  fireEvent.changeText(view.getByLabelText('Referencia de la transferencia'), 'Bizum 001');
+  fireEvent.press(view.getByRole('button', { name: isOrigin ? 'Guardar cobro' : 'Guardar pago' }));
+  await waitFor(() => expect(profileProps.onRefresh).toHaveBeenCalledTimes(1));
+  expect(service.decideFinance).toHaveBeenCalledWith('agreement', expect.objectContaining({
+    action: isOrigin ? 'RECORD_RECEIPT' : 'DECLARE_TRANSFER', invoiceId: 'inv-1', expectedAvailableCents: 2400, amountCents: 1050, reference: 'Bizum 001',
+  }), 'command-fixture');
+  expect(view.queryByLabelText('Referencia de la transferencia')).toBeNull();
+});
+
+it('impide reenviar un parcial si el saldo ha cambiado mientras se editaba', () => {
+  const view = render(<NetworkPayments {...profileProps} />);
+  fireEvent.press(view.getByRole('button', { name: 'Registrar cobro recibido' }));
+  fireEvent.changeText(view.getByLabelText('Importe cobrado (€)'), '10');
+  fireEvent.changeText(view.getByLabelText('Referencia de la transferencia'), 'Bizum');
+  const payments = { ...payable, pendingDeclaredCents: 1000, balanceCents: 1400,
+    invoices: [{ ...payable.invoices[0], availableCents: 1400, pendingCents: 1000 }] };
+  view.rerender(<NetworkPayments {...profileProps} payments={payments} />);
+  expect(view.getByText(/El saldo ha cambiado/)).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Guardar cobro' }).props.accessibilityState.disabled).toBe(true);
+  expect(service.decideFinance).not.toHaveBeenCalled();
+  fireEvent.changeText(view.getByLabelText('Importe cobrado (€)'), '14');
+  expect(view.queryByText(/El saldo ha cambiado/)).toBeNull();
+  expect(view.getByRole('button', { name: 'Guardar cobro' }).props.accessibilityState.disabled).toBe(false);
+});
+
+it('abre el período de un pago declarado sin ofrecer un segundo cobro', () => {
+  const payments = { ...payable, pendingDeclaredCents: 2400, balanceCents: 0,
+    invoices: [{ ...payable.invoices[0], availableCents: 0, pendingCents: 2400 }] };
+  const view = render(<NetworkPayments {...profileProps} payments={payments} />);
+  expect(view.queryByRole('button', { name: 'Registrar cobro recibido' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: 'Revisar pago recibido' }));
+  expect(profileProps.onReview).toHaveBeenCalledWith('p1');
+  expect(service.decideFinance).not.toHaveBeenCalled();
+});
+
+it('remite a la liquidación bloqueada para que se revise antes de registrar un pago', () => {
+  const view = render(<NetworkPayments {...profileProps}
+    payments={{ ...payable, invoices: [], blockedReason: 'PENDING_ADJUSTMENTS', reviewPeriodId: 'adjustment' }} />);
+  expect(view.queryByRole('button', { name: 'Registrar cobro recibido' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: 'Revisar liquidación' }));
+  expect(profileProps.onReview).toHaveBeenCalledWith('adjustment');
+});
+
+it('al cancelar o cambiar la factura no reutiliza los datos de otro cobro', () => {
+  const view = render(<NetworkPayments {...profileProps} />);
+  const open = () => fireEvent.press(view.getByRole('button', { name: 'Registrar cobro recibido' }));
+  open();
+  fireEvent.changeText(view.getByLabelText('Referencia de la transferencia'), 'Referencia A');
+  fireEvent.press(view.getByRole('button', { name: 'Cancelar' }));
+  open();
+  expect(view.queryByDisplayValue('Referencia A')).toBeNull();
+  const next = { ...payable.invoices[0], invoiceId: 'inv-2', invoiceNumber: 'RED-102' };
+  view.rerender(<NetworkPayments {...profileProps} payments={{ ...payable, invoices: [next] }} />);
+  expect(view.queryByLabelText('Referencia de la transferencia')).toBeNull();
+  expect(service.decideFinance).not.toHaveBeenCalled();
 });
 
 it('allows A to record a manual receipt and shows the paid state after refresh', async () => {
