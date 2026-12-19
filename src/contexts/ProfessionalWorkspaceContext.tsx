@@ -1,3 +1,4 @@
+import { useNetworkAttention } from './useNetworkAttention';
 import { useRateLimitRecovery } from '../hooks/useGeneralRateLimit';
 import { isGeneralRateLimited, getGeneralRateLimitRetryAt, rateLimitMessage } from '../services/generalRateLimit';
 import React, {
@@ -35,6 +36,7 @@ const RESUME_FRESHNESS_MS = 30_000;
 const ATTENTION_FRESHNESS_MS = 15_000;
 
 interface ProfessionalWorkspaceContextValue {
+  network?: ReturnType<typeof useNetworkAttention>;
   legalNotices?: WorkspaceLegalNotices;
   homeData: ProfessionalHomeData | null;
   homeStatus: ProfessionalWorkspaceResourceStatus;
@@ -70,6 +72,8 @@ export function ProfessionalWorkspaceProvider({
   legalNotices,
 }: ProfessionalWorkspaceProviderProps): React.ReactElement {
   const { user } = useAuth();
+  const network = useNetworkAttention(user?.type === 'professional' ? user.id : undefined);
+  const refreshNetwork = network.refresh;
   const initialHome = dashboardService.getCachedProfessionalHome();
   const [homeData, setHomeData] = useState<ProfessionalHomeData | null>(initialHome);
   const homeDataRef = useRef<ProfessionalHomeData | null>(initialHome);
@@ -182,13 +186,14 @@ export function ProfessionalWorkspaceProvider({
   }, []);
 
   useRateLimitRecovery(true, () => {
+    void refreshNetwork();
     void refreshHome(true, false);
     void refreshSupport(false);
   });
 
   const refreshAttention = useCallback(async (): Promise<void> => {
     const now = Date.now();
-    const refreshes: Promise<void>[] = [];
+    const refreshes: Promise<void>[] = [refreshNetwork()];
     if (now - homeLastSuccessRef.current >= ATTENTION_FRESHNESS_MS) {
       refreshes.push(refreshHome(true, false));
     }
@@ -196,7 +201,7 @@ export function ProfessionalWorkspaceProvider({
       refreshes.push(refreshSupport(false));
     }
     await Promise.all(refreshes);
-  }, [refreshHome, refreshSupport]);
+  }, [refreshHome, refreshSupport, refreshNetwork]);
 
   const refreshAfterResume = useCallback((): void => {
     if (!isWebDocumentVisible()) return;
@@ -211,19 +216,17 @@ export function ProfessionalWorkspaceProvider({
   }, [refreshHome, refreshSupport]);
 
   useEffect(() => {
-    if (currentRoute !== HOME_ROUTE) {
-      return undefined;
-    }
-
     const interval = setInterval(() => {
-      if (isWorkspaceActive() && !isGeneralRateLimited()) {
+      if (!isWorkspaceActive() || isGeneralRateLimited()) return;
+      void refreshNetwork();
+      if (currentRoute === HOME_ROUTE) {
         void refreshHome(true, false);
         void refreshSupport(false);
       }
     }, ACTIVE_REFRESH_MS);
 
     return () => clearInterval(interval);
-  }, [currentRoute, refreshHome, refreshSupport]);
+  }, [currentRoute, refreshHome, refreshSupport, refreshNetwork]);
 
   useEffect(() => {
     if (currentRoute === HOME_ROUTE && homeLastSuccessRef.current > 0) {
@@ -272,6 +275,7 @@ export function ProfessionalWorkspaceProvider({
     <ProfessionalWorkspaceContext.Provider
       value={{
         legalNotices,
+        network,
         homeData,
         homeStatus,
         homeError,

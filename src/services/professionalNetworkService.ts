@@ -1,3 +1,5 @@
+import type { ProposalDirection } from './collaborationService';
+import { notifyNetworkChanged } from './networkAttention';
 import api from './api';
 import type { ProfessionalType } from '../constants/professionalTypes';
 
@@ -10,8 +12,8 @@ export type NetworkStatus =
   | 'DECLINED'
   | 'EXPIRED'
   | 'CANCELLED';
-export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'JOIN' | 'DECLINE' | 'CANCEL' | 'RESEND';
-interface NetworkTerms { shareBps: number; outgoing: boolean; validUntil: string | null; renewalMonths: number | null; reciprocal: boolean }
+export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'DECLINE' | 'CANCEL' | 'RESEND';
+interface NetworkTerms { shareBps: number; fixedFeeCents?: number | null; outgoing: boolean; validUntil: string | null; renewalMonths: number | null; reciprocal: boolean }
 export interface NetworkPaymentsSummary {
   balanceCents: number;
   pendingDeclaredCents: number;
@@ -42,6 +44,16 @@ export interface NetworkEntry {
   notes?: PrivateNetworkNote[];
   profileCompletedAt?: string | null;
   sentTerms?: AgreementDraft;
+  proposedShareBps?: number;
+  rejectionReason?: string;
+  proposedFixedFeeCents?: number | null;
+  proposalDirection?: ProposalDirection;
+  agreementPreview?:
+    | { state: 'DRAFT'; shareBps: number | null; fixedFeeCents?: number | null }
+    | { state: 'AWAITING' }
+    | { state: 'SCHEDULED' | 'PROPOSED'; bidirectional?: boolean; outgoing: boolean; shareBps: number; fixedFeeCents?: number | null; validFrom: string };
+  agreementId?: string;
+  proposal?: import('./collaborationService').Collaboration;
   profileComplete?: boolean | null;
   outgoingVersionId?: string | null;
   terms?: NetworkTerms | null;
@@ -58,7 +70,7 @@ export interface NetworkEntry {
     suspendedAt: string | null;
     effectiveVersion: number | null;
     outgoing?: boolean; currentVersionId?: string | null; acceptedAt?: string | null;
-    terms?:{number:number;originShareBps:number;sessionTypes:string[];validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;scope:string;additionalConditions:string|null;settlementMode:string};
+    terms?:{number:number;originShareBps:number;fixedFeeCents?:number|null;sessionTypes:string[];validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;scope:string;additionalConditions:string|null;settlementMode:string};
     changesRequested?: boolean;
     versions: Array<{ number: number; status: string; validUntil?: string | null }>;
   }>;
@@ -91,6 +103,9 @@ export interface AgreementDraft {
   scope: string;
   termination: string;
   share: string;
+  fixedFee?: string;
+  model?: 'PERCENT' | 'FIXED';
+  direction?: ProposalDirection;
   from: string;
   until: string;
   online: boolean;
@@ -127,13 +142,16 @@ export const updatePhone = async (link:string,phone:string) => api.put(url+'/'+e
 export type PrivateNetworkNote={id:string;createdAt:string;text:string};
 export const changePrivateNote=async(link:string,change:{action:'ADD';id:string;text:string}|{action:'REMOVE';id:string})=>(await api.post<PrivateNetworkNote[]>(url+'/'+encodeURIComponent(link)+'/notes',change)).data;
 export const saveNote = async (link: string, note: string) => api.put(url + '/' + encodeURIComponent(link) + '/note', {note});
-export const invite = async (contact: InvitationContact, commandKey: string, draft?: AgreementDraft) =>
-  (await api.post<{ id: string }>(url, { ...contact, commandKey, draft })).data;
-export const decide = async (entry: NetworkEntry, action: NetworkAction, commandKey: string) =>
-  (
-    await api.post<NetworkEntry>(url + '/' + encodeURIComponent(entry.linkId) + '/decisions', {
+export const propose = async (contact: InvitationContact, commandKey: string, version: import('./collaborationService').CollaborationTerms) =>
+  (await api.post<{ id: string }>(url, { ...contact, commandKey, version })).data;
+export const completeProposal = async (entry: NetworkEntry, commandKey: string, version: import('./collaborationService').CollaborationTerms) =>
+  api.post(url + '/' + encodeURIComponent(entry.linkId) + '/decisions', {action:'PROPOSE', revision:entry.revision, commandKey, version});
+export const decide = async (entry: NetworkEntry, action: NetworkAction, commandKey: string) => {
+  const response = await api.post<NetworkEntry>(url + '/' + encodeURIComponent(entry.linkId) + '/decisions', {
       action,
       revision: entry.revision,
       commandKey,
-    })
-  ).data;
+    });
+  notifyNetworkChanged();
+  return response.data;
+};

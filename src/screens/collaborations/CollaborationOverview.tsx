@@ -1,3 +1,4 @@
+import { agreementShare } from './agreementShare';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -137,8 +138,7 @@ export function CollaborationOverview({
             {collaboration.origin.name} envía pacientes a {collaboration.recipient.name}
           </Text>
           <WorkflowHint>
-            {version.originShareBps / 100} % por derivación · {(10000 - version.originShareBps) / 100} %
-            por atención
+            {agreementShare(version)}
           </WorkflowHint>
           <Text>{version.scope}</Text>
         </>

@@ -6,6 +6,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { getMadridDateKey, formatMadridDateKey } from '../../utils/madridTime';
 import type { AgreementDraft } from '../../services/professionalNetworkService';
 import { ReferralCard, ReferralCheck, ReferralField } from '../referrals/ReferralElements';
+import { fixedLimit } from './agreementShare';
 import { WorkflowDate, WorkflowHeading, WorkflowHint, WorkflowSelect } from '../referrals/WorkflowUI';
 
 export function emptyTerms(): AgreementDraft {
@@ -23,7 +24,6 @@ export function emptyTerms(): AgreementDraft {
     online: true,
     inPerson: true,
     phone: false,
-    reciprocal: false,
     additional: '',
   };
 }
@@ -34,7 +34,11 @@ export function otherShare(value: string) {
 }
 export function draftIssue(d: AgreementDraft) {
   const part = otherShare(d.share);
-  if (!part || part === '0')
+  if (d.model === 'FIXED') {
+    const value = (d.fixedFee ?? '').trim().replace(',', '.');
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value) || Number(value) <= 0 || Number(value) > 1_000_000)
+      return 'Indica un importe fijo positivo con hasta dos decimales y un máximo de 1.000.000 €.';
+  } else if (!part || part === '0')
     return 'El porcentaje de origen debe estar entre 0 y 99,99 %.';
   if (!d.online && !d.inPerson && !d.phone) return 'Elige al menos una modalidad de atención.';
   if (!d.from || (d.duration === 'FIXED' && (!d.until || d.until < d.from)))
@@ -63,16 +67,25 @@ function Choice({
   selected,
   disabled,
   onPress,
-  paired,
+  symbol,
 }: {
   title: string;
   hint: string;
   selected: boolean;
   disabled?: boolean;
-  paired?: boolean;
+  symbol?: 'arrow-forward' | 'arrow-back' | 'swap-horizontal' | '%' | '€';
   onPress: () => void;
 }) {
   const { theme } = useTheme();
+  const radio = (
+    <Ionicons
+      name={selected ? 'radio-button-on' : 'radio-button-off'}
+      size={18}
+      color={selected ? theme.secondaryDark : theme.textMuted}
+    />
+  );
+  const economic = symbol === '%' || symbol === '€';
+  const symbolColor = selected ? theme.actionPrimaryText : theme.textPrimary;
   return (
     <AnimatedPressable
       accessibilityRole="radio"
@@ -84,19 +97,23 @@ function Choice({
       onPress={onPress}
       style={[
         s.choice,
-        paired && { flexBasis: 142 },
+        symbol && { flexBasis: economic ? 248 : 204, paddingVertical: 12, alignItems: 'center' },
         {
           borderColor: selected ? theme.secondaryDark : theme.border,
           backgroundColor: selected ? theme.successLight : theme.bgCard,
         },
       ]}
     >
-      <Ionicons
-        name={selected ? 'radio-button-on' : 'radio-button-off'}
-        size={18}
-        color={selected ? theme.secondaryDark : theme.textMuted}
-      />
-      <View style={s.copy}>
+      {symbol ? (
+        <View accessible={false} style={[s.symbol, { backgroundColor: selected ? theme.secondaryDark : theme.successBg }]}>
+          {economic ? (
+            <Text style={{ fontFamily: theme.fontSansBold, fontSize: 18, color: symbolColor }}>{symbol}</Text>
+          ) : (
+            <Ionicons name={symbol} size={21} color={symbolColor} />
+          )}
+        </View>
+      ) : radio}
+      <View style={[s.copy, symbol && { alignSelf: 'flex-start' }]}>
         <Text style={{ fontFamily: theme.fontSansSemiBold, color: theme.textPrimary, fontSize: 14 }}>
           {title}
         </Text>
@@ -106,32 +123,52 @@ function Choice({
           {hint}
         </Text>
       </View>
+      {symbol && radio}
     </AnimatedPressable>
   );
 }
-export function TermsRole({ d, change, disabled }: Props) {
-  return (
-    <ReferralCheck
-      label="También me interesa recibir pacientes. Para ello hará falta otro acuerdo en sentido inverso."
-      checked={!!d.reciprocal}
-      onChange={reciprocal => change({ reciprocal })}
-      disabled={disabled}
-    />
-  );
+const directions = [
+  { value: 'SEND', symbol: 'arrow-forward', label: 'Pasar pacientes', hint: 'Tú derivas y el otro profesional atiende.' },
+  { value: 'RECEIVE', symbol: 'arrow-back', label: 'Recibir pacientes', hint: 'El otro profesional deriva y tú atiendes.' },
+  { value: 'BOTH', symbol: 'swap-horizontal', label: 'Bidireccional', hint: 'Ambos podéis derivar y atender.' },
+] as const;
+
+export function TermsDirection({ d, change, disabled }: Props) {
+  return <View style={s.row}>{directions.map(option => (
+    <Choice key={option.value} symbol={option.symbol} title={option.label} hint={option.hint}
+      selected={(d.direction ?? 'SEND') === option.value} disabled={disabled}
+      onPress={() => change({direction: option.value})} />
+  ))}</View>;
 }
+
+export function TermsModel({ d, change, disabled }: Props) {
+  return <View style={s.row}>
+    <Choice symbol="%" title="Porcentaje por sesión" hint="El importe se reparte según los porcentajes acordados."
+      selected={d.model !== 'FIXED'} disabled={disabled} onPress={() => change({model: 'PERCENT'})} />
+    <Choice symbol="€" title="Importe fijo por sesión" hint="Quien atiende conserva el fijo y quien deriva recibe el resto."
+      selected={d.model === 'FIXED'} disabled={disabled} onPress={() => change({model: 'FIXED'})} />
+  </View>;
+}
+
 export function TermsSplit({ d, change, disabled }: Props) {
   const [editingRecipient, setEditingRecipient] = React.useState(false);
   const [recipient, setRecipient] = React.useState('');
+  if (d.model === 'FIXED') return <>
+    <ReferralField required label="Importe por sesión para quien atiende (€)" keyboardType="decimal-pad"
+      placeholder="Ej. 40,00" maxLength={12} value={d.fixedFee ?? ''} editable={!disabled}
+      onChangeText={fixedFee => change({fixedFee})} />
+    <WorkflowHint>{fixedLimit}</WorkflowHint>
+  </>;
   return (
     <View style={s.row}>
       <View style={s.shareField}>
         <ReferralField
           required
-          label="Mi comisión por derivación (%)"
+          label={d.direction === 'BOTH' ? 'Por derivación (%)' : d.direction === 'RECEIVE' ? 'Su comisión por derivación (%)' : 'Mi comisión por derivación (%)'}
           keyboardType="decimal-pad"
           maxLength={6}
           placeholder="Ej. 40"
-          hint="Indica 0 si no vas a cobrar comisión."
+          hint="Indica 0 si no hay comisión."
           value={d.share}
           editable={!disabled}
           onChangeText={(value) => {
@@ -143,7 +180,7 @@ export function TermsSplit({ d, change, disabled }: Props) {
       <View style={s.shareField}>
         <ReferralField
           required
-          label="Su parte por atención (%)"
+          label={d.direction === 'BOTH' ? 'Por atención (%)' : d.direction === 'RECEIVE' ? 'Mi parte por atención (%)' : 'Su parte por atención (%)'}
           keyboardType="decimal-pad"
           maxLength={6}
           placeholder="Ej. 60"
@@ -240,7 +277,9 @@ export function TermsSummary({
   email,
   brief = false,
   invitation,
+  initialTerms,
 }: {
+  initialTerms?: boolean;
   invitation?: 'SENDER' | 'INVITEE';
   brief?: boolean;
   d: AgreementDraft;
@@ -253,11 +292,14 @@ export function TermsSummary({
     formatMadridDateKey(value, { day: 'numeric', month: 'short', year: 'numeric' });
   const rows = [
     ['person-outline', 'Colaborador', [name, email].filter(Boolean).join('\n') || 'Pendiente de completar'],
-    ['people-outline', 'Tipo de colaboración', invitation === 'INVITEE' ? name + ' deriva y tú atiendes' : 'Tú derivas' + (name ? ' y ' + name + ' atiende' : '')],
+    ['people-outline', 'Quién deriva y quién atiende', d.direction === 'BOTH' ? 'Bidireccional · Mismo reparto por función en ambos sentidos' :
+      (invitation === 'INVITEE') !== (d.direction === 'RECEIVE') ? name + ' deriva y tú atiendes' : 'Tú derivas' + (name ? ' y ' + name + ' atiende' : '')],
     [
       'swap-horizontal-outline',
       'Reparto económico',
-      otherShare(d.share)
+      d.model === 'FIXED'
+        ? d.fixedFee ? 'Hasta ' + d.fixedFee + ' € por atención. El resto para quien deriva.' : 'Indica el importe por sesión'
+        : otherShare(d.share)
         ? 'Por derivación · ' + d.share + ' %\nPor atención · ' + otherShare(d.share) + ' %'
         : 'Pendiente de definir',
     ],
@@ -287,9 +329,8 @@ export function TermsSummary({
   ] as const;
   return (
     <ReferralCard style={s.card}>
-      <WorkflowHeading icon="reader-outline" title={invitation ? invitation === 'INVITEE' ? 'Condiciones orientativas de ' + name : 'Condiciones orientativas' : 'Resumen del acuerdo'} />
-      {invitation && <WorkflowHint>El reparto solo se aplicará cuando ambos aceptéis la propuesta formal.</WorkflowHint>}
-      {d.reciprocal && <WorkflowHint>Para derivar también en sentido inverso hace falta un segundo acuerdo.</WorkflowHint>}
+      <WorkflowHeading icon="reader-outline" title={initialTerms ? 'Condiciones iniciales' : invitation ? 'Condiciones propuestas' : 'Resumen del acuerdo'} />
+      {invitation && <WorkflowHint>El acuerdo solo entra en vigor cuando ambos aceptáis las mismas condiciones y llega la fecha de inicio.</WorkflowHint>}
       {rows
         .filter(
           ([, label]) =>
@@ -318,8 +359,8 @@ export function TermsSummary({
     </ReferralCard>
   );
 }
-export function TermsStepBar({ step, basic = false }: { step: number; basic?: boolean }) {
-  const labels = basic ? ['Datos del colaborador', 'Revisión y envío'] : ['Datos del colaborador', 'Condiciones opcionales', 'Revisión y envío'];
+export function TermsStepBar({ step }: { step: number }) {
+  const labels = ['Datos del colaborador', 'Acuerdo de colaboración', 'Revisión y envío'];
   const { theme } = useTheme();
   return (
     <View style={s.steps}>
@@ -378,6 +419,7 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' },
   shareField: { flexGrow: 1, flexBasis: 228, minWidth: 0 },
   field: { flexGrow: 1, flexBasis: 154, minWidth: 0, gap: 8 },
+  symbol: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   choice: {
     flexGrow: 1,
     flexShrink: 1,

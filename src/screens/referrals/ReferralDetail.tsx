@@ -1,3 +1,4 @@
+import { fixedAmount, fixedLimit } from '../collaborations/agreementShare';
 import { ActionsMenu } from '../../components/common/ActionsMenu';
 import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 import { NetworkStatistics } from '../collaborations/NetworkStatistics';
@@ -163,11 +164,12 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
       {detail.role !== 'PATIENT' && detail.collaborationId ? <ReferralCard><WorkflowHeading icon="wallet-outline" title="Acuerdo de colaboración" />
         {directory && <WorkflowHint>Primero se descuenta la comisión de HERA y después se reparte el resto.</WorkflowHint>}
         {detail.economicInterest && <View style={styles.row}>
-          <WorkflowMetric label="Para el origen" value={detail.economicInterest.originShareBps/100+' %'}/>
-          <WorkflowMetric label="Por atención" value={(10000-detail.economicInterest.originShareBps)/100+' %'}/>
+          <WorkflowMetric label="Para el origen" value={detail.economicInterest.fixedFeeCents == null ? detail.economicInterest.originShareBps/100+' %' : 'Resto disponible'}/>
+          <WorkflowMetric label="Por atención" value={detail.economicInterest.fixedFeeCents == null ? (10000-detail.economicInterest.originShareBps)/100+' %' : 'Hasta ' + fixedAmount(detail.economicInterest.fixedFeeCents)}/>
         </View>}
+        {detail.economicInterest?.fixedFeeCents != null && <WorkflowHint>{fixedLimit}</WorkflowHint>}
         {detail.agreement && <>
-          <ReferralText>Acuerdo en un sentido · Versión {detail.economicInterest?.number}</ReferralText>
+          <ReferralText>{detail.agreement.reciprocal ? 'Reparto de esta derivación' : 'Acuerdo en un sentido'} · Versión {detail.economicInterest?.number}</ReferralText>
           <WorkflowHint>Liquidación {detail.agreement.settlementMode==='SESSION'?'por sesión':'mensual'} · {detail.agreement.validUntil?'Vigente hasta '+new Date(Date.parse(detail.agreement.validUntil)-1).toLocaleDateString('es-ES',{timeZone:'Europe/Madrid'}):detail.agreement.renewalMonths?'Renovación cada '+detail.agreement.renewalMonths+' meses':'Vigencia indefinida'}</WorkflowHint>
           <WorkflowHint>Base de cálculo · {detail.economicInterest?.accrualPolicy==='ATTENDANCE_V2' ? 'Sesión atendida tras descuentos y antes de impuestos' : 'Base elegible cobrada'}</WorkflowHint>
         </>}

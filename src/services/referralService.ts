@@ -1,4 +1,5 @@
 import type { PaymentAcceptance } from './sessionPaymentService';
+import { notifyNetworkChanged } from './networkAttention';
 import api from './api';
 import { buildMultipartFormData, type UploadAsset } from '../utils/multipartUpload';
 import type { BookingQuote, BookingResult, SessionStatus, SessionType } from './sessionsService';
@@ -7,9 +8,9 @@ export type ReferralStatus = 'DRAFT' | 'PENDING_PATIENT' | 'PENDING_RECIPIENT' |
 export type ReferralPurpose = 'TRANSFER' | 'COMPLEMENTARY';
 export interface ReferralContent { reason: 'COMPETENCE' | 'AVAILABILITY' | 'PREFERENCE' | 'COMPLEMENTARY' | 'OTHER'; explanation: string; summary: string; needs: string; transition: string }
 export type ReferralChannel = 'OWN' | 'DIRECTORY';
-export interface ReferralCandidate { patientName?: string; channel?: ReferralChannel; agreement?:{number:number;originShareBps:number;settlementMode:string;requiresShareDisclosure?:boolean}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
+export interface ReferralCandidate { patientName?: string; channel?: ReferralChannel; agreement?:{number:number;originShareBps:number;fixedFeeCents?:number|null;settlementMode:string;requiresShareDisclosure?:boolean}; id: string; publicSlug: string | null; specialization: string; professionalType: string | null; pricePerSession: number; priceCents?: number; languagesSpoken: string[]; verificationStatus: string; referralCapabilities: string[]; referralExclusions: string[]; user: { name: string } }
 export interface ReferralOverview { receivedIncomeCents?:number; total:number; commissionCents:number; sent:number; received:number; active:number; pending:number; finished:number }
-export interface ReferralListItem { proposedRecipientName?: string; channel?: ReferralChannel | null; outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
+export interface ReferralListItem { proposedRecipientName?: string; channel?: ReferralChannel | null; outgoing?:boolean; reciprocal?:boolean; partner?:{name:string;avatar:string|null}|null; patientName?: string; economics?: { recipientCents?:number; originShareBps:number;fixedFeeCents?:number|null; sessions:number; commissionCents:number }; id: string; purpose: ReferralPurpose; status: ReferralStatus; expiresAt: string | null; createdAt: string; origin: { user: { name: string } }; recipient: { user: { name: string } } | null }
 export interface ReferralDetail {
   channel?: ReferralChannel | null;
   id: string; revision: number; purpose: ReferralPurpose; status: ReferralStatus; role: 'ORIGIN' | 'PATIENT' | 'RECIPIENT';
@@ -20,7 +21,7 @@ export interface ReferralDetail {
   createdAt?:string;
   agreement?:{validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;settlementMode:string}|null;
   collaborationId?: string | null;
-  economicInterest?: { requiresShareDisclosure?: boolean; accrualPolicy?: string; number?: number; originShareBps: number; billingProfessional: 'RECIPIENT' } | null;
+  economicInterest?: { requiresShareDisclosure?: boolean; accrualPolicy?: string; number?: number; originShareBps: number; fixedFeeCents?: number | null; billingProfessional: 'RECIPIENT' } | null;
   milestones: { visible: boolean; booked: boolean; attended: boolean; confirmableSession?: { id: string; date: string } | null }; events: Array<{ action: string; actorType: string; revision: number; reasonNote?:string; reasonCode: string | null; createdAt: string }>;
   deliveries: Array<{ status: string; sentAt: string | null }>;
 }
@@ -36,7 +37,11 @@ export const getReferralDirectoryOptions = async (): Promise<ReferralDirectoryOp
 export const searchReferralDirectory = async (params: { page: number; query?: string; specialization?: string; language?: string; capability?: string; modality?: string; maxPriceCents?: number }): Promise<{ items: ReferralCandidate[]; hasMore: boolean }> => (await api.get('/referrals/directory', { params })).data;
 export const createReferral = async (draft: ReferralDraft, access: ReferralAccess): Promise<{ id: string }> => (await api.post('/referrals', draft, { headers: referralHeaders(access) })).data;
 export const editReferral = async (id: string, draft: ReferralDraft, revision: number, access: ReferralAccess) => (await api.put(path(id, access), { ...draft, revision }, { headers: referralHeaders(access) })).data;
-export const decideReferral = async (id: string, decision: ReferralDecision, access: ReferralAccess) => (await api.post(`${path(id, access)}/decisions`, decision, { headers: referralHeaders(access) })).data;
+export const decideReferral = async (id: string, decision: ReferralDecision, access: ReferralAccess) => {
+  const response = await api.post(`${path(id, access)}/decisions`, decision, { headers: referralHeaders(access) });
+  notifyNetworkChanged();
+  return response.data;
+};
 export const requestReferralOtp = async (id: string, token: string): Promise<{ challenge: string; delivery: string }> => (await api.post(`/referrals/guest/${encodeURIComponent(id)}/otp`, { token })).data;
 export const verifyReferralOtp = async (id: string, challenge: string, code: string): Promise<{ session: string }> => (await api.post(`/referrals/guest/${encodeURIComponent(id)}/verify`, { challenge, code })).data;
 export const retryReferralNotifications = async (id: string) => api.post(`/referrals/${encodeURIComponent(id)}/retry-notifications`);

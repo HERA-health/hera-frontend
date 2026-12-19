@@ -58,6 +58,16 @@ jest.mock('../../services/dashboardService', () => ({
   },
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn().mockResolvedValue(null),
+  setItem: jest.fn().mockResolvedValue(undefined),
+}));
+const mockNetworkAttention = jest.fn().mockResolvedValue([]);
+jest.mock('../../services/networkAttention', () => ({
+  getNetworkAttention: () => mockNetworkAttention(),
+  subscribeNetworkChanges: () => () => {},
+}));
+
 jest.mock('../../services/specialistContactService', () => ({
   getSpecialistContactSummary: () => mockGetSpecialistContactSummary(),
   subscribeSpecialistContactSummary: (listener: () => void) => {
@@ -113,7 +123,7 @@ describe('ProfessionalWorkspaceProvider', () => {
     jest.useRealTimers();
   });
 
-  it('keeps one timer after repeated route changes and stops polling outside Home', async () => {
+  it('uses one timer and refreshes only network alerts outside Home', async () => {
     Object.defineProperty(AppState, 'currentState', { configurable: true, value: 'active' });
     jest.useFakeTimers();
     const content = (currentRoute: string) => <ProfessionalWorkspaceProvider currentRoute={currentRoute}><StatusProbe /></ProfessionalWorkspaceProvider>;
@@ -129,6 +139,7 @@ describe('ProfessionalWorkspaceProvider', () => {
     expect(mockGetSpecialistContactSummary).toHaveBeenCalledTimes(2);
     view.rerender(content('ProfessionalClients'));
     await act(async () => { jest.advanceTimersByTime(120_000); });
+    expect(mockNetworkAttention).toHaveBeenCalledTimes(4);
     expect(mockGetProfessionalHome).toHaveBeenCalledTimes(2);
     view.unmount();
     jest.useRealTimers();

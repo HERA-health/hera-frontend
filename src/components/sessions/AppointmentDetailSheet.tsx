@@ -1,3 +1,4 @@
+import { fixedAmount } from '../../screens/collaborations/agreementShare';
 import { paymentAmount } from '../../services/sessionPaymentService';
 import { usePatientContinuity } from '../../screens/specialists/DirectoryContinuity';
 import { SESSION_PAYMENTS_VISIBLE } from '../../config/sessionPayments';
@@ -312,7 +313,7 @@ export function AppointmentDetailSheet({
 
                 {mode === 'professional' && professionalSession?.networkShare ? (
                   <Section title="Red profesional" icon="people-outline">
-                    <InfoRow label="Acuerdo" value={'Versión ' + professionalSession.networkShare.version + ' · ' + professionalSession.networkShare.percentBps / 100 + '%'} />
+                    <InfoRow label="Acuerdo" value={'Versión ' + professionalSession.networkShare.version + ' · ' + (professionalSession.networkShare.fixedFeeCents == null ? professionalSession.networkShare.percentBps / 100 + '%' : 'Fijo por atención hasta ' + fixedAmount(professionalSession.networkShare.fixedFeeCents))} />
                     <InfoRow label="Comisión" value={paymentAmount(professionalSession.networkShare.originCents)} />
                     <InfoRow label="Liquidado" value={paymentAmount(professionalSession.networkShare.settledCents)} />
                     {professionalSession.networkShare.recipientCents !== null && <InfoRow label="Por atención" value={paymentAmount(professionalSession.networkShare.recipientCents)} />}

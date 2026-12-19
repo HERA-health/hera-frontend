@@ -85,6 +85,7 @@ export function ProfessionalTopBar({
     unreadSupport,
     supportStatus,
     refreshAttention,
+    network,
     legalNotices,
   } = useProfessionalWorkspace();
   const tour = useOptionalProfessionalTour();
@@ -126,16 +127,22 @@ export function ProfessionalTopBar({
   }, [openMenu]);
 
   const sentLegalNotices = legalNotices?.items.filter(notice => notice.notifiedAt && notice.kind !== 'EDITORIAL') ?? [];
-  const attentionCount = (homeData?.pendingRequests.total ?? 0)
+  const networkItems = network?.items ?? [];
+  const latestNotice = networkItems[0]?.date;
+  useEffect(() => {
+    if (openMenu === 'attention' && network && latestNotice && latestNotice > network.seen)
+      network.markSeen(latestNotice);
+  }, [openMenu, network, latestNotice]);
+  const attentionCount = networkItems.length + (homeData?.pendingRequests.total ?? 0)
     + (homeData?.draftInvoices ?? 0)
     + actionableProfileItems.length
     + unreadSupport
     + sentLegalNotices.length;
-  const attentionSourcesReady = homeStatus === 'ready'
+  const attentionSourcesReady = !network?.failed && homeStatus === 'ready'
     && supportStatus === 'ready'
     && profileStatus === 'ready'
     && snapshot !== null;
-  const attentionHasRefreshError = homeStatus === 'stale'
+  const attentionHasRefreshError = !!network?.failed || homeStatus === 'stale'
     || homeStatus === 'error'
     || supportStatus === 'stale'
     || supportStatus === 'error'
@@ -323,6 +330,7 @@ export function ProfessionalTopBar({
             icon="notifications-outline"
             label="Centro de atención"
             badge={attentionCount}
+            seen={!!network && !!latestNotice && latestNotice <= network.seen && networkItems.length === attentionCount}
             onPress={() => toggleMenu('attention')}
             expanded={openMenu === 'attention'}
           />
@@ -358,6 +366,22 @@ export function ProfessionalTopBar({
                 {unreadSupport > 0 ? (
                   <MenuRow icon="chatbubble-ellipses-outline" title={unreadSupport === 1 ? '1 respuesta nueva de soporte' : `${unreadSupport} respuestas nuevas de soporte`} onPress={() => { trackAttentionAction('support'); navigateProfessionalSection(navigation, 'ProfessionalHelp', { section: 'help' }); closeAfterNavigation(); }} />
                 ) : null}
+                {networkItems.map(item => {
+                  const referral = item.kind === 'REFERRAL';
+                  const title = {
+                    REFERRAL:'Nueva derivación', AGREEMENT:'Acuerdo pendiente de aceptación',
+                    CHANGES:'Modificaciones solicitadas', RESUME:'Solicitud de reactivación',
+                  }[item.kind];
+                  return <MenuRow key={item.kind + item.id}
+                    icon={referral ? 'swap-horizontal-outline' : 'people-outline'}
+                    title={title}
+                    subtitle={(item.professional || (referral ? 'Derivaciones' : 'Colaboradores')) + ' · ' + new Date(item.date).toLocaleString('es-ES', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}
+                    onPress={() => {
+                      if (referral) navigation.navigate('Referrals', {id:item.id});
+                      else navigation.navigate('Collaborations', {id:item.id});
+                      closeAfterNavigation();
+                    }} />;
+                })}
                 {legalNotices ? sentLegalNotices.map(notice => (
                   <LegalNoticeItem key={notice.id} notice={notice} onDismissed={legalNotices.onDismissed} onDocumentOpened={closeAfterNavigation} />
                 )) : null}
@@ -408,10 +432,11 @@ export function ProfessionalTopBar({
   );
 }
 
-function TopBarIconButton({ icon, label, badge, onPress, expanded }: {
+function TopBarIconButton({ icon, label, badge, seen, onPress, expanded }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   badge?: number;
+  seen?: boolean;
   onPress: () => void;
   expanded?: boolean;
 }): React.ReactElement {
@@ -424,7 +449,7 @@ function TopBarIconButton({ icon, label, badge, onPress, expanded }: {
     >
       <Ionicons name={icon} size={19} color={theme.textSecondary} />
       {badge && badge > 0 ? (
-        <View style={[styles.badge, { backgroundColor: theme.warning, borderColor: theme.navigationBg }]}><Text style={[styles.badgeText, { color: theme.textOnPrimary, fontFamily: theme.fontSansBold }]}>{badge > 9 ? '9+' : badge}</Text></View>
+        <View style={[styles.badge, { backgroundColor: seen ? theme.textSecondary : theme.warning, borderColor: theme.navigationBg }]}><Text style={[styles.badgeText, { color: theme.textOnPrimary, fontFamily: theme.fontSansBold }]}>{badge > 9 ? '9+' : badge}</Text></View>
       ) : null}
     </NavigationControl>
   );

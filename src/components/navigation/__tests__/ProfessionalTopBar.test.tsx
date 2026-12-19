@@ -14,7 +14,12 @@ jest.mock('../../../services/professionalAssistantService', () => ({ askAssistan
 const mockDispatch = jest.fn();
 const mockRefreshAttention = jest.fn();
 const mockRefreshProfile = jest.fn();
+const mockNetwork = {
+  items: [] as import('../../../services/networkAttention').NetworkNotice[], seen:'', failed:false,
+  markSeen:jest.fn(), refresh:jest.fn(),
+};
 let mockWorkspace = {
+  network: mockNetwork,
   homeData: { pendingRequests: { total: 0 }, draftInvoices: 0, automation: null },
   homeStatus: 'ready', supportStatus: 'ready', unreadSupport: 0,
   refreshAttention: mockRefreshAttention,
@@ -53,12 +58,30 @@ jest.mock('../ProfessionalQuickSearch', () => ({ ProfessionalQuickSearch: () => 
 beforeEach(() => {
   jest.clearAllMocks();
   mockOptionalFeatures = true;
+  mockNetwork.items = [];
   mockWorkspace = {
     ...mockWorkspace,
     legalNotices: { items: [], onDismissed: jest.fn() },
     homeData: { ...mockWorkspace.homeData, pendingRequests: { total: 0 } },
     unreadSupport: 0,
   };
+});
+
+test('links each network task to its own screen and displays one pending count', () => {
+  mockNetwork.items = [
+    {kind:'REFERRAL',id:'case-id',date:'2026-12-19T13:00:00.000Z',professional:'Ana'},
+    {kind:'AGREEMENT',id:'red-link',date:'2026-12-18T10:00:00.000Z',professional:'María'},
+  ];
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Centro de atención'));
+  expect(view.getByText('2 elementos pendientes')).toBeTruthy();
+  expect(view.getByText(/Ana · /)).toBeTruthy();
+  expect(mockNetwork.markSeen).toHaveBeenCalledWith(mockNetwork.items[0].date);
+  fireEvent.press(view.getByText('Nueva derivación'));
+  expect(mockNavigate).toHaveBeenCalledWith('Referrals',{id:'case-id'});
+  fireEvent.press(view.getByLabelText('Centro de atención'));
+  fireEvent.press(view.getByText('Acuerdo pendiente de aceptación'));
+  expect(mockNavigate).toHaveBeenCalledWith('Collaborations',{id:'red-link'});
 });
 
 test('opens my subscription from the account menu', () => {

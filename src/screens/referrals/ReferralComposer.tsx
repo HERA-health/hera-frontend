@@ -1,3 +1,4 @@
+import { agreementShare, fixedAmount } from '../collaborations/agreementShare';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -59,7 +60,7 @@ function ReferralSetup(props: Props) {
     selector={choose ? <>
       {loading ? <ActivityIndicator /> : error ? <Button onPress={() => setAttempt(n => n + 1)}>Reintentar consulta de acuerdos</Button> :
         <ComposerSelect label="Colaborador *" value={picked?.id ?? null}
-          options={rows.map(row => ({value:row.id,label:row.name + ' · ' + row.originShareBps / 100 + ' % para ti'}))}
+          options={rows.map(row => ({value:row.id,label:row.name + ' · ' + (row.fixedFeeCents == null ? row.originShareBps / 100 + ' % para ti' : 'Hasta ' + fixedAmount(row.fixedFeeCents) + ' por atención')}))}
           onSelect={id => setPicked(rows.find(row => row.id === id) ?? null)} />}
       {picked && <Hint>{picked.scope}</Hint>}
       {hasConflicts && <Hint>Los acuerdos solapados no están disponibles. Revísalos en Colaboradores.</Hint>}
@@ -282,7 +283,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
         {!legacy ? <>
           {agreement && <View style={[composer.selection, {borderColor: theme.border}]}>
             <FieldLabel label="Reparto por sesión"/>
-            <ReferralText>{agreement.originShareBps / 100} % para el origen · {(10000 - agreement.originShareBps) / 100} % por atención</ReferralText>
+            <ReferralText>{agreementShare(agreement)}</ReferralText>
             <Hint>Acuerdo · Versión {agreement.number}</Hint>
           </View>}
           {directory && <Hint>Primero se descuenta la comisión de HERA. El resto se reparte según el acuerdo.</Hint>}

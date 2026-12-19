@@ -98,7 +98,18 @@ export function CustomDrawerContent({
   const notices = useMemo(
     () => {
       const completionNotices = buildSidebarCompletionNotices(completionSnapshot);
+      const pending = professionalWorkspace?.network?.items ?? [];
+      const referrals = pending.filter(item => item.kind === 'REFERRAL');
+      const agreements = pending.filter(item => item.kind !== 'REFERRAL');
       const nextNotices = {
+        ...(referrals.length ? { referrals: {
+          code:'NEW_REFERRALS', label:referrals.length === 1 ? '1 derivación pendiente' : referrals.length + ' derivaciones pendientes',
+          tone:'info' as const, count:referrals.length, target:{route:'Referrals',params:{id:referrals[0].id}},
+        }} : {}),
+        ...(agreements.length ? { collaborations: {
+          code:'PENDING_AGREEMENTS', label:agreements.length === 1 ? '1 acuerdo pendiente' : agreements.length + ' acuerdos pendientes',
+          tone:'info' as const, count:agreements.length, target:{route:'Collaborations',params:{id:agreements[0].id}},
+        }} : {}),
         ...completionNotices,
         ...(unreadHelpRequests > 0 ? { 'professional-help': {
           code: 'UNREAD_SPECIALIST_HELP',
@@ -121,7 +132,7 @@ export function CustomDrawerContent({
       };
       return nextNotices;
     },
-    [completionSnapshot, professionalClinicWorkspace?.totalPendingTasks, unreadHelpRequests],
+    [completionSnapshot, professionalClinicWorkspace?.totalPendingTasks, unreadHelpRequests, professionalWorkspace?.network?.items],
   );
 
   // Navigation handler - delegates to React Navigation

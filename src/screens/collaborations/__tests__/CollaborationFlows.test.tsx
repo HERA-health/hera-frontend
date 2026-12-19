@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CollaborationAgreement, CollaborationTermsForm } from '../CollaborationAgreement';
 import { ResumeAgreement, SuspendAgreementDialog } from '../AgreementPause';
+import { NetworkInvitationForm } from '../NetworkInvitationForm';
 import { NetworkPayments } from '../NetworkPayments';
 import { NetworkStatistics } from '../NetworkStatistics';
 import { CollaborationPeriods } from '../CollaborationPeriods';
@@ -271,6 +272,84 @@ it.each(['ORIGIN', 'RECIPIENT'] as const)('downloads the generated settlement fo
   await waitFor(() => expect(openPrivateDocument).toHaveBeenCalledWith(bytes, 'settlement-period', 'liquidacion-2026-09.pdf', 'application/pdf'));
 });
 
+it('envía una propuesta completa en tres pasos y conserva las condiciones al corregir el correo', async () => {
+  jest.mocked(service.getConfiguration).mockResolvedValue([{territory:'ES', professions:['PSYCHOLOGIST_HEALTH'],templateId:'ES-V1',flexibleTerms:true,contractText:'Texto contractual que deben aceptar ambos profesionales.'}]);
+  const send = jest.fn().mockResolvedValue(undefined);
+  const view = render(<NetworkInvitationForm onInvite={send} onCancel={jest.fn()} busy={false} notice={null} />);
+  const next = () => view.getByRole('button',{name:'Definir acuerdo de colaboración →'});
+  const fill = (label:string,value:string) => fireEvent.changeText(view.getByLabelText(label),value);
+  expect(next().props.accessibilityState.disabled).toBe(true);
+  fill('Nombre','Nora');
+  fill('Apellidos','Soto');
+  fill('Correo profesional','correo no válido');
+  expect(next().props.accessibilityState.disabled).toBe(true);
+  fill('Correo profesional','nora@example.invalid');
+  expect(view.queryByText(/invitación|condiciones opcionales|orientativas|completar su perfil/i)).toBeNull();
+  fireEvent.press(next());
+  await view.findByText('Tipo de colaboración');
+  expect(view.queryByText(/También me interesa recibir|Revisar invitación/)).toBeNull();
+  const review = () => fireEvent.press(view.getByRole('button',{name:'Revisar acuerdo'}));
+  const confirm = () => fireEvent.press(view.getByRole('checkbox',{name:/Actúo como profesional/}));
+  const submit = () => view.getByRole('button',{name:'Enviar propuesta'});
+  review();
+  expect(view.queryByText('Enviar propuesta')).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  fill('Mi comisión por derivación (%)','0');
+  expect(view.getByLabelText('Su parte por atención (%)').props.value).toBe('100');
+  fill('Objeto real de la colaboración','Atención por disponibilidad');
+  fill('Alcance de los servicios','Consultas individuales');
+  fireEvent.press(view.getByRole('button',{name:'Volver'}));
+  fill('Correo profesional','nora.soto@example.invalid');
+  fireEvent.press(next());
+  await view.findByText('Tipo de colaboración');
+  expect(view.getByLabelText('Mi comisión por derivación (%)').props.value).toBe('0');
+  review();
+  expect(submit().props.accessibilityState.disabled).toBe(true);
+  confirm();
+  fireEvent.press(submit());
+  await waitFor(()=>expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({email:'nora.soto@example.invalid'}),
+    expect.objectContaining({originShareBps:0, autonomousAndAuthorized:true, scope:'Consultas individuales'}),
+  ));
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each(['Recibir pacientes','Bidireccional'])('revisa el fijo sin enviar una propuesta incompleta · %s', async label => {
+  jest.mocked(service.getConfiguration).mockResolvedValue([{territory:'ES', professions:['PSYCHOLOGIST_HEALTH'],
+    flexibleTerms:true, templateId:'ES-V6', contractText:'Contrato vigente', accrualPolicy:'ATTENDANCE_V2'}]);
+  const send = jest.fn().mockResolvedValue(undefined);
+  const view = render(<NetworkInvitationForm onInvite={send} onCancel={jest.fn()} busy={false} notice={null} />);
+  const fill = (name:string, value:string) => fireEvent.changeText(view.getByLabelText(name),value);
+  const button = (name:string) => fireEvent.press(view.getByRole('button',{name}));
+  fill('Nombre','Nora'); fill('Apellidos','Soto'); fill('Correo profesional','nora@example.invalid');
+  button('Definir acuerdo de colaboración →');
+  fireEvent.press(await view.findByRole('radio',{name:label}));
+  fireEvent.press(view.getByRole('radio',{name:'Importe fijo por sesión'}));
+  fill('Objeto real de la colaboración','Atención por disponibilidad');
+  fill('Alcance de los servicios','Consultas individuales');
+  const field = 'Importe por sesión para quien atiende (€)';
+  for(const amount of ['0','-1','40,005','1000001']) {
+    fill(field,amount);
+    button('Revisar acuerdo');
+    expect(view.getByText(/Indica un importe fijo positivo/)).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+  }
+  fill(field,'40,25');
+  button('Revisar acuerdo');
+  expect(view.getByText(/Quien deriva no aporta la diferencia/)).toBeTruthy();
+  const confirm = () => fireEvent.press(view.getByRole('checkbox',{name:/Actúo como profesional/}));
+  confirm();
+  button('Volver');
+  expect(view.getByLabelText(field).props.value).toBe('40,25');
+  button('Revisar acuerdo');
+  expect(view.getByRole('button',{name:'Enviar propuesta'}).props.accessibilityState.disabled).toBe(true);
+  confirm();
+  button('Enviar propuesta');
+  await waitFor(()=>expect(send).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({
+    fixedFeeCents:4025, originShareBps:0, proposalDirection:label==='Bidireccional'?'BOTH':'RECEIVE',
+  })));
+});
+
 it('uses Spain and the current exact contract, and requires renewed acceptance after changing the percentage', async () => {
   const template = { territory: 'ES', professions: ['PSYCHOLOGIST_HEALTH'], templateId: 'ES-V1', contractText: 'Contrato completo vigente de la colaboración en España para esta prueba.' };
   jest.mocked(service.getConfiguration).mockResolvedValue([template]);
@@ -285,7 +364,7 @@ it('uses Spain and the current exact contract, and requires renewed acceptance a
   fireEvent.press(view.getByRole('radio',{name:'Por periodo'}));
   fireEvent.press(view.getByRole('button',{name:'Último día de vigencia'}));
   fireEvent.press(view.getByText('Elegir día de vigencia'));
-  const accept = () => fireEvent.press(view.getByRole('checkbox', { name: 'Actúo como profesional autónomo habilitado en el territorio indicado y acepto el texto contractual y estas condiciones como origen' }));
+  const accept = () => fireEvent.press(view.getByRole('checkbox', { name: 'Actúo como profesional autónomo habilitado en el territorio indicado y acepto el texto contractual y estas condiciones' }));
   fireEvent.changeText(view.getByLabelText('Mi comisión por derivación (%)'), '20');
   expect(view.queryByText('Continuar a revisión')).toBeNull();
   accept();
@@ -366,7 +445,7 @@ it('refreshes a concurrent transfer rejection and retains the entered reference 
 it('lets the recipient ask for changes without rejecting or signing and shows the request to the origin', async () => {
   const view = render(<CollaborationAgreement collaboration={collaboration} busy={false} run={run} />);
   fireEvent.press(view.getByText('Solicitar modificaciones'));
-  expect(view.queryByText('Aceptar versión 1')).toBeNull();
+  expect(view.queryByText('Aceptar acuerdo')).toBeNull();
   fireEvent.changeText(view.getByLabelText(/Qué quieres que revise/), 'Revisar el reparto');
   fireEvent.press(view.getByText('Enviar solicitud'));
   await waitFor(() => expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {
@@ -385,20 +464,44 @@ it('removes both responses when an open proposal expires', () => {
   try {
     const v = {...collaboration.versions[0], validUntil:new Date(Date.now()+1000).toISOString()};
     const view = render(<CollaborationAgreement collaboration={{ ...collaboration, versions:[v] }} busy={false} run={run} />);
-    expect(view.getByText('Aceptar versión 1')).toBeTruthy();
+    expect(view.getByText('Aceptar acuerdo')).toBeTruthy();
     act(() => { jest.advanceTimersByTime(1200); });
     expect(view.getByText('Propuesta caducada')).toBeTruthy();
-    expect(view.queryByText('Aceptar versión 1')).toBeNull();
-    expect(view.queryByText('Rechazar esta versión')).toBeNull();
+    expect(view.queryByText('Aceptar acuerdo')).toBeNull();
+    expect(view.queryByText('Rechazar acuerdo')).toBeNull();
     expect(view.queryByText('Solicitar modificaciones')).toBeNull();
   } finally { jest.useRealTimers(); }
 });
+it('signs the first agreement with one explicit decision and no separate network action', async () => {
+  const view = render(<CollaborationAgreement collaboration={{...collaboration,proposalLink:'first-offer'}} busy={false} run={run}/>);
+  expect(view.queryByText(/Unirme|Aceptar incorporación/)).toBeNull();
+  expect(view.getByText('Solicitar modificaciones')).toBeTruthy();
+  expect(view.getByText('Rechazar acuerdo')).toBeTruthy();
+  expect(view.getByRole('button',{name:'Aceptar acuerdo'}).props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(view.getByRole('checkbox',{name:/Soy autónomo habilitado/}));
+  expect(service.decideCollaboration).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button',{name:'Aceptar acuerdo'}));
+  await waitFor(()=>expect(service.decideCollaboration).toHaveBeenCalledWith('agreement',{action:'ACCEPT_VERSION',versionId:'v1',autonomousAndAuthorized:true},'command-fixture'));
+  expect(service.decideCollaboration).toHaveBeenCalledTimes(1);
+});
+
+it('confirma el fijo y el sentido que el especialista ha revisado al firmar', async () => {
+  const version = {...collaboration.versions[0], proposalDirection:'BOTH' as const, originShareBps:0, fixedFeeCents:4025};
+  const view = render(<CollaborationAgreement collaboration={{...collaboration,proposalLink:'first-offer',versions:[version]}} busy={false} run={run}/>);
+  expect(view.getByText('Hasta 40,25 €')).toBeTruthy();
+  fireEvent.press(view.getByRole('checkbox',{name:/Soy autónomo habilitado/}));
+  fireEvent.press(view.getByRole('button',{name:'Aceptar acuerdo'}));
+  await waitFor(() => expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', {
+    action:'ACCEPT_VERSION',versionId:'v1',autonomousAndAuthorized:true,proposalDirection:'BOTH',fixedFeeCents:4025,
+  }, 'command-fixture'));
+});
+
 it('requires B to accept the exact visible contract version explicitly', async () => {
   const view = render(<CollaborationAgreement collaboration={collaboration} busy={false} run={run} />);
   expect(view.getByText('Texto contractual exacto de la versión propuesta')).toBeTruthy();
-  expect(view.getByRole('button', { name: 'Aceptar versión 1' }).props.accessibilityState.disabled).toBe(true);
+  expect(view.getByRole('button', { name: 'Aceptar acuerdo' }).props.accessibilityState.disabled).toBe(true);
   fireEvent.press(view.getByRole('checkbox', { name: 'Soy autónomo habilitado en este territorio y acepto el texto y las condiciones de esta versión' }));
-  fireEvent.press(view.getByRole('button', { name: 'Aceptar versión 1' }));
+  fireEvent.press(view.getByRole('button', { name: 'Aceptar acuerdo' }));
   await waitFor(() => expect(service.decideCollaboration).toHaveBeenCalledWith('agreement', { action: 'ACCEPT_VERSION', versionId: 'v1', autonomousAndAuthorized: true }, 'command-fixture'));
 });
 it('sends the exact amount and revision shown to A when closing a presented period', async () => {
