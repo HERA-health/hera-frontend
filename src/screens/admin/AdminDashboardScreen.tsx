@@ -6,6 +6,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import type { Theme } from '../../constants/theme';
 import { SimpleDropdown } from '../../components/common/SimpleDropdown';
 import { AdminMetricsBlock } from '../../components/admin/AdminMetricsBlock';
+import { CampaignPanel } from '../../components/admin/CampaignPanel';
 import { SchedulerDateRangeSelector, type SchedulerDateRangeOpenField } from '../../components/scheduling/SchedulerDateRangeSelector';
 import { getMadridDateKey } from '../../utils/madridTime';
 import { getAdminMetrics } from '../../services/adminMetricsService';
@@ -38,6 +39,7 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
   const [error, setError] = useState('');
   const [filterError, setFilterError] = useState(false);
   const [reload, setReload] = useState(0);
+  const [campaignsOpen, setCampaignsOpen] = useState(false);
   const [information, setInformation] = useState<MetricDefinition[] | null>(null);
   const [custom, setCustom] = useState(false);
   const [from, setFrom] = useState(filters.from ?? '');
@@ -57,6 +59,7 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
     return () => document.removeEventListener('keydown', closeOnEscape, true);
   }, [information, custom]);
   useEffect(() => {
+    if (campaignsOpen) { setLoading(false); return; }
     const controller = new AbortController();
     const id = ++generation.current;
     setLoading(true); setError(''); setFilterError(false);
@@ -77,7 +80,7 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
       } else setError('No se pudieron actualizar los datos. Revisa la conexión y vuelve a intentarlo.');
     }).finally(() => { if (generation.current === id && !controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [requestKey, reload]); // Primitive key deliberately represents the complete request.
+  }, [requestKey, reload, campaignsOpen]); // Primitive key deliberately represents the complete request.
   const visibleData = lastLoadedKey.current === requestKey ? data : null;
   const compact = width < 768;
   const kpiColumns = width >= 1200 ? 6 : compact ? 2 : 3;
@@ -115,7 +118,7 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
             <Text style={styles.filterLabel}>Período</Text>
             <SimpleDropdown compact presentation="portal" options={presets} value={filters.preset} onSelect={selectPreset} accessibilityLabel="Período del dashboard" optionsMinWidth={240} maxHeight={300} />
           </View>
-          <View style={styles.filterField}>
+          {!campaignsOpen && <View style={styles.filterField}>
             <Text style={styles.filterLabel}>Agrupar gráficos</Text>
             <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel="Agrupación de los gráficos">
               {([{ value: 'day', label: 'Día' }, { value: 'week', label: 'Semana' }, { value: 'month', label: 'Mes' }] as const).map(option => {
@@ -128,20 +131,25 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
                 </Pressable>;
               })}
             </View>
-          </View>
+          </View>}
           <View style={styles.filterActions}>
-          <Pressable style={[styles.button, filters.compare === 'true' && styles.selectedButton]} accessibilityRole="checkbox" accessibilityState={{ checked: filters.compare === 'true' }} accessibilityLabel="Comparar con el período anterior" onPress={() => patchFilters({ compare: filters.compare === 'true' ? 'false' : 'true' })}>
+          {!campaignsOpen && <Pressable style={[styles.button, filters.compare === 'true' && styles.selectedButton]} accessibilityRole="checkbox" accessibilityState={{ checked: filters.compare === 'true' }} accessibilityLabel="Comparar con el período anterior" onPress={() => patchFilters({ compare: filters.compare === 'true' ? 'false' : 'true' })}>
             <Ionicons name="git-compare-outline" size={16} color={theme.primary} /><Text style={styles.buttonText}>Comparar</Text>
-          </Pressable>
+          </Pressable>}
           <Pressable style={styles.button} accessibilityRole="button" accessibilityLabel="Actualizar dashboard" disabled={loading} onPress={() => setReload(v => v + 1)}>
             {loading ? <ActivityIndicator size="small" color={theme.primary} /> : <Ionicons name="refresh-outline" size={17} color={theme.primary} />}
           </Pressable>
-          {metricsDownloadSupported && <Pressable style={styles.button} accessibilityRole="button" accessibilityLabel="Exportar CSV agregado" disabled={!visibleData?.enabled || loading} onPress={exportCsv}><Ionicons name="download-outline" size={16} color={theme.primary} /><Text style={styles.buttonText}>CSV</Text></Pressable>}
+          {!campaignsOpen && metricsDownloadSupported && <Pressable style={styles.button} accessibilityRole="button" accessibilityLabel="Exportar CSV agregado" disabled={!visibleData?.enabled || loading} onPress={exportCsv}><Ionicons name="download-outline" size={16} color={theme.primary} /><Text style={styles.buttonText}>CSV</Text></Pressable>}
           </View>
         </View>
       </View>
-      <Text style={styles.filterHint}>{allowsDaily ? 'El período fija los totales; la agrupación cambia la evolución de los gráficos.' : 'El período fija los totales. Para más de 90 días, agrupa los gráficos por semana o mes.'}</Text>
-      <View style={styles.nav} accessibilityRole="tablist">{sections.map(item => <Pressable key={item.value} style={[styles.navItem, section === item.value && styles.navSelected]} accessibilityRole="tab" accessibilityState={{ selected: section === item.value }} onPress={() => { onChange(item.value, filters); scrollRef.current?.scrollTo({ y: 0, animated: false }); }}><Text style={[styles.navText, section === item.value && styles.navTextSelected]}>{item.label}</Text></Pressable>)}</View>
+      {!campaignsOpen && <Text style={styles.filterHint}>{allowsDaily ? 'El período fija los totales; la agrupación cambia la evolución de los gráficos.' : 'El período fija los totales. Para más de 90 días, agrupa los gráficos por semana o mes.'}</Text>}
+      <View style={styles.nav} accessibilityRole="tablist">{sections.map(item => <Pressable key={item.value} style={[styles.navItem, !campaignsOpen && section === item.value && styles.navSelected]} accessibilityRole="tab" accessibilityState={{ selected: !campaignsOpen && section === item.value }} onPress={() => { setCampaignsOpen(false); onChange(item.value, filters); scrollRef.current?.scrollTo({ y: 0, animated: false }); }}><Text style={[styles.navText, !campaignsOpen && section === item.value && styles.navTextSelected]}>{item.label}</Text></Pressable>)}
+        <Pressable style={[styles.navItem,campaignsOpen && styles.navSelected]} accessibilityRole="tab" accessibilityState={{selected:campaignsOpen}} onPress={() => {setCampaignsOpen(true); scrollRef.current?.scrollTo({y:0,animated:false});}}>
+          <Text style={[styles.navText,campaignsOpen && styles.navTextSelected]}>Campañas</Text>
+        </Pressable>
+      </View>
+      {campaignsOpen ? <CampaignPanel filters={filters} reload={reload} compact={width < 940}/> : <>
       <View style={styles.metaRow}>
         {visibleData ? <View style={styles.periods}>
           <View style={styles.periodGroup}><Text style={styles.periodLabel}>Período{visibleData.range.partial ? ' · en curso' : ''}</Text><Text style={styles.periodValue}>{formatMetricsDate(visibleData.range.from)} — {formatMetricsDate(visibleData.range.to)}</Text></View>
@@ -182,6 +190,7 @@ export function AdminDashboardScreen({ section, filters, onChange, onNavigate }:
         </View>
         <Text style={styles.footer}>{visibleData.scope}. Se utiliza la información que sigue guardada en HERA. Los registros eliminados o incompletos pueden afectar a las cifras. Los datos de prueba sin identificar también pueden estar incluidos.</Text>
         {!metricsDownloadSupported && <Text style={styles.footer}>La exportación CSV está disponible en la versión web.</Text>}
+      </>}
       </>}
     </ScrollView>
     <Modal visible={information !== null || custom} transparent animationType="fade" onRequestClose={() => { setInformation(null); setCustom(false); }}>

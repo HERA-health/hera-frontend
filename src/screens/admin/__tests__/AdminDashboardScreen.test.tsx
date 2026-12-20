@@ -2,12 +2,16 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AdminDashboardScreen, dashboardDefaultFilters } from '../AdminDashboardScreen';
 import { getAdminMetrics } from '../../../services/adminMetricsService';
+import { getCampaignReport } from '../../../services/campaignMetrics';
 import type { MetricsResponse } from '../../../services/adminMetricsTypes';
 import { metricsCsv } from '../../../utils/adminMetricsFormat';
 import { SimpleDropdown } from '../../../components/common/SimpleDropdown';
 import { SchedulerDateRangeSelector } from '../../../components/scheduling/SchedulerDateRangeSelector';
 
 jest.mock('../../../services/adminMetricsService', () => ({ getAdminMetrics: jest.fn() }));
+jest.mock('../../../services/api', () => ({api:{get:jest.fn()}}));
+jest.mock('../../../services/campaignMetrics', () => ({...jest.requireActual('../../../services/campaignMetrics'), getCampaignReport:jest.fn()}));
+jest.mock('expo-clipboard', () => ({setStringAsync:jest.fn()}));
 jest.mock('../../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../../constants/theme').lightTheme }) }));
 jest.mock('react-native-gifted-charts', () => ({ LineChart: () => null }));
 jest.mock('react-native-calendars', () => {
@@ -36,6 +40,26 @@ test('invalid ranges never request metrics and can be corrected', async () => {
   fireEvent(screen.UNSAFE_getByType(SchedulerDateRangeSelector), 'onChange', { startDate: '2025-09-21', endDate: '2026-09-20' });
   fireEvent.press(screen.getByText('Aplicar intervalo'));
   expect(onChange).toHaveBeenCalledWith('overview', expect.objectContaining({ from: '2025-09-21', to: '2026-09-20' }));
+});
+
+test('campaigns show the dated spend, protected results and configuration without exposing the previous CSV', async () => {
+  read.mockResolvedValueOnce(fixture('overview','12'));
+  jest.mocked(getCampaignReport).mockResolvedValueOnce({
+    enabled:true, campaign:'123',from:'2026-08-01',to:'2026-08-19',through:'2026-08-19',firstDay:'2026-08-01',
+    refreshedAt:'2026-08-20T08:00:00Z',failure:'credentials',stale:true,privateEnabled:true,booking:true,payment:false,
+    catalog:[{campaign:'123',name:'Directorio',status:'ENABLED',patient:true}],
+    spend:{cents:10000,clicks:20,impressions:200},metrics:{confirmed:10,uniquePatients:7,newPatients:5,attended:null,commission_total:null},
+  });
+  const screen=render(<AdminDashboardScreen section="overview" filters={dashboardDefaultFilters} onChange={jest.fn()} onNavigate={jest.fn()} />);
+  fireEvent.press(screen.getByText('Campañas'));
+  await screen.findByText('Primeras citas confirmadas');
+  expect(screen.getByText('Pacientes únicos con primera cita')).toBeTruthy();
+  expect(screen.getByText('Pacientes nuevos en HERA')).toBeTruthy();
+  expect(screen.getByText(/Revisar permisos/)).toBeTruthy();
+  expect(screen.getByText(/datos protegidos/)).toBeTruthy();
+  expect(screen.queryByLabelText('Exportar CSV agregado')).toBeNull();
+  fireEvent.press(screen.getByText('Cómo vincular los anuncios a HERA'));
+  expect(screen.getByText('hera_campaign={campaignid}')).toBeTruthy();
 });
 
 test('server validation errors offer filter correction instead of network retry', async () => {

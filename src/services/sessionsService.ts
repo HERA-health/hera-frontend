@@ -1,4 +1,5 @@
 import type { PaymentAcceptance, PaymentRequired } from './sessionPaymentService';
+import { campaignHeaders } from './campaignConsent';
 import { invalidateSpecialistsCache } from './specialistsService';
 import type { PackageBilling } from './packageService';
 import { api } from './api';
@@ -181,7 +182,7 @@ export const getAvailableSlots = async (...args: Parameters<typeof getAvailableS
 export const createSession = async (sessionData: CreateSessionRequest): Promise<BookingResult> => {
   try {
     const { commandKey } = await durableCommandKey('private-booking', sessionData);
-    const response = await api.post<ApiResponse<BookingResult>>('/sessions', { ...sessionData, commandKey });
+    const response = await api.post<ApiResponse<BookingResult>>('/sessions', { ...sessionData, commandKey }, ...campaignHeaders(true));
     if (!response.data.data) {
       throw new Error('No se pudo crear la cita');
     }
@@ -315,7 +316,7 @@ export const getMeetingLink = async (sessionId: string): Promise<MeetingLinkResp
 export const requestPublicBooking = async (input: CreatePublicSessionRequest, attempt = 0) => {
   const { commandKey, storageKey } = await durableCommandKey(`public-booking:${attempt}`, input);
   try {
-    return (await api.post<{ requestId: string; expiresAt: string; codeLength?: number }>('/hera-commissions/public-requests', { ...input, commandKey })).data;
+    return (await api.post<{ requestId: string; expiresAt: string; codeLength?: number }>('/hera-commissions/public-requests', { ...input, commandKey }, ...campaignHeaders(false))).data;
   } catch (error: unknown) {
     const code = getErrorCode(error);
     // Only a definitive rejection releases the key. Delivery/network failures
