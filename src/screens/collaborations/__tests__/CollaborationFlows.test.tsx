@@ -9,6 +9,7 @@ import { CollaborationPeriods } from '../CollaborationPeriods';
 import { CollaborationInvoiceForm } from '../CollaborationInvoiceForm';
 import * as service from '../../../services/collaborationService';
 import { openPrivateDocument } from '../../../utils/openPrivateDocument';
+jest.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { name: 'Sara Martín' } }) }));
 jest.mock('../../../components/common/AnimatedPressable', () => {
   const ReactModule = jest.requireActual<typeof React>('react');
   const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -303,13 +304,18 @@ it('envía una propuesta completa en tres pasos y conserva las condiciones al co
   fireEvent.press(next());
   await view.findByText('Tipo de colaboración');
   expect(view.getByLabelText('Mi comisión por derivación (%)').props.value).toBe('0');
+  fill('Condiciones adicionales (opcional)','Pago en 15 días naturales.');
   review();
+  expect(view.getByText('Acuerdo privado entre Sara Martín y Nora Soto')).toBeTruthy();
+  expect(view.getByText(/Solo los dos profesionales son parte del acuerdo/)).toBeTruthy();
+  expect(view.getByText('Pago en 15 días naturales.')).toBeTruthy();
+  expect(view.getByText(/Al enviar la propuesta aceptas sus condiciones/)).toBeTruthy();
   expect(submit().props.accessibilityState.disabled).toBe(true);
   confirm();
   fireEvent.press(submit());
   await waitFor(()=>expect(send).toHaveBeenCalledWith(
     expect.objectContaining({email:'nora.soto@example.invalid'}),
-    expect.objectContaining({originShareBps:0, autonomousAndAuthorized:true, scope:'Consultas individuales'}),
+    expect.objectContaining({originShareBps:0, autonomousAndAuthorized:true, scope:'Consultas individuales', additionalConditions:'Pago en 15 días naturales.'}),
   ));
   expect(send).toHaveBeenCalledTimes(1);
 });
@@ -474,6 +480,11 @@ it('removes both responses when an open proposal expires', () => {
 });
 it('signs the first agreement with one explicit decision and no separate network action', async () => {
   const view = render(<CollaborationAgreement collaboration={{...collaboration,proposalLink:'first-offer'}} busy={false} run={run}/>);
+  expect(view.getByText('Acuerdo privado entre A fixture y Profesional B')).toBeTruthy();
+  expect(view.getByText(/sin negociar ni aprobar las condiciones/)).toBeTruthy();
+  expect(view.getByText(/firmas el acuerdo con A fixture/)).toBeTruthy();
+  fireEvent.press(view.getByRole('button',{name:'Mostrar contrato completo'}));
+  expect(view.getByText(collaboration.versions[0].contractText).props.selectable).toBe(true);
   expect(view.queryByText(/Unirme|Aceptar incorporación/)).toBeNull();
   expect(view.getByText('Solicitar modificaciones')).toBeTruthy();
   expect(view.getByText('Rechazar acuerdo')).toBeTruthy();
@@ -483,6 +494,18 @@ it('signs the first agreement with one explicit decision and no separate network
   fireEvent.press(view.getByRole('button',{name:'Aceptar acuerdo'}));
   await waitFor(()=>expect(service.decideCollaboration).toHaveBeenCalledWith('agreement',{action:'ACCEPT_VERSION',versionId:'v1',autonomousAndAuthorized:true},'command-fixture'));
   expect(service.decideCollaboration).toHaveBeenCalledTimes(1);
+});
+
+it('muestra las dos identidades y el texto que se aceptaron aunque cambie el perfil', () => {
+  const signed: service.CollaborationVersion = {
+    ...collaboration.versions[0], status:'ACCEPTED', recipientAcceptedAt:'2026-09-02T00:00:00Z',
+    recipientIdentity:{name:'B al firmar',taxId:'FB',address:'B'}, contractText:'Contrato histórico de ambos',
+  };
+  const view = render(<CollaborationAgreement collaboration={{...collaboration,versions:[signed]}} busy={false} run={run}/>);
+  expect(view.getByText('Acuerdo privado entre A fixture y B al firmar')).toBeTruthy();
+  fireEvent.press(view.getByRole('button',{name:'Mostrar contrato completo'}));
+  expect(view.getByText(signed.contractText)).toBeTruthy();
+  expect(view.queryByText('Aceptar acuerdo')).toBeNull();
 });
 
 it('confirma el fijo y el sentido que el especialista ha revisado al firmar', async () => {

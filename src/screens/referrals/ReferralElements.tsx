@@ -19,9 +19,9 @@ export function ReferralField({ label, required, hint, error, inputRef, ...props
   const { theme } = useTheme();
   return <View style={{ gap: 6 }}><Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>{label}{required ? ' *' : ''}</Text><TextInput {...props} ref={inputRef} aria-invalid={!!error} accessibilityLabel={label} accessibilityHint={error || props.accessibilityHint} placeholderTextColor={theme.textMuted} style={[styles.input, { color: theme.textPrimary, fontFamily: theme.fontSans, backgroundColor: theme.bgCard, borderColor: theme.border }, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style, error ? { borderColor: theme.error, borderWidth: 2, ...(Platform.OS === 'web' ? { outlineColor: theme.error } : {}) } : null]} />{error ? <Text accessibilityRole="alert" style={{ color: theme.error, fontFamily: theme.fontSans, fontSize: 13, lineHeight: 19 }}>{error}</Text> : hint ? <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 12, lineHeight: 18 }}>{hint}</Text> : null}</View>;
 }
-export function ReferralText({ children, title = false, error = false }: { children: React.ReactNode; title?: boolean; error?: boolean }) {
+export function ReferralText({ children, title = false, error = false, selectable }: { children: React.ReactNode; title?: boolean; error?: boolean; selectable?: boolean }) {
   const { theme } = useTheme();
-  return <Text accessibilityRole={error ? 'alert' : title ? 'header' : undefined} style={{ color: error ? theme.error : title ? theme.textPrimary : theme.textSecondary, fontFamily: title ? theme.fontHeading : theme.fontSans, fontSize: title ? 24 : 15, lineHeight: title ? 32 : 23 }}>{children}</Text>;
+  return <Text selectable={selectable} accessibilityRole={error ? 'alert' : title ? 'header' : undefined} style={{ color: error ? theme.error : title ? theme.textPrimary : theme.textSecondary, fontFamily: title ? theme.fontHeading : theme.fontSans, fontSize: title ? 24 : 15, lineHeight: title ? 32 : 23 }}>{children}</Text>;
 }
 export function ReferralCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const { theme } = useTheme();

@@ -14,7 +14,7 @@ export function emptyTerms(): AgreementDraft {
     object: '',
     scope: '',
     termination:
-      'Cualquiera de las partes puede finalizar la colaboración con efectos desde una fecha futura comunicada en HERA. Se conservan las obligaciones anteriores y la continuidad asistencial del paciente.',
+      'Cualquiera de los dos profesionales puede finalizar la colaboración comunicando al otro la fecha futura de cierre y registrándola en HERA. Se mantienen las obligaciones previas y la continuidad asistencial del paciente.',
     share: '',
     from: getMadridDateKey(),
     until: '',
@@ -262,7 +262,7 @@ export function TermsExtra({ d, change, disabled }: Props) {
     <ReferralField
       label="Condiciones adicionales (opcional)"
       style={{ minHeight: 64 }}
-      placeholder="Acuerdos, aclaraciones o límites relevantes para esta colaboración."
+      placeholder="Por ejemplo, el plazo de pago que acordéis dentro de los límites legales."
       multiline
       maxLength={500}
       editable={!disabled}

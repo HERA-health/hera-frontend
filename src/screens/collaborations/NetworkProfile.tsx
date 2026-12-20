@@ -270,13 +270,14 @@ export function NetworkProfile({ entry, onSaved }: { entry: NetworkEntry; onSave
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   if (!p) return null;
-  const valid = entry.agreements?.find((a) => a.effectiveVersion && !a.suspendedAt && !a.terminatedAt);
+  const valid = entry.agreements?.find((a) => a.effectiveVersion && !a.suspendedAt && !a.terminatedAt)
+    ?? entry.agreements?.find((a) => a.acceptedAt && !a.terminatedAt);
   const steps = [
     { title: 'Incorporación a la red', done: !!entry.joinedAt, date: entry.joinedAt },
     { title: 'Perfil profesional completado', done: entry.profileComplete, date: entry.profileCompletedAt },
     entry.agreementPreview?.state === 'SCHEDULED'
       ? { title: 'Inicio del acuerdo firmado', done: false, date: entry.agreementPreview.validFrom }
-      : { title: 'Acuerdo validado', done: entry.activeAgreement, date: valid?.acceptedAt },
+      : { title: 'Acuerdo aceptado por ambos', done: entry.activeAgreement || !!valid?.acceptedAt, date: valid?.acceptedAt },
   ];
   return (
     <>

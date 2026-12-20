@@ -64,8 +64,8 @@ export function NetworkInvitationForm({
   return (
     <View style={{ gap: 14, width: '100%', alignSelf: 'center' }}>
       <WorkflowHeader title="Añadir colaborador" subtitle={step === 0
-        ? 'Indica con qué profesional quieres colaborar.'
-        : step === 2 ? 'Revisa las condiciones antes de enviar la propuesta a ' + name + '.'
+        ? 'Elige con quién quieres formalizar un acuerdo privado de colaboración.'
+        : step === 2 ? 'Revisa el acuerdo que vas a proponer a ' + name + '.'
         : 'Define las condiciones que propones a ' + name + '.'} />
       <TermsStepBar step={step} />
       {notice}
@@ -94,7 +94,7 @@ export function NetworkInvitationForm({
           </Card>
           <Card style={s.card}>
             <Heading icon="arrow-forward-circle-outline" title="Siguiente paso" />
-            <WorkflowHint>Elige quién deriva y cómo se reparte cada sesión.</WorkflowHint>
+            <WorkflowHint>Vosotros decidís quién deriva y cómo se reparte cada sesión.</WorkflowHint>
             <WorkflowHint>• Porcentaje por sesión, por ejemplo 40 % y 60 %.</WorkflowHint>
             <WorkflowHint>• Importe fijo para quien atiende, por ejemplo 40 €.</WorkflowHint>
           </Card>
