@@ -77,8 +77,8 @@ const SORT_OPTIONS: ReadonlyArray<{
   value: specialistsService.PublicSpecialistDirectorySort;
 }> = [
   { label: 'Más recientes', value: 'RECENT' },
-  { label: 'Mejor valorados', value: 'RATING_DESC' },
-  { label: 'Más reseñas', value: 'REVIEWS_DESC' },
+  { label: 'Mejor valorados en HERA', value: 'RATING_DESC' },
+  { label: 'Más reseñas en HERA', value: 'REVIEWS_DESC' },
   { label: 'Precio: menor primero', value: 'PRICE_ASC' },
   { label: 'Precio: mayor primero', value: 'PRICE_DESC' },
 ];
@@ -334,7 +334,7 @@ const DirectoryContent: React.FC = () => {
   if (filters.professionalType) activeFilters.push({ key: 'type', label: selectedProfessionalType.find(option => option.value === filters.professionalType)?.label ?? filters.professionalType, remove: () => setFilters(current => ({ ...current, professionalType: null })) });
   if (filters.professionalTypes?.length && !filters.professionalType) activeFilters.push({ key: 'types', label: filters.professionalTypes.every(value => value === 'PSYCHOLOGIST_HEALTH' || value === 'PSYCHOLOGIST_CLINICAL') ? 'Psicología' : 'Categorías profesionales', remove: () => setFilters(current => ({ ...current, professionalTypes: undefined })) });
   if (filters.modality) activeFilters.push({ key: 'modality', label: MODALITY_OPTIONS.find(option => option.value === filters.modality)?.label ?? filters.modality, remove: () => setFilters(current => ({ ...current, modality: null })) });
-  if (filters.minRating) activeFilters.push({ key: 'rating', label: `${filters.minRating} estrellas o más`, remove: () => setFilters(current => ({ ...current, minRating: null })) });
+  if (filters.minRating) activeFilters.push({ key: 'rating', label: `${filters.minRating} estrellas o más en HERA`, remove: () => setFilters(current => ({ ...current, minRating: null })) });
   if (filters.maxPrice) activeFilters.push({ key: 'price', label: `Hasta ${filters.maxPrice} €`, remove: () => setFilters(current => ({ ...current, maxPrice: null })) });
   filters.specialties.forEach(value => activeFilters.push({ key: `specialty-${value}`, label: PROFESSIONAL_SPECIALTY_OPTIONS.find(option => option.value === value)?.label ?? value, remove: () => setFilters(current => ({ ...current, specialties: current.specialties.filter(item => item !== value) })) }));
   filters.approaches.forEach(value => activeFilters.push({ key: `approach-${value}`, label: PROFESSIONAL_THERAPEUTIC_APPROACH_OPTIONS.find(option => option.value === value)?.label ?? value, remove: () => setFilters(current => ({ ...current, approaches: current.approaches.filter(item => item !== value) })) }));
@@ -405,7 +405,7 @@ const DirectoryContent: React.FC = () => {
           onClear={() => setFilters(current => ({ ...current, professionalType: null, professionalTypes: undefined }))} />
       </View>
       <View style={[styles.filterField, { zIndex: 3 }]}>
-        <Text style={fieldLabel}>Valoraciones</Text>
+        <Text style={fieldLabel}>Valoraciones en HERA</Text>
         <SimpleDropdown options={RATING_OPTIONS} value={filters.minRating} onSelect={minRating => setFilters(current => ({ ...current, minRating }))}
           placeholder="Valoración" accessibilityLabel="Valoración" compact presentation="portal" keyboardNavigation selectionIndicator="checkbox"
           onClear={() => setFilters(current => ({ ...current, minRating: null }))} />

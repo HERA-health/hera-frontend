@@ -7,7 +7,8 @@ import type { ProfessionalType } from '../../constants/professionalTypes';
 import type { TimeSlot as AvailableSlot } from '../../services/sessionsService';
 
 export interface Specialist {
-  googleReviewSource?: import('../../services/googleReviewSourceService').GoogleReviewSource | null;
+  reviewSources?: import('../../utils/reviewSources').ReviewSource[];
+  combinedReviews?: import('../../utils/reviewSources').ReviewScore;
   subscriptionBadge?: 'HORIZONTE' | null;
   publicOptions?: import('../../services/specialistsService').PublicPriceOption[];
   offersPhone?: boolean;
@@ -166,7 +167,8 @@ export interface ExperienceSectionProps {
 }
 
 export interface ReviewsSectionProps {
-  googleReviewSource?: Specialist['googleReviewSource'];
+  reviewSources?: Specialist['reviewSources'];
+  combinedReviews?: Specialist['combinedReviews'];
   editorial?: boolean;
   specialistId?: string;
   specialistName?: string;

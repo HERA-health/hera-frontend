@@ -123,7 +123,7 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
   if (filters.professionalType) activeFilters.push({ key: 'type', label: PROFESSIONS.find(item => item.value === filters.professionalType)?.label ?? '', remove: () => update('professionalType', undefined) });
   if (filters.modality) activeFilters.push({ key: 'modality', label: MODALITIES.find(item => item.value === filters.modality)?.label ?? '', remove: () => setModality(undefined) });
   if (filters.maxPrice !== undefined) activeFilters.push({ key: 'price', label: `Hasta ${filters.maxPrice} €`, remove: () => update('maxPrice', undefined) });
-  if (filters.minRating) activeFilters.push({ key: 'rating', label: `${String(filters.minRating).replace('.', ',')} estrellas o más`, remove: () => update('minRating', undefined) });
+  if (filters.minRating) activeFilters.push({ key: 'rating', label: `${String(filters.minRating).replace('.', ',')} estrellas o más en HERA`, remove: () => update('minRating', undefined) });
   if (filters.near) activeFilters.push({ key: 'near', label: `Hasta ${filters.maxDistance} km`, remove: () => setProximity() });
   const hasServerFilters = Boolean(filters.specialties?.length || filters.approaches?.length || filters.language || filters.religion
     || filters.professionalType || filters.modality || filters.maxPrice !== undefined || filters.minRating || filters.near);
@@ -141,7 +141,7 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
   const sortOptions: { label: string; value: PatientDirectorySort }[] = [
     ...(isClient ? [{ label: 'Favoritos primero', value: 'favorites' as const }] : []),
     ...(matched.length ? [{ label: 'Recomendaciones', value: 'recommended' as const }] : []),
-    { label: 'Nombre: A–Z', value: 'name' }, { label: 'Mejor valorados', value: 'rating' },
+    { label: 'Nombre: A–Z', value: 'name' }, { label: 'Mejor valorados en HERA', value: 'rating' },
     { label: 'Precio: menor primero', value: 'price_low' }, { label: 'Precio: mayor primero', value: 'price_high' },
     ...(filters.near ? [{ label: 'Más cercanos', value: 'distance' as const }] : []),
   ];
@@ -176,7 +176,7 @@ function PatientSpecialistsScreen({ isClient, continuityId }: { isClient: boolea
       <SimpleDropdown options={PROFESSIONS} value={filters.professionalType ?? null} onSelect={value => update('professionalType', value)} onClear={() => update('professionalType', undefined)}
         placeholder="Todos los tipos" accessibilityLabel="Tipo de profesional" compact presentation="portal" portalAnimation="none" focusOptionOnShow keyboardNavigation />
     </View>
-    <View style={styles.field}><Text style={label}>Valoraciones</Text>
+    <View style={styles.field}><Text style={label}>Valoraciones en HERA</Text>
       <SimpleDropdown options={RATINGS} value={filters.minRating ?? null} onSelect={value => update('minRating', value)} onClear={() => update('minRating', undefined)}
         placeholder="Cualquier valoración" accessibilityLabel="Valoración" compact presentation="portal" portalAnimation="none" focusOptionOnShow keyboardNavigation />
     </View>

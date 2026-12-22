@@ -1,3 +1,4 @@
+import { reviewLabel } from '../utils/reviewSources';
 import { publicDirectoryTheme } from "../constants/publicAudienceTheme";
 import { publicBarHtml } from "./publicBar";
 import { directoryPresentationCopy } from './publicContent';
@@ -52,7 +53,7 @@ const modalityOptions = [{ value: 'ONLINE', label: 'Terapia online' }, { value: 
 const professionalOptions = [{ value: 'PSYCHOLOGIST_HEALTH', label: 'Psicólogo/a sanitario/a' }, { value: 'PSYCHOLOGIST_CLINICAL', label: 'Psicólogo/a clínico/a' }, { value: 'PSYCHIATRIST', label: 'Psiquiatra' }, { value: 'OCCUPATIONAL_THERAPIST', label: 'Terapeuta ocupacional' }, { value: 'MENTAL_HEALTH_NURSE', label: 'Enfermero/a especialista en salud mental' }, { value: 'MENTAL_HEALTH_PROFESSIONAL', label: 'Profesional de salud mental' }];
 export function directoryInitialHtml(data: DirectoryPage, params: URLSearchParams): string {
   const options = (values: readonly { value: string; label: string }[], selected: string | null, placeholder?: string) => `${placeholder ? `<option value="">${placeholder}</option>` : ''}${values.map(value => `<option value="${escapeHtml(value.value)}"${selected === value.value ? ' selected' : ''}>${escapeHtml(value.label)}</option>`).join('')}`;
-  const sortOptions = [{ value: 'RECENT', label: 'Más recientes' }, { value: 'RATING_DESC', label: 'Mejor valorados' }, { value: 'REVIEWS_DESC', label: 'Más reseñas' }, { value: 'PRICE_ASC', label: 'Precio: menor primero' }, { value: 'PRICE_DESC', label: 'Precio: mayor primero' }];
+  const sortOptions = [{ value: 'RECENT', label: 'Más recientes' }, { value: 'RATING_DESC', label: 'Mejor valorados en HERA' }, { value: 'REVIEWS_DESC', label: 'Más reseñas en HERA' }, { value: 'PRICE_ASC', label: 'Precio: menor primero' }, { value: 'PRICE_DESC', label: 'Precio: mayor primero' }];
   const sort = `<select class="di-select" disabled name="sort" aria-label="Ordenar especialistas">${options(sortOptions, params.get('sort') || 'RECENT')}</select>`;
   const field = (name: string, title: string, placeholder: string, values: readonly { value: string; label: string }[], multi = false) => `<div class="di-field"><label>${title}</label><select disabled aria-label="${title}" class="di-select${multi ? ' di-multi' : ''}">${options(values, params.get(name), placeholder)}</select></div>`;
   const active: { key: string; value: string; label: string }[] = [];
@@ -66,7 +67,7 @@ export function directoryInitialHtml(data: DirectoryPage, params: URLSearchParam
         : key === 'approach' ? matchingChoiceLabel(value, PROFESSIONAL_THERAPEUTIC_APPROACH_OPTIONS)
         : key === 'language' ? label(value, PROFESSIONAL_LANGUAGE_OPTIONS)
         : key === 'modality' ? label(value, modalityOptions)
-        : key === 'maxPrice' ? `Hasta ${value} €` : key === 'minRating' ? `${value} estrellas o más` : value;
+        : key === 'maxPrice' ? `Hasta ${value} €` : key === 'minRating' ? `${value} estrellas o más en HERA` : value;
       active.push({ key, value, label: text });
     }
   }
@@ -82,14 +83,14 @@ export function directoryInitialHtml(data: DirectoryPage, params: URLSearchParam
     ${field('maxPrice', 'Precio por sesión', 'Precio', [50,60,80].map(value=>({value:String(value),label:`Hasta ${value} €`})))}
     ${field('approach', 'Enfoque terapéutico', 'Enfoque', PROFESSIONAL_THERAPEUTIC_APPROACH_OPTIONS, true)}
     ${field('professionalType', 'Tipo de profesional', 'Perfil', professionalOptions)}
-    ${field('minRating', 'Valoraciones', 'Valoración', [{value:'4.5',label:'4,5 o más'},{value:'4',label:'4 o más'}])}</div>`;
+    ${field('minRating', 'Valoraciones en HERA', 'Valoración', [{value:'4.5',label:'4,5 o más'},{value:'4',label:'4 o más'}])}</div>`;
   const cards = data.items.map((item, index) => {
     const specialties = [...new Set([...item.specialties, ...item.customSpecialties || []])];
     const approaches = [...new Set([...item.therapeuticApproaches || [], ...item.customTherapeuticApproaches || []])];
     const modalities = [item.offersOnline && 'Online', item.offersInPerson && 'Presencial', item.offersPhone && 'Llamada'].filter(Boolean).join(' · ');
     const languages = (item.languages || []).slice(0,3).map(value=>label(value,PROFESSIONAL_LANGUAGE_OPTIONS)).join(', ');
-    const reviews = item.reviewCount === null ? 'Valoraciones no públicas' : item.reviewCount > 0 && item.rating !== null ? `${item.rating.toFixed(1).replace('.', ',')} · ${item.reviewCount} ${item.reviewCount === 1 ? 'reseña' : 'reseñas'}` : 'Aún sin reseñas';
-    const reputation = `<div class="di-reputation">${icon(item.reviewCount && item.rating ? 'star' : 'star-outline')}${escapeHtml(reviews)}</div>`;
+    const reviews = reviewLabel(item);
+    const reputation = `<div class="di-reputation">${icon((item.combinedReviews?.reviewCount ?? item.reviewCount) ? 'star' : 'star-outline')}${escapeHtml(reviews)}</div>`;
     const facts = `<div class="di-facts">${modalities ? `<div class="di-fact">${icon(item.offersInPerson ? 'location-outline' : item.offersOnline ? 'videocam-outline' : 'call-outline')}<span>${escapeHtml(modalities + (item.offersInPerson && item.officeCity ? ` · ${item.officeCity}` : ''))}</span></div>` : ''}${languages ? `<div class="di-fact">${icon('globe-outline')}<span>${escapeHtml(languages)}${(item.languages?.length || 0)>3 ? ` · +${item.languages!.length-3}` : ''}</span></div>` : ''}</div>`;
     const price = Math.round(item.pricePerSession*100);
     const atPrice = item.publicOptions?.filter(option=>option.priceCents===price) || [];

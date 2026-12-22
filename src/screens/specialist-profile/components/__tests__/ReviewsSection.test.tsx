@@ -49,27 +49,78 @@ describe('ReviewsSection', () => {
     jest.clearAllMocks();
   });
 
-  it('keeps native sessions identified and expands their list alongside a linked place', () => {
+  it('keeps the summary visible and expands external sources independently of the HERA opinions', () => {
     const reviews = Array.from({ length: 4 }, (_, index) => ({
       id: String(index), rating: 5, text: 'Opinión local ' + index, date: '2026-11-01', authorName: 'Paciente',
     }));
     render(<ReviewsSection editorial specialistId="spec" rating={5} reviewCount={4} reviews={reviews}
-      googleReviewSource={{ provider: 'GOOGLE', placeId: 'fixture', widgetEnabled: false }} />);
-    expect(screen.getByText('4 opiniones de sesiones HERA verificadas')).toBeTruthy();
-    expect(screen.getByText('Ver todas en Google')).toBeTruthy();
-    expect(screen.queryByText('Opinión local 3')).toBeNull();
-    fireEvent.press(screen.getByText('Ver todas las reseñas'));
+      combinedReviews={{ rating: 4.8, reviewCount: 12 }}
+      reviewSources={[{ provider: 'DOCTORALIA', url: 'https://www.doctoralia.es/ana', rating: 4.7, reviewCount: 8, declaredAt: '2026-10-19T13:00:00Z' }]} />);
+    expect(screen.getByText('Valoraciones')).toBeTruthy();
+    expect(screen.getByText('4,8')).toBeTruthy();
+    expect(screen.getByText('12 valoraciones, 4 en HERA y 8 en otras plataformas')).toBeTruthy();
+    const sources = () => screen.getByRole('button', { name: '8 reseñas en otras plataformas' });
+    expect(sources().props.accessibilityState.expanded).toBe(false);
+    expect(screen.queryByText('Doctoralia')).toBeNull();
+    expect(screen.getByText('Opinión local 1')).toBeTruthy();
+    expect(screen.queryByText('Opinión local 2')).toBeNull();
+    fireEvent.press(sources());
+    expect(sources().props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByLabelText('4,7 sobre 5')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Doctoralia' })).toBeTruthy();
+    expect(screen.getByText('(8 reseñas)')).toBeTruthy();
+    expect(screen.getByText(/Declaradas el 19/)).toBeTruthy();
+    expect(screen.getByText(/HERA no las verifica/)).toBeTruthy();
+    fireEvent.press(screen.getByText('Cargar más opiniones (2)'));
     expect(screen.getByText('Opinión local 3')).toBeTruthy();
-    expect(screen.getByText('Añadir tu opinión')).toBeTruthy();
+    fireEvent.press(sources());
+    expect(screen.queryByText('Doctoralia')).toBeNull();
+    expect(screen.getByText('Opinión local 3')).toBeTruthy();
+    fireEvent.press(screen.getByText('Ver menos opiniones'));
+    expect(screen.queryByText('Opinión local 2')).toBeNull();
+    fireEvent.press(screen.getByText('Cómo se revisan'));
+    expect(screen.getByText(/La media en HERA es de 5,0/)).toBeTruthy();
+    fireEvent.press(screen.getByText('Cómo se revisan'));
+    expect(screen.queryByText(/La media en HERA/)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Deja tu opinión' }));
+    expect(screen.getByText('Recibe tu enlace verificado')).toBeTruthy();
   });
 
-  it('offers Maps for a linked place with no native reviews even when the widget is unavailable', () => {
+  it('keeps an existing Maps link visible without assuming a score', () => {
     render(<ReviewsSection editorial specialistId="spec" rating={0} reviewCount={0} reviews={[]}
-      googleReviewSource={{ provider: 'GOOGLE', placeId: 'fixture', widgetEnabled: false }} />);
-    expect(screen.getByText('Opiniones en Google')).toBeTruthy();
-    expect(screen.getByText('Ver todas en Google')).toBeTruthy();
+      reviewSources={[{ provider: 'GOOGLE', url: 'https://maps.app.goo.gl/fixture', rating: null, reviewCount: null, declaredAt: null }]} />);
+    expect(screen.getByText('Ver opiniones en Google')).toBeTruthy();
     expect(screen.queryByText('Sin reseñas todavía')).toBeNull();
     expect(screen.queryByText(/0 valoraciones/)).toBeNull();
+  });
+
+  it('presents external ratings alone without a verified claim', () => {
+    render(<ReviewsSection editorial specialistId="spec" rating={0} reviewCount={0} reviews={[]}
+      combinedReviews={{ rating: 4.9, reviewCount: 17 }}
+      reviewSources={[
+        { provider: 'DOCTORALIA', url: 'https://www.doctoralia.es/nombre-apellido', rating: 4.8, reviewCount: 9, declaredAt: '2026-10-19T13:00:00Z' },
+        { provider: 'GOOGLE', url: 'https://maps.app.goo.gl/test', rating: 5, reviewCount: 8, declaredAt: '2026-10-19T13:00:00Z' },
+      ]} />);
+    expect(screen.getByText('17 valoraciones de otras plataformas')).toBeTruthy();
+    expect(screen.queryByText('Cómo se revisan')).toBeNull();
+    expect(screen.queryByText('Google')).toBeNull();
+    fireEvent.press(screen.getByText('17 reseñas en otras plataformas'));
+    expect(screen.getByText('Google')).toBeTruthy();
+    expect(screen.getByText('Doctoralia')).toBeTruthy();
+    expect(screen.getByText('(8 reseñas)')).toBeTruthy();
+    expect(screen.getByText('(9 reseñas)')).toBeTruthy();
+    expect(screen.queryByText(/verificadas/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deja tu opinión' })).toBeTruthy();
+  });
+
+  it('shows a single HERA opinion without an external disclosure or a load-more button', () => {
+    render(<ReviewsSection editorial specialistId="spec" rating={5} reviewCount={1} reviews={[
+      { id: 'one', rating: 5, authorName: 'Paciente', date: '2026-10-01', text: 'Una opinión de HERA.' },
+    ]} />);
+    expect(screen.getByText('1 valoración en HERA')).toBeTruthy();
+    expect(screen.queryByText(/otras plataformas/)).toBeNull();
+    expect(screen.getByText('Una opinión de HERA.')).toBeTruthy();
+    expect(screen.queryByText(/Cargar más/)).toBeNull();
   });
 
   it('renders verified reviews inside a collapsible modern surface', () => {
@@ -88,7 +139,7 @@ describe('ReviewsSection', () => {
       />
     );
 
-    expect(screen.getByText('5.0 · 1 reseña verificada')).toBeTruthy();
+    expect(screen.getByText('5,0 · 1 reseña verificada')).toBeTruthy();
     expect(screen.getByText(/Me ayudó mucho/)).toBeTruthy();
     expect(screen.getByText('Sesión verificada')).toBeTruthy();
     expect(screen.getByText('Añadir tu opinión')).toBeTruthy();

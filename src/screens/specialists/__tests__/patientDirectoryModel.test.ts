@@ -16,6 +16,13 @@ const specialist = (id: string, overrides: Partial<SpecialistData> = {}): Specia
   ], ...overrides,
 });
 
+test('displays the combined total but ranks only by HERA sessions', () => {
+  const combinedReviews = { rating: 5, reviewCount: 250 };
+  const cards = patientDirectoryCards([specialist('declared', { combinedReviews }), specialist('verified', { rating: 4, reviewCount: 2 })], [], {});
+  expect(cards[0].combinedReviews).toEqual(combinedReviews);
+  expect(searchAndSortPatientCards(cards, '', 'rating').map(card => card.id)).toEqual(['verified', 'declared']);
+});
+
 test('recommendations cannot restore an excluded profile or an incompatible session', () => {
   const cards = patientDirectoryCards([specialist('one')], [specialist('excluded'), specialist('one')], { modality: 'IN_PERSON' });
   expect(cards).toHaveLength(1);

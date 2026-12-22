@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { RootStackParamList } from '../../../constants/types';
 import { SpecialistProfileScreen } from '../SpecialistProfileScreen';
 import * as professionalService from '../../../services/professionalService';
+import { listReviewSources } from '../../../services/reviewSourceService';
 import * as calendarService from '../../../services/googleCalendarService';
 import { showAppAlert } from '../../../components/common/alert';
 
@@ -59,6 +60,7 @@ jest.mock('../../../components/common/PrivacyPreferences', () => ({ PrivacyPrefe
 jest.mock('../../../components/location', () => ({ AddressAutocomplete: jest.fn(() => null), LocationMapPreview: () => null }));
 jest.mock('../../../services/professionalService', () => ({ uploadInsuranceDocument: jest.fn(), deleteInsuranceDocument: jest.fn(), searchMunicipalities: jest.fn(), getComprehensiveProfile: jest.fn(), updateComprehensiveProfile: jest.fn(), getVerificationStatus: jest.fn() }));
 jest.mock('../../../services/authService', () => ({}));
+jest.mock('../../../services/reviewSourceService', () => ({ listReviewSources: jest.fn() }));
 jest.mock('../../../services/billingService', () => ({ billingService: { getConfig: jest.fn(async () => null) } }));
 jest.mock('../../../services/legalService', () => ({ getLegalCatalog: jest.fn(async () => [{ key: 'PRIVACY_POLICY', version: '2026-09-27' }]) }));
 jest.mock('../../../services/googleCalendarService', () => ({ getGoogleCalendarStatus: jest.fn(), connectGoogleCalendar: jest.fn() }));
@@ -101,11 +103,25 @@ function useMobileViewport() {
   jest.mocked(useWindowDimensions).mockReturnValue({width: 390, height: 844, fontScale: 1, scale: 1});
 }
 
-test('mobile opens the seven-section index and keeps edits across the index and other destinations', async () => {
+test('the review editor includes the HERA score without marking the professional profile as changed', async () => {
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({ ...profile, rating: 5, reviewCount: 4 });
+  jest.mocked(listReviewSources).mockResolvedValue([{
+    provider: 'DOCTORALIA', url: 'https://www.doctoralia.es/ana-ejemplo', rating: 4.5, reviewCount: 6,
+    declaredAt: '2026-01-01T10:00:00Z',
+  }]);
+  render(<SpecialistProfileScreen />);
+  fireEvent.press(await screen.findByRole('button', { name: 'Reseñas' }));
+  expect(await screen.findByText('10 valoraciones')).toBeTruthy();
+  expect(screen.getByLabelText('4,7 sobre 5')).toBeTruthy();
+  expect(screen.queryByText('Cambios sin guardar')).toBeNull();
+  expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
+});
+
+test('mobile opens the section index and keeps edits across the index and other destinations', async () => {
   useMobileViewport();
   render(<SpecialistProfileScreen />);
   await screen.findByRole('header', {name: 'Secciones del perfil'});
-  for (const name of ['Información profesional', 'Mi Espacio', 'Credenciales', 'Facturación', 'Privacidad', 'Google', 'Cuenta']) {
+  for (const name of ['Información profesional', 'Mi Espacio', 'Credenciales', 'Facturación', 'Privacidad', 'Google', 'Reseñas', 'Cuenta']) {
     expect(screen.getByRole('button', {name})).toBeTruthy();
   }
   expect(screen.queryByLabelText('Título profesional (opcional)')).toBeNull();

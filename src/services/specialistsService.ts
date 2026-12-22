@@ -24,7 +24,7 @@ interface CacheEntry<T> {
 }
 
 export interface SpecialistData {
-  googleReviewSource?: import('./googleReviewSourceService').GoogleReviewSource | null;
+  reviewSources?: import('../utils/reviewSources').ReviewSource[];
   matchedOptionId?: string | null;
   matchingReasons?: Array<{ kind: 'direct' | 'related' | 'approach'; answer: string; evidence: string; label: string }>;
   partialMatch?: boolean;
@@ -40,6 +40,7 @@ export interface SpecialistData {
   pricePerSession: number;
   rating: number;
   reviewCount: number;
+  combinedReviews?: import('../utils/reviewSources').ReviewScore;
   firstVisitFree: boolean;
   firstVisitDurationMinutes?: number | null;
   avatar: string | null;
@@ -102,7 +103,7 @@ export interface SpecialistFilters {
 }
 
 export interface PublicSpecialistProfileData {
-  googleReviewSource?: import('./googleReviewSourceService').GoogleReviewSource | null;
+  reviewSources?: import('../utils/reviewSources').ReviewSource[];
   subscriptionBadge?: 'HORIZONTE' | null;
   publicOptions?: PublicPriceOption[]; offersPhone?: boolean;
   id: string;
@@ -115,6 +116,7 @@ export interface PublicSpecialistProfileData {
   pricePerSession: number;
   rating: number | null;
   reviewCount: number | null;
+  combinedReviews?: import('../utils/reviewSources').ReviewScore;
   firstVisitFree: boolean;
   firstVisitDurationMinutes?: number | null;
   matchingProfile: Record<string, unknown>;
@@ -175,6 +177,7 @@ export interface PublicSpecialistCard {
   gradientId: string | null;
   rating: number | null;
   reviewCount: number | null;
+  combinedReviews?: import('../utils/reviewSources').ReviewScore;
 }
 
 export interface PublicSpecialistDirectoryCard extends PublicSpecialistCard {
@@ -406,7 +409,8 @@ export function mapSpecialistToProfile(data: Omit<SpecialistData, 'userId'>): Sp
     professionalTypeLabel: data.professionalTypeLabel,
     avatar: resolveSpecialistAvatar(data) ?? undefined,
     bio: normalizeSpecialistDescription(data.description),
-    googleReviewSource: data.googleReviewSource ?? null,
+    reviewSources: data.reviewSources,
+    combinedReviews: data.combinedReviews,
     rating: data.rating,
     reviewCount: data.reviewCount,
     pricePerSession: data.pricePerSession,
@@ -472,7 +476,8 @@ export const mapPublicSpecialistToProfile = (data: PublicSpecialistProfileData):
       collegiateNumber: data.collegiateNumber ?? undefined,
     }),
     isPubliclyListed: data.isPubliclyListed,
-    googleReviewSource: data.reviewCount != null ? data.googleReviewSource ?? null : null,
+    reviewSources: data.reviewCount !== null ? data.reviewSources : [],
+    combinedReviews: data.reviewCount !== null ? data.combinedReviews : undefined,
     subscriptionBadge: data.subscriptionBadge,
   });
 

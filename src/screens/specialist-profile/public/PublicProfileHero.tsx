@@ -1,3 +1,4 @@
+import { reviewLabel } from '../../../utils/reviewSources';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -48,6 +49,7 @@ export function PublicProfileHero({ specialist, onPractice, onReviews, reviewsVi
   const city = specialist.offersInPerson ? specialist.address?.city : undefined;
   const excerpt = publicProfileExcerpt(specialist.bio);
   const canExpandPresentation = specialist.bio.trim().replace(/\s+/g, ' ') !== excerpt;
+  const hasReviews = (specialist.combinedReviews ?? specialist).reviewCount > 0;
   const trust = <View onLayout={event => setTrustWidth(event.nativeEvent.layout.width)} style={styles.credentials}>
     {specialist.verificationStatus === 'VERIFIED' ? <View style={styles.verificationAnchor}>
       <Pressable accessibilityRole="button" accessibilityLabel="Ver información de verificación"
@@ -67,11 +69,9 @@ export function PublicProfileHero({ specialist, onPractice, onReviews, reviewsVi
         </View>
       </View> : null}
     </View> : specialist.collegiateNumber ? <Text style={[styles.small, body]}>Col. {specialist.collegiateNumber}</Text> : null}
-    {reviewsVisible ? <Pressable accessibilityRole="button" accessibilityLabel={specialist.reviewCount > 0 ? 'Ver opiniones' : 'Ver sección de opiniones'} onPress={onReviews} style={styles.rating}>
-      <Ionicons name={specialist.reviewCount > 0 ? 'star' : 'star-outline'} size={15} color={specialist.reviewCount > 0 ? theme.starRating : theme.textSecondary} />
-      <Text style={[styles.small, { flexShrink: 1 }, specialist.reviewCount > 0 ? strong : body]}>{specialist.reviewCount > 0
-        ? `${specialist.rating.toFixed(1).replace('.', ',')} · ${specialist.reviewCount} ${specialist.reviewCount === 1 ? 'opinión' : 'opiniones'}`
-        : specialist.googleReviewSource ? 'Opiniones' : 'Aún sin reseñas'}</Text>
+    {reviewsVisible ? <Pressable accessibilityRole="button" accessibilityLabel={hasReviews ? 'Ver opiniones' : 'Ver sección de opiniones'} onPress={onReviews} style={styles.rating}>
+      <Ionicons name={hasReviews ? 'star' : 'star-outline'} size={15} color={hasReviews ? theme.starRating : theme.textSecondary} />
+      <Text style={[styles.small, { flexShrink: 1 }, hasReviews ? strong : body]}>{reviewLabel(specialist, 'opiniones')}</Text>
     </Pressable> : null}
     {years != null && years > 0 ? <Text style={[styles.small, body]}>{years} {years === 1 ? 'año' : 'años'} de experiencia</Text> : null}
   </View>;

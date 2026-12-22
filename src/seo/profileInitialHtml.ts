@@ -1,3 +1,4 @@
+import { reviewLabel } from '../utils/reviewSources';
 import { getProfessionalTypeLabel } from '../constants/professionalTypes';
 import { PROFESSIONAL_LANGUAGE_OPTIONS } from '../constants/professionalMatchingOptions';
 import { languageFlags } from '../constants/languageFlags';
@@ -89,9 +90,9 @@ export function profileHtml(data: PublicProfile, bookingHref?: string, optionId?
   const verification = data.verificationStatus === 'VERIFIED'
     ? `<details><summary>${landingIcons['shield-checkmark-outline']}${number ? `Col. ${escapeHtml(number)}` : 'Verificado'}${landingIcons['chevron-down']}</summary>Colegiación revisada por HERA${number ? ` · N.º de colegiado: ${escapeHtml(number)}` : ''}</details>`
     : number ? `Col. ${escapeHtml(number)}` : '';
-  const reviews = data.reviewCount == null ? '' : data.reviewCount > 0
-    ? `${directoryIcons.star} ${data.rating?.toFixed(1).replace('.', ',') ?? ''} · ${data.reviewCount} ${data.reviewCount === 1 ? 'opinión' : 'opiniones'}`
-    : directoryIcons['star-outline'] + (data.googleReviewSource ? 'Opiniones' : 'Aún sin reseñas');
+  const hasReviews = (data.combinedReviews?.reviewCount ?? data.reviewCount ?? 0) > 0;
+  const reviews = data.reviewCount == null ? '' : (hasReviews ? directoryIcons.star : directoryIcons['star-outline'])
+    + ' ' + escapeHtml(reviewLabel(data, 'opiniones'));
   const modalityIcon = data.offersInPerson && data.officeCity ? directoryIcons['location-outline'] : data.offersPhone && !data.offersOnline ? directoryIcons['call-outline'] : landingIcons['videocam-outline'];
   const shareUrl = 'https://www.health-hera.com/especialista/' + encodeURIComponent(data.publicSlug || data.id);
   return pageFrame(`<nav class="pf-back" aria-label="Volver al directorio"><a href="/especialistas">${landingIcons['arrow-forward']}Todos los especialistas</a></nav>

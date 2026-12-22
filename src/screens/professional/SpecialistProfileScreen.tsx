@@ -7,7 +7,7 @@ import { PrivacyPreferencesButton } from '../../components/common/PrivacyPrefere
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
 import { useFocusedRateLimitRecovery } from '../../hooks/useGeneralRateLimit';
 import { GoogleCalendarCard } from '../../components/professional/GoogleCalendarCard';
-import { GoogleReviewsEditor } from '../../components/professional/GoogleReviewsEditor';
+import { ReviewSourcesEditor } from '../../components/professional/ReviewSourcesEditor';
 import { VideoCallSetupPrompt } from '../../components/professional/VideoCallSetupPrompt';
 import { ClinicalPinManager } from '../../components/professional/ClinicalPinManager';
 import { ProfileEditorSection } from '../../components/professional/ProfileEditorSection';
@@ -99,7 +99,7 @@ const subtitles: Record<ProfileTab, string> = {
   pricing: 'Consulta tus datos de facturación y accede a su configuración.',
   privacy: 'Decide cómo pueden encontrar tu perfil.',
   google: 'Preferencias de calendario y videollamadas.',
-  reviews: 'Muestra en tu perfil las opiniones que ya tienes en Google.',
+  reviews: 'Actualiza las cifras a mano cuando cambien.',
   account: 'Tus datos de acceso, contacto y seguridad clínica.',
   'mi-espacio': '',
 };
@@ -205,6 +205,7 @@ interface SpecialistProfileData {
   twoFactorEnabled: boolean;
   profileVisible: boolean;
   showReviewCount: boolean;
+  heraReviews: Pick<ServiceProfileData, 'rating' | 'reviewCount'>;
   showLastOnline: boolean;
 
   // Mi Espacio
@@ -450,6 +451,7 @@ const mapServiceProfileToFormData = (profile: ServiceProfileData): SpecialistPro
   twoFactorEnabled: profile.twoFactorEnabled || false,
   profileVisible: profile.profileVisible ?? true,
   showReviewCount: profile.showReviewCount ?? true,
+  heraReviews: { rating: profile.rating, reviewCount: profile.reviewCount },
   showLastOnline: profile.showLastOnline || false,
   gradientId: profile.gradientId ?? 'salvia-lavanda',
   photoGallery: profile.photoGallery ?? [],
@@ -705,6 +707,7 @@ export function SpecialistProfileScreen() {
     twoFactorEnabled: false,
     profileVisible: true,
     showReviewCount: true,
+    heraReviews: { rating: 0, reviewCount: 0 },
     showLastOnline: false,
 
     // Mi Espacio
@@ -3055,7 +3058,10 @@ export function SpecialistProfileScreen() {
             <ProfileEditorSection wide={isDesktop} title="Estadísticas de uso" icon="stats-chart-outline"><PrivacyPreferencesButton /></ProfileEditorSection></>}
           {activeTab === 'account' && renderAccountTab()}
           {activeTab === 'google' && renderGoogleTab()}
-          {activeTab === 'reviews' && <GoogleReviewsEditor key={specialistId} wide={isDesktop} />}
+          {activeTab === 'reviews' && (
+            <ReviewSourcesEditor key={specialistId} wide={isDesktop} hera={originalData.heraReviews}
+              reviewsVisible={originalData.showReviewCount} />
+          )}
           </>}
         </View>
       </ScrollView>

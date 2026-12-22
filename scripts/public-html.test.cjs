@@ -155,17 +155,18 @@ test('public profile renders credentials and actual service options without Java
 });
 
 test('direct profile entry keeps the first visit duration, highlighted profile and published review source', async t => {
-  const source = { provider: 'GOOGLE', placeId: 'published-place', widgetEnabled: false };
-  const data = { ...profile, firstVisitFree: true, firstVisitDurationMinutes: 30, subscriptionBadge: 'HORIZONTE', googleReviewSource: source, reviewCount: 0 };
+  const source = { provider: 'GOOGLE', url: 'https://maps.app.goo.gl/published-place', rating: 4.9, reviewCount: 17, declaredAt: '2026-12-01T10:00:00.000Z' };
+  const data = { ...profile, firstVisitFree: true, firstVisitDurationMinutes: 30, subscriptionBadge: 'HORIZONTE', reviewSources: [source], combinedReviews: { rating: 4.9, reviewCount: 17 }, reviewCount: 0 };
   const { html } = await invoke(t, '/especialista/ana-ejemplo', ok(data));
   assert.match(html, /Primera sesión gratuita · 30 min/);
   assert.match(html, /Horizonte · Presencia destacada/);
   const initial = JSON.parse(html.match(/<script type="application\/json" id="hera-public-data"[^>]*>([^<]*)<\/script>/)[1]);
   assert.equal(initial.firstVisitDurationMinutes, 30);
   assert.equal(initial.subscriptionBadge, 'HORIZONTE');
-  assert.deepEqual(initial.googleReviewSource, source);
+  assert.deepEqual(initial.reviewSources, [source]);
+  assert.match(html, /4,9 · 17 opiniones externas/);
   const hidden = await invoke(t, '/especialista/ana-ejemplo', ok({ ...data, reviewCount: null, firstVisitFree: false }));
-  assert.doesNotMatch(hidden.html, /Primera sesión gratuita|published-place/);
+  assert.doesNotMatch(hidden.html, /Primera sesión gratuita|published-place|17 opiniones externas|combinedReviews/);
 });
 
 for (const [slug, specialty] of [['depresion', 'depression'], ['duelo', 'grief'], ['trauma', 'trauma']]) {

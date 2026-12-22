@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewProviders } from '../utils/reviewSources';
 
 // Explicit public fields only. Shared by the server response and its browser bootstrap.
 export const professionalTypeSchema = z.enum(['PSYCHOLOGIST_HEALTH', 'PSYCHOLOGIST_CLINICAL', 'PSYCHIATRIST', 'OCCUPATIONAL_THERAPIST', 'MENTAL_HEALTH_NURSE', 'MENTAL_HEALTH_PROFESSIONAL']);
@@ -9,7 +10,14 @@ const priceOption = z.object({
   serviceId: text.optional(), serviceKey: text.optional(), serviceName: text.optional(), serviceDescription: optionalText,
   specialistId: text, optionId: text, modality: text, durationMinutes: z.number(), priceCents: z.number(),
 });
+const combinedReviews = z.object({ rating: z.number().min(1).max(5), reviewCount: z.number().int().positive() }).optional();
+const reviewSource = z.object({
+  provider: z.enum(reviewProviders), url: z.url({ protocol: /^https$/ }),
+  declaredAt: z.iso.datetime().nullable(), rating: z.number().min(1).max(5).nullable(),
+  reviewCount: z.number().int().positive().nullable(),
+});
 const common = {
+  combinedReviews,
   id: text, publicSlug: optionalText, avatar: optionalText.transform(value => value ?? null),
   specialization: text, professionalType: professionalTypeSchema.nullable(), professionalTypeLabel: text,
   pricePerSession: z.number(), offersOnline: z.boolean(), offersInPerson: z.boolean(), offersPhone: z.boolean().optional(),
@@ -21,7 +29,7 @@ export const directoryCardSchema = z.object({
   officeCity: text.nullable(), descriptionExcerpt: text.nullable(), collegiateNumber: text.nullable(),
   specialties: strings, customSpecialties: strings.optional(), therapeuticApproaches: strings.optional(),
   customTherapeuticApproaches: strings.optional(), languages: strings.optional(),
-});
+}).transform(card => card.reviewCount === null ? { ...card, combinedReviews: undefined } : card);
 export const directoryPageSchema = z.object({
   items: z.array(directoryCardSchema), page: z.number().int().positive(), pageSize: z.number().int().positive(),
   total: z.number().int().nonnegative(), hasMore: z.boolean(),
@@ -29,7 +37,7 @@ export const directoryPageSchema = z.object({
 export const publicProfileSchema = z.object({
   ...common, isPubliclyListed: z.boolean(), description: text, firstVisitFree: z.boolean(),
   firstVisitDurationMinutes: z.number().int().positive().nullish(),
-  googleReviewSource: z.object({ provider: z.literal('GOOGLE'), placeId: text, widgetEnabled: z.boolean() }).nullish(),
+  reviewSources: z.array(reviewSource).optional(),
   user: z.object({ name: text, avatar: optionalText }),
   matchingProfile: z.object({ specialties: strings.optional(), customSpecialties: strings.optional(), therapeuticApproach: z.union([text, strings]).optional(), customTherapeuticApproaches: strings.optional(), language: z.union([text, strings]).optional(), experienceYears: z.number().optional() }),
   officeAddress: optionalText, officeCity: optionalText, officePostalCode: optionalText,
@@ -41,7 +49,7 @@ export const publicProfileSchema = z.object({
   presentationVideoUrl: optionalText, yearsInPractice: z.number().nullish(), age: z.number().nullish(), languagesSpoken: strings.optional(),
   slotDuration: z.number().nullish(), nextAvailable: optionalText,
   reviews: z.array(z.object({ id: text, rating: z.number(), text, authorName: text, date: text })),
-}).transform(profile => profile.reviewCount === null ? { ...profile, googleReviewSource: null, reviews: [] } : profile);
+}).transform(profile => profile.reviewCount === null ? { ...profile, reviewSources: [], combinedReviews: undefined, reviews: [] } : profile);
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
 export type DirectoryPage = z.infer<typeof directoryPageSchema>;
 export function takePublicBootstrap<T>(key: string, schema: z.ZodType<T>): T | undefined {

@@ -45,6 +45,16 @@ describe('PublicSpecialistCard', () => {
     expect(screen.queryByLabelText(/favoritos/)).toBeNull();
   });
 
+  it('discloses the external contribution, including profiles with only external scores', () => {
+    const specialist = { ...directorySpecialist, combinedReviews: { rating: 4.9, reviewCount: 29 } };
+    const view = render(<DirectorySpecialistCard specialist={specialist} onPress={jest.fn()} />);
+    expect(screen.getByText('4,9 · 29 reseñas (17 externas)')).toBeTruthy();
+    view.rerender(<DirectorySpecialistCard specialist={{ ...specialist, reviewCount: 0 }} onPress={jest.fn()} />);
+    expect(screen.getByText('4,9 · 29 reseñas externas')).toBeTruthy();
+    view.rerender(<DirectorySpecialistCard specialist={{ ...specialist, reviewCount: null }} onPress={jest.fn()} />);
+    expect(screen.getByText('Valoraciones no públicas')).toBeTruthy();
+  });
+
   it('renders supplied directory labels without starting another options request', () => {
     jest.mocked(useProfileOptions).mockClear();
     const profileOptions = { languages: [{ value: 'arabic', label: 'Árabe', aliases: [] }], religions: [], religionEnabled: false, religionNotice: null, religionNoticeVersion: null };

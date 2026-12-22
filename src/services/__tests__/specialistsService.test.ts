@@ -212,6 +212,9 @@ describe('specialistsService personalization', () => {
       pricePerSession: 70,
       rating: null,
       reviewCount: null,
+      combinedReviews: { rating: 4.7, reviewCount: 19 },
+      reviewSources: [{ provider: 'GOOGLE', url: 'https://maps.app.goo.gl/example',
+        rating: 4.7, reviewCount: 19, declaredAt: '2026-03-19T10:00:00Z' }],
       firstVisitFree: false,
       avatar: 'https://example.com/avatar.jpg',
       user: { name: 'Elena', avatar: null },
@@ -229,6 +232,11 @@ describe('specialistsService personalization', () => {
     expect(result).not.toHaveProperty('userId');
     expect(mapped.rating).toBe(0);
     expect(mapped.reviewCount).toBe(0);
+    expect(mapped.combinedReviews).toBeUndefined();
+    expect(mapped.reviewSources).toEqual([]);
+    const visible = mapPublicSpecialistToProfile({ ...payload, rating: 0, reviewCount: 0 });
+    expect(visible.combinedReviews).toEqual(payload.combinedReviews);
+    expect(visible.reviewSources).toEqual(payload.reviewSources);
     expect(mapped.isPubliclyListed).toBe(false);
   });
 

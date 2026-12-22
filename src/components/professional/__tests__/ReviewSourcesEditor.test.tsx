@@ -1,0 +1,190 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ReviewSourcesEditor } from '../ReviewSourcesEditor';
+import { SimpleDropdown } from '../../common/SimpleDropdown';
+import { listReviewSources, saveReviewSource, deleteReviewSource } from '../../../services/reviewSourceService';
+import type { ReviewSource } from '../../../utils/reviewSources';
+
+jest.mock('../../../contexts/ThemeContext', () => ({
+  useTheme: () => ({ theme: require('../../../constants/theme').lightTheme }),
+}));
+jest.mock('../../../services/reviewSourceService');
+
+const empty = { rating: 0, reviewCount: 0 };
+const google: ReviewSource = {
+  provider: 'GOOGLE', url: 'https://maps.app.goo.gl/example', rating: null, reviewCount: null, declaredAt: null,
+};
+const saved = { ...google, rating: 4.8, reviewCount: 8, declaredAt: '2021-01-01T10:00:00Z' };
+
+beforeEach(() => { jest.resetAllMocks(); });
+
+test('an existing Google link can be completed and removed, including recovery after a failed save', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([google]);
+  jest.mocked(saveReviewSource).mockRejectedValueOnce(new Error('Error de prueba')).mockResolvedValue(saved);
+  jest.mocked(deleteReviewSource).mockResolvedValue(undefined);
+  render(<ReviewSourcesEditor hera={empty} wide />);
+  fireEvent.press(await screen.findByLabelText('Completar Google'));
+  expect(screen.getByDisplayValue(google.url)).toBeTruthy();
+  expect(screen.getByText('Aún sin valoraciones')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '8');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '4,8');
+  const save = () => fireEvent.press(screen.getByText('Guardar valoraciones'));
+  save();
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('checkbox'));
+  save();
+  await screen.findByRole('alert');
+  expect(screen.getByDisplayValue('4,8')).toBeTruthy();
+  expect(saveReviewSource).toHaveBeenCalledWith('GOOGLE', { url: google.url, rating: 4.8, reviewCount: 8, confirmed: true });
+  save();
+  expect(await screen.findByText(/Han pasado 90 días/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Eliminar Google'));
+  expect(deleteReviewSource).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('Confirmar eliminación'));
+  await waitFor(() => expect(screen.queryByText('Confirmar eliminación')).toBeNull());
+  expect(deleteReviewSource).toHaveBeenCalledWith('GOOGLE');
+  expect(screen.queryByText('Google')).toBeNull();
+});
+
+test('retry, add a new source and reject invalid numbers before sending', async () => {
+  jest.mocked(listReviewSources).mockRejectedValueOnce(new Error()).mockResolvedValue([]);
+  jest.mocked(saveReviewSource).mockResolvedValue({ ...saved, declaredAt: new Date().toISOString() });
+  render(<ReviewSourcesEditor hera={empty} wide={false} />);
+  fireEvent.press(await screen.findByText('Volver a cargar'));
+  fireEvent.press(await screen.findByText('Añadir plataforma'));
+  fireEvent.changeText(screen.getByLabelText('Enlace a tu perfil individual'), google.url);
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '0');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '4.8');
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '8');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  expect(screen.getByDisplayValue('8')).toBeTruthy();
+  expect(screen.getByDisplayValue('4,8')).toBeTruthy();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+});
+
+test('switching platform clears the other profile, figures and confirmation', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([]);
+  render(<ReviewSourcesEditor hera={empty} wide />);
+  fireEvent.press(await screen.findByText('Añadir plataforma'));
+  fireEvent.changeText(screen.getByLabelText('Enlace a tu perfil individual'), google.url);
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '8');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '4,8');
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent(screen.UNSAFE_getByType(SimpleDropdown), 'select', 'DOCTORALIA');
+  expect(screen.getByText('Doctoralia')).toBeTruthy();
+  expect(screen.getByLabelText('Enlace a tu perfil individual').props.value).toBe('');
+  expect(screen.getByLabelText('Número de valoraciones').props.value).toBe('');
+  expect(screen.getByLabelText('Nota media sobre 5').props.value).toBe('');
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+});
+
+test('failed deletion can be cancelled without losing an existing source', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved]);
+  jest.mocked(deleteReviewSource).mockRejectedValue(new Error('Error de prueba'));
+  render(<ReviewSourcesEditor hera={empty} wide={false} />);
+  fireEvent.press(await screen.findByLabelText('Eliminar Google'));
+  fireEvent.press(screen.getByText('Confirmar eliminación'));
+  await screen.findByRole('alert');
+  fireEvent.press(screen.getByText('Cancelar'));
+  expect(screen.getByLabelText('Editar Google')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('hidden profiles explain visibility and identify the only remaining platform', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved, { ...saved, provider: 'DOCTORALIA' }]);
+  render(<ReviewSourcesEditor hera={empty} wide reviewsVisible={false} />);
+  expect(screen.getByText(/Tus valoraciones están ocultas/)).toBeTruthy();
+  fireEvent.press(await screen.findByText('Añadir MundoPsicologos'));
+  expect(screen.getByText('MundoPsicologos')).toBeTruthy();
+  expect(screen.queryByText('Tu perfil actual')).toBeNull();
+  expect(screen.queryByLabelText('4,8 sobre 5')).toBeNull();
+  expect(screen.queryByLabelText('Plataforma')).toBeNull();
+});
+
+test('a live preview replaces one platform, ignores invalid edits and restores totals on cancel', async () => {
+  const doctoralia = { ...saved, provider: 'DOCTORALIA' as const, rating: 4.9, reviewCount: 24 };
+  jest.mocked(listReviewSources).mockResolvedValue([saved, doctoralia]);
+  render(<ReviewSourcesEditor wide hera={{ rating: 5, reviewCount: 4 }} />);
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  expect(screen.queryByLabelText('Enlace a tu perfil individual')).toBeNull();
+  expect(screen.getByText('36 valoraciones')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '38');
+  expect(screen.getByText('Tu perfil al guardar')).toBeTruthy();
+  expect(screen.getByText('66 valoraciones')).toBeTruthy();
+  expect(screen.getByLabelText('4,8 sobre 5')).toBeTruthy();
+  expect(screen.getByText('4 en HERA y 62 en otras plataformas')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '5,1');
+  expect(screen.getByText('Tu perfil actual')).toBeTruthy();
+  expect(screen.getByText('36 valoraciones')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '5');
+  fireEvent.press(screen.getByText('Cancelar'));
+  expect(screen.getByText('36 valoraciones')).toBeTruthy();
+  expect(screen.getByLabelText('4,9 sobre 5')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Eliminar Google'));
+  expect(screen.getByText('Tu perfil al eliminar')).toBeTruthy();
+  expect(screen.getByText('28 valoraciones')).toBeTruthy();
+  fireEvent.press(screen.getByText('Cancelar'));
+  expect(screen.getByText('36 valoraciones')).toBeTruthy();
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  expect(deleteReviewSource).not.toHaveBeenCalled();
+});
+
+test('editing the link is optional and reverting it preserves the new figures and requires confirmation again', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved]);
+  jest.mocked(saveReviewSource).mockResolvedValue({ ...saved, reviewCount: 10 });
+  render(<ReviewSourcesEditor wide={false} hera={empty} />);
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '10');
+  fireEvent.press(screen.getByText('Cambiar enlace'));
+  fireEvent.changeText(screen.getByDisplayValue(saved.url), 'https://maps.app.goo.gl/otra');
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Mantener enlace actual'));
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  expect(screen.queryByLabelText('Enlace a tu perfil individual')).toBeNull();
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  await screen.findByLabelText('Editar Google');
+  expect(saveReviewSource).toHaveBeenCalledWith('GOOGLE', { url: saved.url, rating: 4.8, reviewCount: 10, confirmed: true });
+  expect(screen.getByText('10 valoraciones')).toBeTruthy();
+});
+
+test('adding a platform rounds a half tenth like the public score and accepts a decimal point', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([]);
+  render(<ReviewSourcesEditor wide={false} hera={{ rating: 4.8, reviewCount: 1 }} />);
+  fireEvent.press(await screen.findByText('Añadir plataforma'));
+  expect(screen.getByText('1 valoración')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '1');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '4.9');
+  expect(screen.getByText('2 valoraciones')).toBeTruthy();
+  expect(screen.getByLabelText('4,9 sobre 5')).toBeTruthy();
+});
+
+test('a blank replacement link must be corrected and the saved link is used on the next edit', async () => {
+  const updated = { ...saved, url: 'https://maps.app.goo.gl/nueva' };
+  jest.mocked(listReviewSources).mockResolvedValue([saved]);
+  jest.mocked(saveReviewSource).mockResolvedValue(updated);
+  render(<ReviewSourcesEditor wide hera={empty} />);
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  fireEvent.press(screen.getByText('Cambiar enlace'));
+  const link = screen.getByLabelText('Enlace a tu perfil individual');
+  fireEvent.changeText(link, ' ');
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  fireEvent.changeText(link, updated.url);
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  expect(saveReviewSource).toHaveBeenCalledWith('GOOGLE', { url: updated.url, rating: 4.8, reviewCount: 8, confirmed: true });
+  fireEvent.press(screen.getByText('Cambiar enlace'));
+  expect(screen.getByDisplayValue(updated.url)).toBeTruthy();
+});

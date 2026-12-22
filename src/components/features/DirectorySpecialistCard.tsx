@@ -1,3 +1,4 @@
+import { reviewLabel } from '../../utils/reviewSources';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -57,12 +58,8 @@ export function DirectorySpecialistCard({ specialist, onPress, href, style, comp
     specialist.offersInPerson ? 'Presencial' : null,
     specialist.offersPhone ? 'Llamada' : null,
   ].filter(Boolean).join(' · ');
-  const hasReviews = specialist.rating !== null && specialist.reviewCount !== null && specialist.reviewCount > 0;
-  const reviewText = specialist.reviewCount === null
-    ? 'Valoraciones no públicas'
-    : hasReviews
-      ? `${specialist.rating?.toFixed(1).replace('.', ',')} · ${specialist.reviewCount} ${specialist.reviewCount === 1 ? 'reseña' : 'reseñas'}`
-      : 'Aún sin reseñas';
+  const hasReviews = specialist.reviewCount !== null && (specialist.combinedReviews?.reviewCount ?? specialist.reviewCount) > 0;
+  const reviewText = reviewLabel(specialist);
   const priceCents = Math.round(specialist.pricePerSession * 100);
   const offersAtPrice = specialist.publicOptions?.filter(option => option.priceCents === priceCents) ?? [];
   const matched = offersAtPrice.find(option => option.optionId === specialist.matchedOptionId);
@@ -82,9 +79,9 @@ export function DirectorySpecialistCard({ specialist, onPress, href, style, comp
 
   const reputation = (
     <View style={[styles.reputation, compactDirectory && styles.compactReputation]}>
-      <View style={styles.fact}>
+      <View style={[styles.fact, { maxWidth: '100%' }]}>
         <Ionicons name={hasReviews ? 'star' : 'star-outline'} size={13} color={hasReviews ? theme.starRating : theme.textSecondary} />
-        <Text style={[styles.smallText, body]}>{reviewText}</Text>
+        <Text style={[styles.smallText, body, { flexShrink: 1 }]}>{reviewText}</Text>
       </View>
     </View>
   );

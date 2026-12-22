@@ -1,3 +1,4 @@
+import { reviewLabel } from '../../utils/reviewSources';
 import { navigatePatientSpecialists } from '../../navigation/patientSpecialistsNavigation';
 /**
  * HomeScreen - Client Dashboard
@@ -574,7 +575,7 @@ export default function HomeScreen() {
       {specialist.matchingReasons?.[0] ? <Text style={{ color: theme.primary, fontFamily: theme.fontSans, fontSize: 13 }} numberOfLines={2}>{specialist.matchingReasons[0].label}</Text> : null}
       <View style={styles.ratingRow}>
         <Ionicons name="star" size={11} color={theme.starRating} />
-        <Text style={[styles.ratingText, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>{specialist.rating} ({specialist.reviewCount})</Text>
+        <Text style={[styles.ratingText, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>{specialist.combinedReviews ? reviewLabel(specialist) : `${specialist.rating} (${specialist.reviewCount})`}</Text>
       </View>
       <Text style={[styles.specialistPrice, { color: theme.primary, fontFamily: theme.fontHeading }]}>€{specialist.pricePerSession}/ses.</Text>
       {!compact && (
@@ -1321,6 +1322,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   ratingText: {
+    flexShrink: 1,
     fontSize: 11,
   },
   specialistPrice: {

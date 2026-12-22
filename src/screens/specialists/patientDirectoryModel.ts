@@ -25,6 +25,7 @@ export function toPatientDirectoryCard(specialist: SpecialistData): PatientDirec
     offersPhone: specialist.offersPhone === true, officeCity: specialist.officeCity ?? null,
     yearsInPractice: specialist.yearsInPractice ?? null, collegiateNumber: specialist.collegiateNumber ?? null,
     gradientId: specialist.gradientId ?? null, rating: specialist.rating, reviewCount: specialist.reviewCount,
+    combinedReviews: specialist.combinedReviews,
     descriptionExcerpt: normalizeSpecialistDescription(specialist.description),
     specialties: strings(profile?.specialties), customSpecialties: strings(profile?.customSpecialties),
     therapeuticApproaches: strings(profile?.therapeuticApproach),

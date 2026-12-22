@@ -1,98 +1,36 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { ReviewCardProps } from '../types';
-import { spacing, borderRadius } from '../../../constants/colors';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { ReviewCardProps } from '../types';
 import { useTheme } from '../../../contexts/ThemeContext';
-import type { Theme } from '../../../constants/theme';
-
-const StarRating: React.FC<{
-  rating: number;
-  styles: ReturnType<typeof createStyles>;
-  warning: string;
-  border: string;
-}> = ({ rating, styles, warning, border }) => (
-  <View style={styles.starsContainer}>
-    {[1, 2, 3, 4, 5].map((star) => (
-      <Ionicons
-        key={star}
-        name={star <= rating ? 'star' : 'star-outline'}
-        size={14}
-        color={star <= rating ? warning : border}
-      />
-    ))}
-  </View>
-);
+import { ReviewStars } from '../../../components/reviews/ReviewStars';
 
 export const ReviewCard: React.FC<ReviewCardProps> = ({ review }) => {
-  const { theme, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(theme, isDark), [theme, isDark]);
-  const formattedDate = new Date(review.date).toLocaleDateString('es-ES', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
+  const { theme } = useTheme();
+  const date = new Date(review.date).toLocaleDateString('es-ES', {
+    month: 'long', year: 'numeric', timeZone: 'Europe/Madrid',
   });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.card, { backgroundColor: theme.bgCard, boxShadow: `0 2px 6px ${theme.shadowNeutral}` }]}>
       <View style={styles.header}>
-        <StarRating rating={review.rating} styles={styles} warning={theme.warning} border={theme.border} />
-        <View style={styles.verifiedBadge}>
-          <Ionicons name="shield-checkmark-outline" size={13} color={theme.success} />
-          <Text style={styles.verifiedBadgeText}>Sesión verificada</Text>
-        </View>
+        <ReviewStars rating={review.rating} />
+        <Text style={[styles.byline, { fontFamily: theme.fontSans, color: theme.textSecondary }]}>
+          <Text style={{ color: theme.textPrimary }}>{review.authorName}</Text>, {date}
+        </Text>
       </View>
-      <Text style={styles.reviewText} numberOfLines={5}>{review.text}</Text>
-      <Text style={styles.author}>— {review.authorName}, {formattedDate}</Text>
+      <Text style={[styles.review, { fontFamily: theme.fontSans, color: theme.textPrimary }]}>{review.text}</Text>
     </View>
   );
 };
 
-const createStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
-  container: {
-    paddingVertical: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.borderLight,
+const styles = StyleSheet.create({
+  card: {
+    flexBasis: '47%', flexGrow: 1, minWidth: 276, maxWidth: '100%',
+    padding: 20, borderRadius: 18, gap: 12,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  starsContainer: {
-    flexDirection: 'row',
-    gap: 2,
-  },
-  verifiedBadge: {
-    minHeight: 26,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm,
-    borderRadius: borderRadius.full,
-    backgroundColor: theme.successBg,
-  },
-  verifiedBadgeText: {
-    color: theme.success,
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: theme.fontSansSemiBold,
-  },
-  reviewText: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: theme.textPrimary,
-    fontFamily: theme.fontSans,
-    marginBottom: spacing.sm,
-  },
-  author: {
-    fontSize: 13,
-    color: theme.textSecondary,
-    fontFamily: theme.fontSans,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  byline: { fontSize: 15, lineHeight: 21, maxWidth: '100%' },
+  review: { fontSize: 17, lineHeight: 25 },
 });
 
 export default ReviewCard;
