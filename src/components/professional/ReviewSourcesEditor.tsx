@@ -23,13 +23,23 @@ type Draft = {
   confirmed: boolean;
 };
 
+function parseRating(value: string) {
+  const rating = Number(value.replace(',', '.'));
+  return /^[1-5]([.,]\d)?$/.test(value) && rating <= 5 ? rating : null;
+}
+
+function parseCount(value: string) {
+  const count = Number(value);
+  return /^\d+$/.test(value) && count <= 2147483647 ? count : null;
+}
+
 function parseScore(draft: Draft): ReviewScore | string {
-  const rating = Number(draft.rating.trim().replace(',', '.'));
-  const reviewCount = Number(draft.count.trim());
-  if (!/^[1-5]([.,]\d)?$/.test(draft.rating.trim()) || rating > 5) {
+  const rating = parseRating(draft.rating);
+  const reviewCount = parseCount(draft.count);
+  if (rating === null) {
     return 'Indica una nota de 1 a 5 con un decimal como máximo.';
   }
-  if (!/^\d+$/.test(draft.count.trim()) || reviewCount < 1 || reviewCount > 2147483647) {
+  if (reviewCount === null || reviewCount < 1) {
     return 'Indica un número entero de valoraciones mayor que cero.';
   }
   return { rating, reviewCount };
@@ -101,6 +111,9 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
   }
 
   function change(values: Partial<Pick<Draft, 'url' | 'rating' | 'count' | 'confirmed'>>) {
+    // Reject invalid edits as a whole. Stripping punctuation could turn a pasted "4,8" into 48 reviews.
+    if (values.count && parseCount(values.count) === null) return;
+    if (values.rating && !/^[1-5][.,]$/.test(values.rating) && parseRating(values.rating) === null) return;
     setError('');
     setDraft(current => current && { ...current, confirmed: false, ...values });
   }

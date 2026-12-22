@@ -70,6 +70,55 @@ test('retry, add a new source and reject invalid numbers before sending', async 
   expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
 });
 
+test('adding a source rejects non-numeric typing and paste without turning decimals into review counts', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([]);
+  render(<ReviewSourcesEditor hera={empty} wide />);
+  fireEvent.press(await screen.findByText('Añadir plataforma'));
+  const count = screen.getByLabelText('Número de valoraciones');
+  const rating = screen.getByLabelText('Nota media sobre 5');
+  fireEvent.changeText(count, 'asdsf');
+  fireEvent.changeText(rating, 'abc');
+  expect(count.props.value).toBe('');
+  expect(rating.props.value).toBe('');
+
+  fireEvent.changeText(count, '38');
+  fireEvent.changeText(rating, '4,8');
+  fireEvent.press(screen.getByRole('checkbox'));
+  for (const value of ['38a', '12 reseñas', '4.8', '4,8', '1e2', '-3', '2 3', '2147483648']) {
+    fireEvent.changeText(count, value);
+    expect(count.props.value).toBe('38');
+  }
+  for (const value of ['4a', '4,8abc', '4,,8', '4.8,', '4,89', '48', '0', '6', '5,1', '-4']) {
+    fireEvent.changeText(rating, value);
+    expect(rating.props.value).toBe('4,8');
+  }
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(true);
+  expect(screen.getByText('38 valoraciones')).toBeTruthy();
+  expect(screen.getByLabelText('4,8 sobre 5')).toBeTruthy();
+});
+
+test('editing permits deletion and intermediate decimal separators without saving partial ratings', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved]);
+  render(<ReviewSourcesEditor hera={empty} wide={false} />);
+  fireEvent.press(await screen.findByLabelText('Editar Google'));
+  const count = screen.getByLabelText('Número de valoraciones');
+  const rating = screen.getByLabelText('Nota media sobre 5');
+  fireEvent.changeText(count, '');
+  expect(count.props.value).toBe('');
+  fireEvent.changeText(count, '16');
+  for (const value of ['4,', '4', '', '5', '5.', '5.0', '4.9', '4,']) {
+    fireEvent.changeText(rating, value);
+    expect(rating.props.value).toBe(value);
+  }
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.changeText(rating, '4,7');
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByLabelText('4,7 sobre 5')).toBeTruthy();
+});
+
 test('switching platform clears the other profile, figures and confirmation', async () => {
   jest.mocked(listReviewSources).mockResolvedValue([]);
   render(<ReviewSourcesEditor hera={empty} wide />);
@@ -121,7 +170,7 @@ test('a live preview replaces one platform, ignores invalid edits and restores t
   expect(screen.getByText('66 valoraciones')).toBeTruthy();
   expect(screen.getByLabelText('4,8 sobre 5')).toBeTruthy();
   expect(screen.getByText('4 en HERA y 62 en otras plataformas')).toBeTruthy();
-  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '5,1');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '5,');
   expect(screen.getByText('Tu perfil actual')).toBeTruthy();
   expect(screen.getByText('36 valoraciones')).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '5');
