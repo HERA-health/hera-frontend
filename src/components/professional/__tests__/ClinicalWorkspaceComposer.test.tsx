@@ -225,6 +225,19 @@ describe('HERA IA · revisión de notas', () => {
     expect(screen.getByDisplayValue('etiqueta')).toBeTruthy();
   });
 
+  test('A discarded draft explains the check and preserves the editable original without resending', async () => {
+    request.mockRejectedValueOnce({ code: 'CLINICAL_AI_REJECTED' });
+    render(<ClinicalWorkspaceComposer {...props} />);
+    generate();
+    await screen.findByText(/ha descartado el borrador/);
+    expect(editor().props.value).toBe(original);
+    expect(screen.queryByLabelText('Borrador editable')).toBeNull();
+    press('Volver al editor');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Guardar nota' })).toBeEnabled();
+    expect(clinical.createClinicalNote).not.toHaveBeenCalled();
+  });
+
   test('N-02. An identical result needs no comparison and leaves the original intact', async () => {
     request.mockResolvedValueOnce(original.trim());
     render(<ClinicalWorkspaceComposer {...props} />);

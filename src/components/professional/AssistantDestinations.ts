@@ -16,7 +16,7 @@ export function assistantDestination(id: string, nav: AppNavigationProp, clinicA
   if (id === 'PAC-15') return destination('Ver mi suscripción', () => go(nav, 'ProfessionalSubscription'));
   if (id === 'GOO-07') return destination('Abrir Agenda', () => go(nav, 'ProfessionalSessions'));
   if (id === 'FAC-03') return destination('Revisar datos fiscales', () => go(nav, 'ProfessionalBilling', { initialSection: 'fiscal' }));
-  if (id === 'PER-07') return destination('Revisar privacidad', () => go(nav, 'ProfessionalProfile', { initialTab: 'privacy' }));
+  if (['PER-07', 'PER-14', 'RED-07'].includes(id)) return destination('Revisar privacidad', () => go(nav, 'ProfessionalProfile', { initialTab: 'privacy' }));
   if (id === 'PER-10') return destination('Abrir Reseñas', () => go(nav, 'ProfessionalProfile', { initialTab: 'reviews' }));
   if (id === 'PER-12') return null;
   if (id === 'CLI-08') return clinicAvailable ? destination('Abrir Dinero de mi clínica', () => go(nav, 'ProfessionalClinicWorkspace', { section: 'finance' })) : null;

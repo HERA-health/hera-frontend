@@ -154,6 +154,17 @@ test('renders inline bold in the answer and original steps, preserving the quest
   expect(view.getByText('Guardar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
 });
 
+test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referrals from %s', async id => {
+  const question = 'Como consigo nuevos pacientes';
+  jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa la visibilidad.', choices:[], sources:[{id,question}]});
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  fireEvent.press(await view.findByText('Revisar privacidad'));
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalProfile', params:{initialTab:'privacy'}, pop:true}});
+});
+
 test('opens the agenda to schedule a session bought with a pack', async () => {
   const question = '¿Ya me reserva el bono las sesiones?';
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Programa la cita.', choices:[], sources:[{id:'SER-11',question}]});

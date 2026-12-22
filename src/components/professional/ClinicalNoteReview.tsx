@@ -26,6 +26,19 @@ type Review =
   | { kind: "review"; text: string }
   | { kind: "applied"; original: string };
 
+function draftErrorMessage(code?: string) {
+  switch (code) {
+    case "CLINICAL_AI_REJECTED":
+      return "HERA IA ha descartado el borrador porque no pudo comprobar que respetara tus apuntes. El original sigue intacto. Puedes aclarar las frases o seguir editando a mano.";
+    case "CLINICAL_AI_LIMIT":
+      return "Se ha alcanzado el límite de HERA IA. Puedes seguir escribiendo y guardar la nota.";
+    case "CLINICAL_AI_TIMEOUT":
+      return "HERA IA ha tardado demasiado. Tus apuntes siguen aquí.";
+    default:
+      return "HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí.";
+  }
+}
+
 export function useClinicalNoteReview(context: Context) {
   const { enabled, clientId, token, noteId, version, sessionId, content } = context;
   const tooLong = content.trim().length > 10000;
@@ -74,11 +87,7 @@ export function useClinicalNoteReview(context: Context) {
       const code = getErrorCode(error);
       if (["CLINICAL_VERSION_CONFLICT", "CLINICAL_UNLOCK_REQUIRED", "CLINICAL_DPA_REQUIRED",
         "CLINICAL_AI_DENIED", "CLINICAL_RECORD_NOT_FOUND"].includes(code ?? "")) context.onError(error);
-      setState({ kind: "error", message: code === "CLINICAL_AI_LIMIT"
-        ? "Se ha alcanzado el límite de HERA IA. Puedes seguir escribiendo y guardar la nota."
-        : code === "CLINICAL_AI_TIMEOUT"
-          ? "HERA IA ha tardado demasiado. Tus apuntes siguen aquí."
-          : "HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí." });
+      setState({ kind: "error", message: draftErrorMessage(code) });
     } finally {
       if (request.current === controller) request.current = null;
     }
