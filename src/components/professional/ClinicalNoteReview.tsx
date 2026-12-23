@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { diffWordsWithSpace } from "diff";
 import { getErrorCode } from "../../constants/errors";
 import { spacing } from "../../constants/colors";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -200,10 +201,55 @@ function ProposalField({ text, onEdit }: { text: string; onEdit: (text: string) 
   );
 }
 
+function NoteChanges({ original, draft }: { original: string; draft: string }) {
+  const { theme } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const changes = React.useMemo(() => expanded
+    ? diffWordsWithSpace(original, draft, { maxEditLength: 300 })
+    : undefined, [expanded, original, draft]);
+  const copy = [styles.copy, { color: theme.textSecondary, fontFamily: theme.fontSans }];
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+        accessibilityLabel={expanded ? "Ocultar cambios" : "Ver cambios"}
+        onPress={() => setExpanded(value => !value)} style={styles.showChanges}>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={16} color={theme.primary} />
+        <Text style={{ color: theme.primary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>
+          {expanded ? "Ocultar cambios" : "Ver cambios"}
+        </Text>
+      </Pressable>
+      {expanded && (!changes ? (
+        <Text style={copy}>Hay demasiados cambios para resaltarlos. Compara los dos textos de arriba.</Text>
+      ) : (
+        <View style={{ gap: spacing.sm }}>
+          <Text style={copy}>
+            <Text style={{ color: theme.error, textDecorationLine: "line-through" }}>Texto eliminado</Text>
+            {"    "}
+            <Text style={{ color: theme.primary, textDecorationLine: "underline", fontFamily: theme.fontSansSemiBold }}>Texto añadido</Text>
+          </Text>
+          <Text selectable style={{ color: theme.textPrimary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 23 }}
+            accessibilityLabel={changes.map(part => part.removed ? ` Se elimina «${part.value}». `
+              : part.added ? ` Se añade «${part.value}». ` : part.value).join("")}>
+            {changes.map((part, index) => (
+              <React.Fragment key={index}>
+                {part.added && changes[index - 1]?.removed ? " " : null}
+                <Text style={part.removed ? { color: theme.error, textDecorationLine: "line-through", backgroundColor: theme.errorBg }
+                  : part.added ? { color: theme.primary, backgroundColor: theme.primaryAlpha12, textDecorationLine: "underline", fontFamily: theme.fontSansSemiBold }
+                  : undefined}>{part.value}</Text>
+              </React.Fragment>
+            ))}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // Keep the original field mounted across every state so switching to and from
 // comparison never moves the caret or interrupts typing in the original.
-export function NoteComparison({ children, text, onEdit, onDiscard, onApply, onOpen, example = false }: React.PropsWithChildren<{
+export function NoteComparison({ children, text, original, onEdit, onDiscard, onApply, onOpen, example = false }: React.PropsWithChildren<{
   text: string | null;
+  original?: string;
   onEdit: (text: string) => void;
   onDiscard: () => void;
   onApply: () => void;
@@ -232,12 +278,15 @@ export function NoteComparison({ children, text, onEdit, onDiscard, onApply, onO
       </View>
       {text !== null && (
         <>
+          {original && !invalid && original !== text && <NoteChanges original={original} draft={text} />}
           <Text accessibilityLiveRegion="polite" style={[styles.copy, {
             color: invalid ? theme.error : theme.textSecondary, fontFamily: theme.fontSans,
           }]}>
             {text.length > 10000 ? "Acorta el borrador a 10.000 caracteres para aplicarlo."
               : !text.trim() ? "El borrador está vacío. Escribe algo para poder aplicarlo."
-              : "Edita el borrador si lo necesitas. Comprueba cifras, fechas, negaciones y quién dijo cada cosa."}
+              : original
+                ? "Algunas frases pueden quedar sin editar. Revisa las cifras, las fechas, las negaciones y quién dijo cada cosa."
+                : "Edita el borrador si lo necesitas. Comprueba cifras, fechas, negaciones y quién dijo cada cosa."}
           </Text>
           <View style={styles.actions}>
             <Button size="small" variant="ghost" onPress={onDiscard}>Descartar</Button>
@@ -281,6 +330,7 @@ export function ClinicalNoteReview({ review, children }: React.PropsWithChildren
   return (
     <>
       <NoteComparison text={state.kind === "review" ? state.text : null}
+        original={action === "organize" ? undefined : review.content}
         onEdit={text => setState({ kind: "review", text })} onApply={review.apply} onDiscard={discard}
         onOpen={state.kind === "idle" || state.kind === "unchanged" ? () => {
           setState({ kind: "options" });
@@ -329,6 +379,7 @@ export function ClinicalNoteReview({ review, children }: React.PropsWithChildren
 const styles = StyleSheet.create({
   heading: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 6 },
   line: { minHeight: 22, flexDirection: "row", alignItems: "center", gap: 6 },
+  showChanges: { minHeight: 44, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6 },
   columns: { flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 14 },
   column: { flexBasis: 280, minWidth: 0, flexGrow: 1, flexShrink: 1, gap: spacing.sm },
   result: { borderRadius: 12, borderWidth: 1, padding: 12, fontSize: 14, lineHeight: 21, textAlignVertical: "top" },

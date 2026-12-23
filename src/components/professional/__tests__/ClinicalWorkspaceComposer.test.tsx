@@ -413,6 +413,47 @@ describe('HERA IA · revisión de notas', () => {
       expect(editor().props.value).toBe(which === 'version' ? saved.content : original);
     });
 
+  test.each(['Mejorar redacción', 'Corregir ortografía'])('N-08. %s shows a local comparison and updates it while editing', async action => {
+    const source = 'Dice que que duerme mal.';
+    request.mockResolvedValueOnce('Refiere que duerme mal.');
+    render(<ClinicalWorkspaceComposer {...props} />);
+    fireEvent.changeText(editor(), source);
+    press('Organizar con HERA IA');
+    press(action);
+    press('Generar borrador');
+    const field = await screen.findByLabelText('Borrador editable');
+    press('Ver cambios');
+    expect(screen.getByLabelText(/Se elimina «Dice».*Se añade «Refiere»/)).toBeTruthy();
+    fireEvent.changeText(field, 'Indica que duerme mal.');
+    expect(screen.getByLabelText(/Se añade «Indica»/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Se añade «Refiere»/)).toBeNull();
+    expect(editor().props.value).toBe(source);
+    press('Ocultar cambios');
+    expect(screen.queryByLabelText(/Se añade/)).toBeNull();
+    press('Aplicar borrador');
+    expect(editor().props.value).toBe('Indica que duerme mal.');
+    press('Deshacer');
+    expect(editor().props.value).toBe(source);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(clinical.createClinicalNote).not.toHaveBeenCalled();
+  });
+
+  test('N-08. Extensive edits keep the two texts available without a long list of highlights', async () => {
+    request.mockResolvedValueOnce('uno '.repeat(1300));
+    render(<ClinicalWorkspaceComposer {...props} />);
+    fireEvent.changeText(editor(), 'dos '.repeat(1300));
+    press('Organizar con HERA IA');
+    press('Mejorar redacción');
+    press('Generar borrador');
+    await screen.findByLabelText('Borrador editable');
+    press('Ver cambios');
+    expect(screen.getByText(/demasiados cambios/)).toBeTruthy();
+    fireEvent.changeText(editor(), 'Nuevo texto');
+    expect(screen.queryByText(/demasiados cambios/)).toBeNull();
+    expect(screen.queryByLabelText('Borrador editable')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   test('N-08. Comparing, discarding and editing never remount the original field', async () => {
     render(<ClinicalWorkspaceComposer {...props} />);
     const field = editor();
