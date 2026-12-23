@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../contexts/ThemeContext';
-import { formatRating, providerNames, sourceDate, type ReviewScore, type ReviewSource } from '../../utils/reviewSources';
+import { formatRating, sourceDate, type ReviewScore, type ReviewSource } from '../../utils/reviewSources';
 import { ReviewSourceLink } from './ReviewSourceLink';
 import { ReviewStars } from './ReviewStars';
 
@@ -73,13 +73,14 @@ export function ReviewBreakdown({ hera, combined, sources }: Props) {
           </Pressable>
           {expanded && (
             <View style={[styles.details, stackScore && styles.compactDetails, { borderTopColor: theme.borderLight }]}>
-              {sources.map(({ provider, url, declaredAt, rating, reviewCount }) => {
+              {sources.map(source => {
+                const { provider, declaredAt, rating, reviewCount } = source;
                 if (rating === null || reviewCount === null) return null;
                 return (
                   <View key={provider} style={styles.row}>
                     <View style={styles.source}>
-                      <ReviewSourceLink url={url} label={providerNames[provider]} profile />
-                      {declaredAt && <Text style={[muted, styles.date]}>Declaradas el {sourceDate(declaredAt)}</Text>}
+                      <ReviewSourceLink source={source} profile />
+                      {declaredAt && <Text style={[muted, styles.date, !source.customName && styles.compactDate]}>Declaradas el {sourceDate(declaredAt)}</Text>}
                     </View>
                     <View style={stackScore ? styles.compactScore : styles.score}>
                       <View style={styles.score} accessible accessibilityLabel={formatRating(rating) + ' sobre 5'}>
@@ -101,7 +102,7 @@ export function ReviewBreakdown({ hera, combined, sources }: Props) {
         </View>
       )}
       {sources.map(source => source.rating === null &&
-        <ReviewSourceLink key={source.provider} url={source.url} label={'Ver opiniones en ' + providerNames[source.provider]} />)}
+        <ReviewSourceLink key={source.provider} source={source} profile />)}
     </View>
   );
 }
@@ -127,7 +128,8 @@ const styles = StyleSheet.create({
   compactDetails: { paddingHorizontal: 14 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingBottom: 8 },
   source: { flex: 1, minWidth: 112 },
-  date: { fontSize: 14, lineHeight: 20, marginTop: -6 },
+  date: { fontSize: 14, lineHeight: 20 },
+  compactDate: { marginTop: -6 },
   score: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   compactScore: { alignItems: 'flex-end', gap: 3, paddingTop: 6 },
   rating: { fontSize: 18, lineHeight: 24, minWidth: 25, fontVariant: ['tabular-nums'] },

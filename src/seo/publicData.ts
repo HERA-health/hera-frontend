@@ -11,11 +11,15 @@ const priceOption = z.object({
   specialistId: text, optionId: text, modality: text, durationMinutes: z.number(), priceCents: z.number(),
 });
 const combinedReviews = z.object({ rating: z.number().min(1).max(5), reviewCount: z.number().int().positive() }).optional();
-const reviewSource = z.object({
-  provider: z.enum(reviewProviders), url: z.url({ protocol: /^https$/ }),
+const reviewSourceFields = z.object({
+  url: z.url({ protocol: /^https$/ }),
   declaredAt: z.iso.datetime().nullable(), rating: z.number().min(1).max(5).nullable(),
   reviewCount: z.number().int().positive().nullable(),
 });
+const reviewSource = z.union([
+  reviewSourceFields.extend({ provider: z.enum(reviewProviders) }),
+  reviewSourceFields.extend({ provider: z.templateLiteral(['CUSTOM_', z.uuid()]), customName: text.min(2).max(48) }),
+]);
 const common = {
   combinedReviews,
   id: text, publicSlug: optionalText, avatar: optionalText.transform(value => value ?? null),

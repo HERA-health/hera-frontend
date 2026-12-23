@@ -113,6 +113,19 @@ describe('ReviewsSection', () => {
     expect(screen.getByRole('button', { name: 'Deja tu opinión' })).toBeTruthy();
   });
 
+  it('shows the actual hostname next to a declared platform only when the patient opens the breakdown', () => {
+    render(<ReviewsSection editorial specialistId="spec" rating={0} reviewCount={0} reviews={[]}
+      combinedReviews={{ rating: 4.8, reviewCount: 37 }}
+      reviewSources={[{ provider: 'CUSTOM_46e64fdf-f405-4432-9338-2763661aa082', customName: 'Unobravo',
+        url: 'https://www.unobravo.com/es/ana', rating: 4.8, reviewCount: 37, declaredAt: '2026-12-20T13:00:00Z' }]} />);
+    expect(screen.queryByText('Unobravo')).toBeNull();
+    fireEvent.press(screen.getByText('37 reseñas en otras plataformas'));
+    expect(screen.getByText('Unobravo')).toBeTruthy();
+    expect(screen.getByText('www.unobravo.com')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Unobravo, www.unobravo.com' })).toBeTruthy();
+    expect(screen.getByText(/HERA no las verifica/)).toBeTruthy();
+  });
+
   it('shows a single HERA opinion without an external disclosure or a load-more button', () => {
     render(<ReviewsSection editorial specialistId="spec" rating={5} reviewCount={1} reviews={[
       { id: 'one', rating: 5, authorName: 'Paciente', date: '2026-10-01', text: 'Una opinión de HERA.' },

@@ -5,8 +5,8 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { getErrorMessage } from '../../constants/errors';
 import { listReviewSources, saveReviewSource, deleteReviewSource } from '../../services/reviewSourceService';
 import {
-  formatRating, previewReviewScore, providerNames, reviewProviders, sourceDate,
-  type ReviewProvider, type ReviewScore, type ReviewSource,
+  formatRating, maxCustomSources, previewReviewScore, providerNames, reviewProviders, sourceDate, sourceName,
+  type ReviewChoice, type ReviewScore, type ReviewSource,
 } from '../../utils/reviewSources';
 import { Button } from '../common/Button';
 import { SimpleDropdown } from '../common/SimpleDropdown';
@@ -16,7 +16,9 @@ import { ReviewStars } from '../reviews/ReviewStars';
 const reviewInterval = 90 * 24 * 60 * 60 * 1000;
 
 type Draft = {
-  provider: ReviewProvider;
+  provider: ReviewChoice;
+  source?: ReviewSource;
+  customName: string;
   url: string | undefined; // Undefined keeps the saved link. An empty field needs a new one.
   count: string;
   rating: string;
@@ -81,7 +83,7 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
   const { theme } = useTheme();
   const [sources, setSources] = useState<ReviewSource[]>();
   const [draft, setDraft] = useState<Draft>();
-  const [removing, setRemoving] = useState<ReviewProvider>();
+  const [removing, setRemoving] = useState<ReviewSource>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -96,21 +98,27 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
     return () => { active = false; };
   }, [retry]);
 
-  const editing = sources?.find(row => row.provider === draft?.provider);
-  const available = reviewProviders.filter(provider => !sources?.some(row => row.provider === provider));
+  const editing = draft?.source;
+  const custom = draft?.provider === 'CUSTOM';
+  const customCount = sources?.filter(row => row.customName !== undefined).length ?? 0;
+  const available: ReviewChoice[] = reviewProviders.filter(provider => !sources?.some(row => row.provider === provider));
+  if (customCount < maxCustomSources) available.push('CUSTOM');
+  const addLabel = available.length !== 1 ? 'Añadir plataforma'
+    : available[0] === 'CUSTOM' ? 'Añadir otra plataforma' : 'Añadir ' + providerNames[available[0]];
   const score = draft && parseScore(draft);
   const replacement = typeof score === 'object' ? score : undefined;
-  const excluded = removing ?? (replacement ? draft?.provider : undefined);
+  const excluded = removing?.provider ?? (replacement ? editing?.provider : undefined);
   const remaining = (sources ?? []).filter(row => row.provider !== excluded);
   const total = previewReviewScore(hera, replacement ? [...remaining, replacement] : remaining);
 
-  function edit(provider: ReviewProvider, source?: ReviewSource) {
-    setDraft({ provider, url: source?.declaredAt ? undefined : source?.url ?? '', count: source?.reviewCount?.toString() ?? '',
+  function edit(provider: ReviewChoice, source?: ReviewSource) {
+    setDraft({ provider, source, customName: source?.customName ?? '',
+      url: source?.declaredAt ? undefined : source?.url ?? '', count: source?.reviewCount?.toString() ?? '',
       rating: source?.rating ? formatRating(source.rating) : '', confirmed: false });
     setError('');
   }
 
-  function change(values: Partial<Pick<Draft, 'url' | 'rating' | 'count' | 'confirmed'>>) {
+  function change(values: Partial<Pick<Draft, 'customName' | 'url' | 'rating' | 'count' | 'confirmed'>>) {
     // Reject invalid edits as a whole. Stripping punctuation could turn a pasted "4,8" into 48 reviews.
     if (values.count && parseCount(values.count) === null) return;
     if (values.rating && !/^[1-5][.,]$/.test(values.rating) && parseRating(values.rating) === null) return;
@@ -130,16 +138,20 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
     setBusy(true);
     try {
       if (removing) {
-        await deleteReviewSource(removing);
-        setSources(sources.filter(row => row.provider !== removing));
+        await deleteReviewSource(removing.provider);
+        setSources(sources.filter(row => row.provider !== removing.provider));
       } else if (draft && score) {
         const { provider, confirmed } = draft;
         const url = (draft.url ?? editing?.url ?? '').trim();
+        const customName = draft.customName.trim();
+        if (custom && customName.length < 2) return setError('Escribe el nombre de la plataforma.');
         if (!/^https:\/\/\S+$/i.test(url)) return setError('Pega el enlace completo de tu perfil. Debe empezar por https://');
         if (typeof score === 'string') return setError(score);
         if (!confirmed) return setError('Confirma que los datos son correctos antes de guardar.');
-        const saved = await saveReviewSource(provider, { url, ...score, confirmed });
-        setSources(editing ? sources.map(row => row.provider === provider ? saved : row) : [...sources, saved]);
+        const saved = await saveReviewSource(editing?.provider ?? provider, {
+          url, ...score, confirmed, ...(custom && { customName }),
+        });
+        setSources(editing ? sources.map(row => row.provider === editing.provider ? saved : row) : [...sources, saved]);
       }
       cancel();
     } catch (cause) {
@@ -168,14 +180,14 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
           <Button variant="outline" onPress={() => { setError(''); setRetry(value => value + 1); }}>Volver a cargar</Button>)}
 
         {sources && !draft && !removing && <>
-          {sources.length === 0 && <Text style={body}>Puedes añadir un perfil individual de Google, Doctoralia o MundoPsicologos.</Text>}
+          {sources.length === 0 && <Text style={body}>Añade tu perfil de Google, Doctoralia, MundoPsicologos u otra plataforma.</Text>}
           {sources.map(source => {
             const { provider, declaredAt, rating, reviewCount } = source;
-            const name = providerNames[provider];
+            const name = sourceName(source);
             const stale = declaredAt && Date.now() - Date.parse(declaredAt) >= reviewInterval;
             return <View key={provider} style={[styles.row, { borderBottomColor: theme.borderLight }]}>
               <View style={styles.details}>
-                <ReviewSourceLink label={name} url={source.url} />
+                <ReviewSourceLink source={source} />
                 {declaredAt && rating !== null ? <>
                   <View style={styles.sourceScore}>
                     <Ionicons name="star" size={15} color={theme.warningAmber} />
@@ -187,38 +199,46 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
               </View>
               <View style={styles.actions}>
                 <Button size="small" variant="outline" accessibilityLabel={(declaredAt ? 'Editar ' : 'Completar ') + name}
-                  onPress={() => edit(provider, source)}>{declaredAt ? 'Editar' : 'Completar'}</Button>
-                <Button size="small" variant="ghost" accessibilityLabel={'Eliminar ' + name} onPress={() => setRemoving(provider)}>Eliminar</Button>
+                  onPress={() => edit(source.customName === undefined ? source.provider : 'CUSTOM', source)}>{declaredAt ? 'Editar' : 'Completar'}</Button>
+                <Button size="small" variant="ghost" accessibilityLabel={'Eliminar ' + name} onPress={() => setRemoving(source)}>Eliminar</Button>
               </View>
             </View>;
           })}
+          {customCount >= maxCustomSources && <Text style={body}>Ya has añadido las tres plataformas personalizadas. Para añadir otra, elimina una de ellas.</Text>}
           {available.length > 0 && <Button style={{ alignSelf: 'flex-start', marginTop: 6 }}
-            onPress={() => edit(available[0])}>{available.length === 1 ? 'Añadir ' + providerNames[available[0]] : 'Añadir plataforma'}</Button>}
+            onPress={() => edit(available[0])}>{addLabel}</Button>}
         </>}
 
-        {draft && <View style={styles.form}>
+        {draft && <View style={[styles.form, custom && !wide && styles.compactForm]}>
           {editing?.declaredAt ? (
             <View style={styles.provider}>
-              <ReviewSourceLink label={providerNames[draft.provider]} url={editing.url} />
+              <ReviewSourceLink source={editing} />
               <Pressable accessibilityRole="button" disabled={busy} style={styles.linkAction} aria-expanded={draft.url !== undefined}
                 accessibilityState={{ expanded: draft.url !== undefined, disabled: busy }}
                 onPress={() => change({ url: draft.url === undefined ? editing.url : undefined })}>
                 <Text style={[label, { color: theme.link }]}>{draft.url === undefined ? 'Cambiar enlace' : 'Mantener enlace actual'}</Text>
               </Pressable>
             </View>
-          ) : editing || available.length === 1 ? <Text accessibilityRole="header" style={label}>{providerNames[draft.provider]}</Text> :
+          ) : editing || available.length === 1 ? (!custom && <Text accessibilityRole="header" style={label}>{providerNames[draft.provider]}</Text>) :
             <View style={styles.field}>
               <Text style={label}>Plataforma</Text>
               <SimpleDropdown value={draft.provider} options={available.map(value => ({ value, label: providerNames[value] }))}
                 accessibilityLabel="Plataforma" disabled={busy} keyboardNavigation presentation="portal"
                 onSelect={provider => { if (provider !== draft.provider) edit(provider); }} />
             </View>}
+          {custom && <View style={styles.field}>
+            <Text style={label}>Nombre de la plataforma</Text>
+            <TextInput accessibilityLabel="Nombre de la plataforma" value={draft.customName} editable={!busy} maxLength={48}
+              onChangeText={customName => change({ customName })} autoCorrect={false}
+              placeholder="Ej. Unobravo" placeholderTextColor={theme.textMuted} style={inputStyle} />
+          </View>}
           {draft.url !== undefined && <View style={styles.field}>
             <Text style={label}>Enlace a tu perfil individual</Text>
             <TextInput accessibilityLabel="Enlace a tu perfil individual" value={draft.url} editable={!busy} maxLength={4096}
               onChangeText={url => change({ url })} keyboardType="url" autoCapitalize="none" autoCorrect={false}
               placeholder="https://" placeholderTextColor={theme.textMuted} style={inputStyle} />
-            <Text style={body}>{draft.provider === 'GOOGLE' ? 'En Google, pulsa «Compartir» y «Copiar enlace».' :
+            <Text style={body}>{custom ? 'Usa el enlace público. Se mostrará el dominio.' :
+              draft.provider === 'GOOGLE' ? 'En Google, pulsa «Compartir» y «Copiar enlace».' :
               'Copia el enlace público donde aparecen tus valoraciones.'}</Text>
           </View>}
           <View style={styles.fields}>
@@ -241,7 +261,7 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
           </Pressable>
         </View>}
         {removing && <>
-          <Text style={label}>¿Eliminar {providerNames[removing]}?</Text>
+          <Text style={label}>¿Eliminar {sourceName(removing)}?</Text>
           <Text style={body}>Se quitarán el enlace y sus valoraciones. Conservarás tus opiniones de HERA.</Text>
         </>}
         {!!error && <Text accessibilityRole="alert" style={[body, { color: theme.error }]}>{error}</Text>}
@@ -280,6 +300,7 @@ const styles = StyleSheet.create({
   provider: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 10 },
   linkAction: { minHeight: 44, justifyContent: 'center' },
   form: { gap: 12 },
+  compactForm: { gap: 8 },
   field: { gap: 5 },
   fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   number: { flex: 1, minWidth: 120 },

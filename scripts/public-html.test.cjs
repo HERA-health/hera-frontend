@@ -169,6 +169,17 @@ test('direct profile entry keeps the first visit duration, highlighted profile a
   assert.doesNotMatch(hidden.html, /Primera sesión gratuita|published-place|17 opiniones externas|combinedReviews/);
 });
 
+test('custom review profiles survive server rendering only when ratings are public', async t => {
+  const source = { provider: 'CUSTOM_46e64fdf-f405-4432-9338-2763661aa082', customName: 'Unobravo',
+    url: 'https://www.unobravo.com/es/ana', rating: 4.8, reviewCount: 37, declaredAt: '2026-12-20T13:00:00.000Z' };
+  const data = { ...profile, reviewSources: [source], combinedReviews: { rating: 4.8, reviewCount: 37 }, reviewCount: 0 };
+  const { html } = await invoke(t, '/especialista/ana-ejemplo', ok(data));
+  assert.match(html, /4,8 · 37 opiniones externas/);
+  assert.match(html, /Unobravo/);
+  const hidden = await invoke(t, '/especialista/ana-ejemplo', ok({ ...data, reviewCount: null }));
+  assert.doesNotMatch(hidden.html, /unobravo|combinedReviews/i);
+});
+
 for (const [slug, specialty] of [['depresion', 'depression'], ['duelo', 'grief'], ['trauma', 'trauma']]) {
   test('renders the specialty page and fetches matching psychologists for ' + slug, async t => {
     const path = '/psicologos/' + slug;

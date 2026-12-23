@@ -15,6 +15,15 @@ const google: ReviewSource = {
   provider: 'GOOGLE', url: 'https://maps.app.goo.gl/example', rating: null, reviewCount: null, declaredAt: null,
 };
 const saved = { ...google, rating: 4.8, reviewCount: 8, declaredAt: '2021-01-01T10:00:00Z' };
+const custom: ReviewSource = {
+  provider: 'CUSTOM_46e64fdf-f405-4432-9338-2763661aa082', customName: 'Unobravo',
+  url: 'https://www.unobravo.com/es/ana-garcia', rating: 4.8, reviewCount: 37, declaredAt: '2026-12-20T13:00:00Z',
+};
+const customSources: ReviewSource[] = [
+  custom,
+  { ...custom, provider: 'CUSTOM_8139add6-8886-47e0-8d0b-aaf2955e01e1', customName: 'Portal', url: 'https://portal.es/ana' },
+  { ...custom, provider: 'CUSTOM_63f35278-665f-4752-bdeb-85f02827e668', customName: 'Tres', url: 'https://tres.es/ana' },
+];
 
 beforeEach(() => { jest.resetAllMocks(); });
 
@@ -148,13 +157,67 @@ test('failed deletion can be cancelled without losing an existing source', async
 });
 
 test('hidden profiles explain visibility and identify the only remaining platform', async () => {
-  jest.mocked(listReviewSources).mockResolvedValue([saved, { ...saved, provider: 'DOCTORALIA' }]);
+  jest.mocked(listReviewSources).mockResolvedValue([saved, { ...saved, provider: 'DOCTORALIA' }, ...customSources]);
   render(<ReviewSourcesEditor hera={empty} wide reviewsVisible={false} />);
   expect(screen.getByText(/Tus valoraciones están ocultas/)).toBeTruthy();
   fireEvent.press(await screen.findByText('Añadir MundoPsicologos'));
   expect(screen.getByText('MundoPsicologos')).toBeTruthy();
   expect(screen.queryByText('Tu perfil actual')).toBeNull();
   expect(screen.queryByLabelText('4,8 sobre 5')).toBeNull();
+  expect(screen.queryByLabelText('Plataforma')).toBeNull();
+});
+
+test('custom sources can be added, renamed, scored and removed independently of the other platforms', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved]);
+  jest.mocked(saveReviewSource).mockResolvedValueOnce(custom).mockResolvedValueOnce({ ...custom, customName: 'Uno Bravo', reviewCount: 42 });
+  jest.mocked(deleteReviewSource).mockResolvedValue(undefined);
+  render(<ReviewSourcesEditor wide={false} hera={{ rating: 5, reviewCount: 2 }} />);
+  fireEvent.press(await screen.findByText('Añadir plataforma'));
+  fireEvent(screen.UNSAFE_getByType(SimpleDropdown), 'select', 'CUSTOM');
+  fireEvent.changeText(screen.getByLabelText('Enlace a tu perfil individual'), custom.url);
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '37');
+  fireEvent.changeText(screen.getByLabelText('Nota media sobre 5'), '4,8');
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  expect(screen.getByText('Escribe el nombre de la plataforma.')).toBeTruthy();
+  expect(saveReviewSource).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Nombre de la plataforma'), ' Unobravo ');
+  expect(screen.getByText('47 valoraciones')).toBeTruthy();
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  expect(await screen.findByText('www.unobravo.com')).toBeTruthy();
+  expect(saveReviewSource).toHaveBeenCalledWith('CUSTOM', {
+    customName: 'Unobravo', url: custom.url, rating: 4.8, reviewCount: 37, confirmed: true,
+  });
+  fireEvent.press(screen.getByLabelText('Editar Unobravo'));
+  expect(screen.queryByLabelText('Enlace a tu perfil individual')).toBeNull();
+  fireEvent.changeText(screen.getByLabelText('Número de valoraciones'), '42');
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.changeText(screen.getByLabelText('Nombre de la plataforma'), 'Uno Bravo');
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByText('52 valoraciones')).toBeTruthy();
+  fireEvent.press(screen.getByRole('checkbox'));
+  fireEvent.press(screen.getByText('Guardar valoraciones'));
+  fireEvent.press(await screen.findByLabelText('Eliminar Uno Bravo'));
+  expect(saveReviewSource).toHaveBeenLastCalledWith(custom.provider, expect.objectContaining({ customName: 'Uno Bravo', reviewCount: 42 }));
+  expect(screen.getByText('10 valoraciones')).toBeTruthy();
+  fireEvent.press(screen.getByText('Confirmar eliminación'));
+  expect(await screen.findByLabelText('Editar Google')).toBeTruthy();
+  expect(deleteReviewSource).toHaveBeenCalledWith(custom.provider);
+});
+
+test('the three custom places are independent from the standard choices and are reusable after deletion', async () => {
+  jest.mocked(listReviewSources).mockResolvedValue([saved, { ...saved, provider: 'DOCTORALIA' },
+    { ...saved, provider: 'MUNDOPSICOLOGOS' }, ...customSources]);
+  jest.mocked(deleteReviewSource).mockResolvedValue(undefined);
+  render(<ReviewSourcesEditor wide hera={empty} />);
+  fireEvent.press(await screen.findByLabelText('Editar Unobravo'));
+  expect(screen.getByDisplayValue('Unobravo')).toBeTruthy();
+  fireEvent.press(screen.getByText('Cancelar'));
+  expect(screen.queryByText(/Añadir/)).toBeNull();
+  fireEvent.press(screen.getByLabelText('Eliminar Portal'));
+  fireEvent.press(screen.getByText('Confirmar eliminación'));
+  fireEvent.press(await screen.findByText('Añadir otra plataforma'));
+  expect(screen.getByLabelText('Nombre de la plataforma').props.value).toBe('');
   expect(screen.queryByLabelText('Plataforma')).toBeNull();
 });
 

@@ -1,19 +1,35 @@
 export const reviewProviders = ['GOOGLE', 'DOCTORALIA', 'MUNDOPSICOLOGOS'] as const;
-export type ReviewProvider = typeof reviewProviders[number];
-export const providerNames: Record<ReviewProvider, string> = {
+type BuiltInProvider = typeof reviewProviders[number];
+export type ReviewChoice = BuiltInProvider | 'CUSTOM';
+export const maxCustomSources = 3;
+export const providerNames: Record<ReviewChoice, string> = {
   GOOGLE: 'Google',
   DOCTORALIA: 'Doctoralia',
   MUNDOPSICOLOGOS: 'MundoPsicologos',
+  CUSTOM: 'Otra plataforma',
 };
 
 export type ReviewScore = { rating: number; reviewCount: number };
-export type ReviewSource = {
-  provider: ReviewProvider;
+export type ReviewSource = (
+  | { provider: BuiltInProvider; customName?: never }
+  | { provider: `CUSTOM_${string}`; customName: string }
+) & {
   url: string;
   declaredAt: string | null;
   rating: number | null;
   reviewCount: number | null;
 };
+
+export function sourceName(source: ReviewSource) {
+  return source.customName === undefined ? providerNames[source.provider] : source.customName;
+}
+
+export function sourceLink(source: ReviewSource, profile: boolean) {
+  const label = (profile && source.rating === null ? 'Ver opiniones en ' : '') + sourceName(source);
+  // The API returns canonical HTTPS URLs without credentials. A profile path may include an @handle.
+  const domain = source.customName ? source.url.split('/', 3)[2] : undefined;
+  return { label, domain, accessibilityLabel: domain ? label + ', ' + domain : label };
+}
 
 export const formatRating = (rating: number) => rating.toFixed(1).replace('.', ',');
 export const sourceDate = (date: string) => new Date(date).toLocaleDateString('es-ES', {
