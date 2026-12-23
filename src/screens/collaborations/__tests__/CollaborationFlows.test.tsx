@@ -424,7 +424,7 @@ it('offers the existing correction upload to A and restores B transfer entry aft
   fireEvent.press(await view.findByRole('button', { name: 'Revisar liquidación y documentos' }));
   await view.findByText('Revisa los ajustes antes de registrar otro pago');
   jest.mocked(service.getPeriod).mockResolvedValue(periodWithInvoice(null));
-  fireEvent.press(view.getByRole('button', { name: 'Actualizar' }));
+  fireEvent.press(view.getByRole('button', { name: 'Actualizar liquidación' }));
   expect(await view.findByRole('button', { name: 'Declarar transferencia realizada' })).toBeTruthy();
   expect(view.queryByText('Revisa los ajustes antes de registrar otro pago')).toBeNull();
 });
@@ -444,7 +444,7 @@ it('refreshes a concurrent transfer rejection and retains the entered reference 
   await view.findByText('Revisa los ajustes antes de registrar otro pago');
   expect(service.decideFinance).toHaveBeenCalledWith('agreement', expect.objectContaining({ action: 'DECLARE_TRANSFER', amountCents: 800, reference: 'Referencia conservada' }), 'command-fixture');
   jest.mocked(service.getPeriod).mockResolvedValue(periodWithInvoice(null));
-  fireEvent.press(view.getByRole('button', { name: 'Actualizar' }));
+  fireEvent.press(view.getByRole('button', { name: 'Actualizar liquidación' }));
   await view.findByRole('button', { name: 'Declarar transferencia realizada' });
   expect(view.getByDisplayValue('Referencia conservada')).toBeTruthy();
   expect(view.getByDisplayValue('8')).toBeTruthy();

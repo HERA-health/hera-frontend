@@ -31,6 +31,7 @@ import {
 } from '../referrals/ReferralElements';
 import {
   WorkflowBadge,
+  WorkflowDetailHeader,
   WorkflowHeader,
   WorkflowSearch,
   workflow,
@@ -353,7 +354,11 @@ export function ProfessionalNetwork({
       entry && ['PENDING', 'STARTED', 'PROFILE_INCOMPLETE', 'PROFILE_COMPLETE'].includes(entry.status);
     return (
       <>
-        <View style={styles.row}><Button size="small" variant="ghost" onPress={onBack} accessibilityLabel="Volver a mi red">Colaboradores</Button><Ionicons name="chevron-forward" size={14} color={theme.textMuted}/><WorkflowHint>{pending ? 'Propuesta de colaboración' : 'Ficha del colaborador'}</WorkflowHint></View>
+        <WorkflowDetailHeader secondary title={pending ? 'Propuesta de colaboración' : 'Ficha del colaborador'}
+          backLabel="Volver a mi red" onBack={onBack}
+          refresh={pending && entry.role === 'SENDER'
+            ? { onPress: () => void load(), loading, disabled: busy, label: 'Actualizar estado' }
+            : undefined} />
         {notice}
         {loading ? (
           <ActivityIndicator />
@@ -420,7 +425,6 @@ export function ProfessionalNetwork({
             </Card>}
             {pending && entry.role === 'SENDER' && <View style={styles.row}>
               <WorkflowBadge tone={entry.delivery === 'SENT' ? 'success' : 'pending'} label={entry.delivery ? deliveryLabels[entry.delivery] : 'Envío sin confirmar'} />
-              <Button size="small" variant="ghost" disabled={busy} onPress={() => void load()}>Actualizar estado</Button>
             </View>}
             {pending && entry.role === 'SENDER' && entry.delivery === 'FAILED' && <Text error>Se han agotado los intentos de envío. Puedes reenviar el enlace para volver a intentarlo.</Text>}
             {pending && entry.expiresAt && <WorkflowHint>La propuesta caduca el {dateTime(entry.expiresAt)}</WorkflowHint>}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AnimatedPressable, Button } from '../../components/common';
 import { SimpleDropdown, type DropdownOption } from '../../components/common/SimpleDropdown';
@@ -13,6 +13,77 @@ export function WorkflowButton(props: React.ComponentProps<typeof Button>) {
   const { theme } = useTheme();
   return <Button {...props} style={{ maxWidth: '100%', alignSelf: props.fullWidth ? 'stretch' : 'flex-start', flexShrink: 1, borderRadius: 10, minHeight: 44, ...(props.variant === 'outline' ? { borderColor: theme.border } : {}), ...props.style }} textStyle={{ fontSize: 14, flexShrink: 1, ...(props.variant === 'outline' ? { color: theme.textPrimary } : {}), ...props.textStyle }} />;
 }
+interface RefreshProps {
+  onPress: () => void;
+  loading: boolean;
+  disabled?: boolean;
+  label?: string;
+}
+
+const compactHeaderWidth = 500;
+
+export function WorkflowRefreshButton({ onPress, loading, disabled, label = 'Actualizar' }: RefreshProps) {
+  const { theme } = useTheme();
+  const compact = useWindowDimensions().width < compactHeaderWidth;
+  const blocked = loading || !!disabled;
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: loading, disabled: blocked }}
+      disabled={blocked}
+      onPress={onPress}
+      hoverLift={false}
+      style={[workflow.headerButton, !compact && { paddingHorizontal: 14 }, {
+        backgroundColor: theme.bgCard, borderColor: theme.border, opacity: blocked ? 0.65 : 1,
+      }]}
+    >
+      {loading ? <ActivityIndicator size="small" color={theme.textPrimary} />
+        : <Ionicons name="refresh" size={20} color={theme.textPrimary} />}
+      {!compact && <Text style={{ fontFamily: theme.fontSansSemiBold, fontSize: 14, color: theme.textPrimary }}>
+        {label}
+      </Text>}
+    </AnimatedPressable>
+  );
+}
+
+export function WorkflowDetailHeader({ title, backLabel, onBack, refresh, subtitle, action, secondary }: {
+  title: string;
+  backLabel: string;
+  onBack: () => void;
+  refresh?: RefreshProps;
+  subtitle?: React.ReactNode;
+  action?: React.ReactNode;
+  secondary?: boolean;
+}) {
+  const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const compact = width < compactHeaderWidth;
+  const wide = width >= 950;
+  const description = subtitle ? <WorkflowHint>{subtitle}</WorkflowHint> : null;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[workflow.inline, { gap: compact ? 8 : 14 }]}>
+        <AnimatedPressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} hoverLift={false}
+          style={[workflow.headerButton, { backgroundColor: theme.secondaryMuted, borderColor: theme.border }]}>
+          <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
+        </AnimatedPressable>
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <Text accessibilityRole="header" style={{
+            fontFamily: theme.fontHeading, color: theme.textPrimary,
+            fontSize: secondary || compact ? 20 : 26, lineHeight: secondary || compact ? 25 : 32,
+          }}>{title}</Text>
+          {wide && description}
+        </View>
+        {wide && action}
+        {refresh && <WorkflowRefreshButton {...refresh} />}
+      </View>
+      {!wide && description}
+      {!wide && action}
+    </View>
+  );
+}
+
 export function WorkflowHeader({ title, subtitle, eyebrow, action }: { title: string; subtitle: React.ReactNode; eyebrow?: string; action?: React.ReactNode }) {
   const { theme } = useTheme();
   return <View style={workflow.header}><View style={workflow.headerCopy}>{eyebrow ? <Text style={{ color: theme.textMuted, fontFamily: theme.fontSansSemiBold, fontSize: 11, letterSpacing: 1.4 }}>{eyebrow}</Text> : null}<Text accessibilityRole="header" style={{ color: theme.textPrimary, fontFamily: theme.fontHeading, fontSize: 27, lineHeight: 34 }}>{title}</Text><WorkflowHint>{subtitle}</WorkflowHint></View>{action}</View>;
@@ -119,6 +190,10 @@ export const workflow = StyleSheet.create({
   panel: { flexGrow: 1 },
   filterItem: {flexGrow:1,flexBasis:154,minWidth:0},
   page: { width: '100%', maxWidth: 1400, alignSelf: 'center', padding: 20, gap: 20 },
+  headerButton: {
+    minWidth: 44, minHeight: 44, borderRadius: 12, borderWidth: 1, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20, paddingVertical: 6 }, headerCopy: { flex: 1, minWidth: 220, gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 }, icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderWidth: 1, borderRadius: 14 },

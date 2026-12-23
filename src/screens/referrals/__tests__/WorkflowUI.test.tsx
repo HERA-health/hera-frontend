@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
-import { WorkflowDate } from '../WorkflowUI';
+import { WorkflowDate, WorkflowDetailHeader } from '../WorkflowUI';
 import { ReferralPreferencesForm } from '../ReferralPreferencesForm';
 jest.mock('../../../components/scheduling/SchedulerCalendar', () => ({ SchedulerCalendar: ({ onSelectDate }: { onSelectDate: (date: string) => void }) => { const { Button } = require('react-native'); return <Button title="Elegir fecha de prueba" onPress={() => onSelectDate('2026-10-25')} />; } }));
 it('keeps the Madrid date key unchanged on opening/cancelling and returns the selected calendar date', () => {
@@ -46,4 +46,22 @@ it('removes a declared option and avoids duplicate capabilities', () => {
   fireEvent.press(view.getByRole('checkbox', { name: 'Estoy disponible para derivaciones desde el Directorio' }));
   fireEvent.press(view.getByRole('button', { name: 'Guardar disponibilidad' }));
   expect(save).toHaveBeenCalledWith({ acceptsReferrals: false, referralCapabilities: ['Adultos'], referralExclusions: [] });
+});
+it('permite volver mientras se actualiza la ficha y evita una segunda recarga', () => {
+  const onBack = jest.fn();
+  const onPress = jest.fn();
+  const header = (loading: boolean) => (
+    <WorkflowDetailHeader title="Colaboración con Sara" backLabel="Volver a colaboradores"
+      onBack={onBack} refresh={{ onPress, loading }} />
+  );
+  const view = render(header(false));
+  fireEvent.press(view.getByRole('button', { name: 'Actualizar' }));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  view.rerender(header(true));
+  const updating = view.getByRole('button', { name: 'Actualizar', busy: true });
+  expect(updating).toBeDisabled();
+  fireEvent.press(updating);
+  expect(onPress).toHaveBeenCalledTimes(1);
+  fireEvent.press(view.getByRole('button', { name: 'Volver a colaboradores' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
 });

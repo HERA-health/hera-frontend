@@ -9,7 +9,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
-import { WorkflowButton as Button, WorkflowHeading, WorkflowColumns, WorkflowNotice, WorkflowBadge, WorkflowSelect, WorkflowHint, WorkflowHeader, WorkflowMetric, workflow } from './WorkflowUI';
+import { WorkflowButton as Button, WorkflowHeading, WorkflowColumns, WorkflowNotice, WorkflowBadge, WorkflowSelect, WorkflowHint, WorkflowDetailHeader, WorkflowMetric, workflow } from './WorkflowUI';
 import { getErrorMessage } from '../../constants/errors';
 import type { AppNavigationProp } from '../../constants/types';
 import * as service from '../../services/referralService';
@@ -127,8 +127,10 @@ export function ReferralDetailView({ id, access, onBack }: { id: string; access:
     setReasonCode(undefined);
     setClosing(kind);
   };
-  return <><View style={workflow.footer}><Button size="small" variant="ghost" onPress={onBack}>Volver a derivaciones</Button><Button variant="ghost" disabled={busy} onPress={() => void load()}>Actualizar</Button></View>
-    <WorkflowHeader title={detail.purpose === 'TRANSFER' ? 'Derivación' : 'Colaboración'}
+  return <>
+    <WorkflowDetailHeader title={transfer ? 'Derivación' : 'Colaboración'}
+      backLabel="Volver a derivaciones" onBack={onBack}
+      refresh={{ onPress: () => void load(), loading, disabled: busy }}
       subtitle={patient ? patientSubtitle(detail) : detail.role === 'RECIPIENT'
         ? [`Paciente · ${detail.client?.name || 'Acceso limitado'}`, (transfer ? 'Deriva ' : 'Propone ') + detail.origin.name,
             detail.createdAt && new Date(detail.createdAt).toLocaleDateString('es-ES', {timeZone:'Europe/Madrid'})].filter(Boolean).join(' · ')
