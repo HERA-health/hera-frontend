@@ -70,7 +70,7 @@ export interface NetworkEntry {
     suspendedAt: string | null;
     effectiveVersion: number | null;
     outgoing?: boolean; currentVersionId?: string | null; acceptedAt?: string | null;
-    terms?:{number:number;originShareBps:number;fixedFeeCents?:number|null;sessionTypes:string[];validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;scope:string;additionalConditions:string|null;settlementMode:string};
+    terms?:{number:number;originShareBps:number;fixedFeeCents?:number|null;sessionTypes:string[];validFrom:string;validUntil:string|null;renewalMonths:number|null;reciprocal:boolean;settlementMode:string};
     changesRequested?: boolean;
     versions: Array<{ number: number; status: string; validUntil?: string | null }>;
   }>;
@@ -99,9 +99,6 @@ export interface InvitationContact {
   specialty: string;
 }
 export interface AgreementDraft {
-  object: string;
-  scope: string;
-  termination: string;
   share: string;
   fixedFee?: string;
   model?: 'PERCENT' | 'FIXED';
@@ -115,7 +112,6 @@ export interface AgreementDraft {
   duration?: 'OPEN' | 'FIXED' | 'RENEW';
   renewalMonths?: 6 | 12;
   reciprocal?: boolean;
-  additional?: string;
 }
 export const readDraft = async (link: string) =>
   (await api.get<{ draft: AgreementDraft | null }>(url + '/' + encodeURIComponent(link) + '/draft')).data

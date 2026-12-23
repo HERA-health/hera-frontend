@@ -1,3 +1,4 @@
+import { ParticipantName } from './ProfessionalIdentity';
 import { openPrivateDocument } from '../../utils/openPrivateDocument';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNavigationProp } from '../../constants/types';
@@ -134,7 +135,7 @@ function NetworkOverview({
               style={[workflow.footer, { paddingTop: 8, borderTopWidth: 1, borderColor: theme.borderLight }]}
             >
               <View style={{ flex: 1, minWidth: 160 }}>
-                <Text>{data.partners.find((p) => p.id === r.partnerId)?.name}</Text>
+                <Text><ParticipantName>{data.partners.find((p) => p.id === r.partnerId)?.name ?? 'Colaborador'}</ParticipantName></Text>
                 <WorkflowHint>
                   {r.role === 'ORIGIN' ? 'Derivaciones enviadas' : 'Derivaciones recibidas'}
                 </WorkflowHint>
@@ -399,8 +400,9 @@ export function NetworkStatistics({
                     {row.role === 'ORIGIN' ? 'Pacientes derivados' : 'Pacientes recibidos'} · {row.patients}
                   </Text>
                   <Text>
-                    {row.active} casos activos · {row.finished} finalizados · {row.sessions} sesiones
-                    atendidas
+                    {row.active} {row.active === 1 ? 'caso activo' : 'casos activos'} ·{' '}
+                    {row.finished} {row.finished === 1 ? 'finalizado' : 'finalizados'} ·{' '}
+                    {row.sessions} {row.sessions === 1 ? 'sesión atendida' : 'sesiones atendidas'}
                   </Text>
                   <View style={styles.row}>
                     <WorkflowMetric
@@ -487,7 +489,7 @@ export function NetworkStatistics({
                           style={{ gap: 4, borderTopWidth: 1, borderColor: theme.borderLight, paddingTop: 6 }}
                         >
                           <Text>
-                            {m.month} · {m.sessions} sesiones · {money(m.generatedCents)} generados ·{' '}
+                            {m.month} · {m.sessions} {m.sessions === 1 ? 'sesión' : 'sesiones'} · {money(m.generatedCents)} generados ·{' '}
                             {money(m.settledCents)} liquidados
                             {row.role === 'RECIPIENT' && m.recipientCents !== null
                               ? ' · ' + money(m.recipientCents) + ' por atención'
@@ -551,7 +553,7 @@ export function NetworkStatistics({
                             ]}
                           >
                             <View style={{ flex: 1, minWidth: 150 }}>
-                              <Text>{c.patientName || 'Referencia · ' + c.referralId.slice(-8)}</Text>
+                              <Text>{c.patientName ? <ParticipantName>{c.patientName}</ParticipantName> : 'Referencia · ' + c.referralId.slice(-8)}</Text>
                               <WorkflowHint>
                                 {data.partners.find((p) => p.id === c.partnerId)?.name} ·{' '}
                                 {new Date(c.startedAt).toLocaleDateString('es-ES', {
@@ -560,7 +562,7 @@ export function NetworkStatistics({
                               </WorkflowHint>
                             </View>
                             <WorkflowHint>
-                              {c.active ? 'Activa' : 'Finalizada'} · {c.sessions} sesiones ·{' '}
+                              {c.active ? 'Activa' : 'Finalizada'} · {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} ·{' '}
                               {row.role === 'ORIGIN'
                                 ? money(c.generatedCents) + ' de comisión'
                                 : c.recipientCents === null
@@ -604,7 +606,7 @@ export function NetworkStatistics({
                           </Button>
                           <View style={{ flexGrow: 1, flexBasis: 175, gap: 4 }}>
                             <WorkflowHint>
-                              {p.patients} pacientes · {p.sessions} sesiones
+                              {p.patients} {p.patients === 1 ? 'paciente' : 'pacientes'} · {p.sessions} {p.sessions === 1 ? 'sesión' : 'sesiones'}
                             </WorkflowHint>
                             <View
                               style={{

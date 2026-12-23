@@ -1,3 +1,4 @@
+import { ProfessionalEmail, ParticipantName } from './ProfessionalIdentity';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -11,10 +12,6 @@ import { WorkflowDate, WorkflowHeading, WorkflowHint, WorkflowSelect } from '../
 
 export function emptyTerms(): AgreementDraft {
   return {
-    object: '',
-    scope: '',
-    termination:
-      'Cualquiera de los dos profesionales puede finalizar la colaboración comunicando al otro la fecha futura de cierre y registrándola en HERA. Se mantienen las obligaciones previas y la continuidad asistencial del paciente.',
     share: '',
     from: getMadridDateKey(),
     until: '',
@@ -24,7 +21,6 @@ export function emptyTerms(): AgreementDraft {
     online: true,
     inPerson: true,
     phone: false,
-    additional: '',
   };
 }
 export function otherShare(value: string) {
@@ -42,7 +38,7 @@ export function draftIssue(d: AgreementDraft) {
     return 'El porcentaje de origen debe estar entre 0 y 99,99 %.';
   if (!d.online && !d.inPerson && !d.phone) return 'Elige al menos una modalidad de atención.';
   if (!d.from || (d.duration === 'FIXED' && (!d.until || d.until < d.from)))
-    return 'Revisa las fechas de vigencia del acuerdo.';
+    return 'Revisa las fechas de vigencia.';
   return '';
 }
 type Change = (change: Partial<AgreementDraft>) => void;
@@ -257,20 +253,6 @@ export function TermsModalities({ d, change, disabled }: Props) {
     </View>
   );
 }
-export function TermsExtra({ d, change, disabled }: Props) {
-  return (
-    <ReferralField
-      label="Condiciones adicionales (opcional)"
-      style={{ minHeight: 64 }}
-      placeholder="Por ejemplo, el plazo de pago que acordéis dentro de los límites legales."
-      multiline
-      maxLength={500}
-      editable={!disabled}
-      value={d.additional ?? ''}
-      onChangeText={(additional) => change({ additional })}
-    />
-  );
-}
 export function TermsSummary({
   d,
   name,
@@ -278,8 +260,10 @@ export function TermsSummary({
   brief = false,
   invitation,
   initialTerms,
+  accrualPolicy,
 }: {
   initialTerms?: boolean;
+  accrualPolicy?: 'ATTENDANCE_V2' | 'COLLECTION_V1';
   invitation?: 'SENDER' | 'INVITEE';
   brief?: boolean;
   d: AgreementDraft;
@@ -290,21 +274,26 @@ export function TermsSummary({
   const period = durations.find((x) => x.value === (d.duration ?? 'FIXED'))?.label;
   const day = (value: string) =>
     formatMadridDateKey(value, { day: 'numeric', month: 'short', year: 'numeric' });
+  const emphasis = { fontFamily: theme.fontSansBold, color: theme.textPrimary };
+  const collaborator = name ? <ParticipantName>{name}</ParticipantName> : 'el otro profesional';
+  const derives = (invitation === 'INVITEE') !== (d.direction === 'RECEIVE');
+  const recipientPercentage = otherShare(d.share);
   const rows = [
-    ['person-outline', 'Colaborador', [name, email].filter(Boolean).join('\n') || 'Pendiente de completar'],
-    ['people-outline', 'Quién deriva y quién atiende', d.direction === 'BOTH' ? 'Bidireccional · Mismo reparto por función en ambos sentidos' :
-      (invitation === 'INVITEE') !== (d.direction === 'RECEIVE') ? name + ' deriva y tú atiendes' : 'Tú derivas' + (name ? ' y ' + name + ' atiende' : '')],
+    ['person-outline', 'Colaborador', name ? <ParticipantName>{name}</ParticipantName> : email ? null : 'Pendiente de completar'],
+    ['people-outline', 'Quién deriva y quién atiende', d.direction === 'BOTH'
+      ? 'Bidireccional · Mismo reparto por función en ambos sentidos'
+      : derives ? <>{collaborator} deriva y tú atiendes</> : <>Tú derivas y {collaborator} atiende</>],
     [
       'swap-horizontal-outline',
       'Reparto económico',
       d.model === 'FIXED'
-        ? d.fixedFee ? 'Hasta ' + d.fixedFee + ' € por atención. El resto para quien deriva.' : 'Indica el importe por sesión'
-        : otherShare(d.share)
-        ? 'Por derivación · ' + d.share + ' %\nPor atención · ' + otherShare(d.share) + ' %'
+        ? d.fixedFee ? <>Hasta <Text style={emphasis}>{d.fixedFee} €</Text> por atención. El resto para quien deriva.</> : 'Indica el importe por sesión'
+        : recipientPercentage
+        ? <>Por derivación · <Text style={emphasis}>{d.share} %</Text>{'\n'}Por atención · <Text style={emphasis}>{recipientPercentage} %</Text></>
         : 'Pendiente de definir',
     ],
-    ['layers-outline', 'Base de cálculo', 'Tras descuentos y antes de impuestos. En el Directorio se descuenta primero la comisión de HERA.'],
-    ['calendar-outline', 'Liquidación', d.settlement === 'SESSION' ? 'Por sesión' : 'Mensual'],
+    ['layers-outline', 'Base de cálculo', accrualPolicy === 'COLLECTION_V1' ? 'Sobre la base cobrada.' : 'Por asistencia. Tras descuentos y antes de impuestos. En el Directorio se descuenta primero la comisión de HERA.'],
+    ['calendar-outline', 'Liquidación', accrualPolicy !== 'COLLECTION_V1' && d.settlement === 'SESSION' ? 'Por sesión' : 'Mensual'],
     [
       'videocam-outline',
       'Modalidades',
@@ -325,16 +314,18 @@ export function TermsSummary({
         .filter(Boolean)
         .join('\n'),
     ],
-    ...(d.additional ? [['document-text-outline', 'Condiciones adicionales', d.additional] as const] : []),
   ] as const;
   return (
     <ReferralCard style={s.card}>
-      <WorkflowHeading icon="reader-outline" title={initialTerms ? 'Condiciones iniciales' : invitation ? 'Condiciones propuestas' : 'Resumen del acuerdo'} />
-      {invitation && <WorkflowHint>El acuerdo solo entra en vigor cuando ambos aceptáis las mismas condiciones y llega la fecha de inicio.</WorkflowHint>}
+      <WorkflowHeading icon="reader-outline" title={initialTerms ? 'Condiciones iniciales' : invitation ? 'Condiciones propuestas' : 'Resumen de condiciones'} />
+      {invitation && <WorkflowHint>Las condiciones se aplicarán cuando ambos las confirméis y llegue la fecha de inicio.</WorkflowHint>}
       {rows
         .filter(
-          ([, label]) =>
-            !brief || !['Base de cálculo', 'Liquidación', 'Condiciones adicionales'].includes(label),
+          ([icon, label]) => {
+            if (!accrualPolicy && (icon === 'layers-outline' || (icon === 'calendar-outline' && !d.settlement))) return false;
+            if (icon === 'person-outline' && name && !email && d.direction !== 'BOTH') return false;
+            return !brief || !['Base de cálculo', 'Liquidación'].includes(label);
+          },
         )
         .map(([icon, label, value]) => (
           <View key={label} style={[s.summary, { borderColor: theme.borderLight }]}>
@@ -343,16 +334,17 @@ export function TermsSummary({
               <Text style={{ fontFamily: theme.fontSansSemiBold, color: theme.textPrimary, fontSize: 13 }}>
                 {label}
               </Text>
-              <Text
+              {value && <Text
                 style={{
                   fontFamily: theme.fontSans,
                   color: theme.textSecondary,
-                  lineHeight: 17,
-                  fontSize: 13,
+                  lineHeight: 20,
+                  fontSize: 14,
                 }}
               >
                 {value}
-              </Text>
+              </Text>}
+              {icon === 'person-outline' && email && <ProfessionalEmail email={email} />}
             </View>
           </View>
         ))}
@@ -360,7 +352,7 @@ export function TermsSummary({
   );
 }
 export function TermsStepBar({ step }: { step: number }) {
-  const labels = ['Datos del colaborador', 'Acuerdo de colaboración', 'Revisión y envío'];
+  const labels = ['Datos del colaborador', 'Condiciones', 'Revisión y envío'];
   const { theme } = useTheme();
   return (
     <View style={s.steps}>

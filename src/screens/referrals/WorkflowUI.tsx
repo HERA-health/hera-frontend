@@ -13,7 +13,7 @@ export function WorkflowButton(props: React.ComponentProps<typeof Button>) {
   const { theme } = useTheme();
   return <Button {...props} style={{ maxWidth: '100%', alignSelf: props.fullWidth ? 'stretch' : 'flex-start', flexShrink: 1, borderRadius: 10, minHeight: 44, ...(props.variant === 'outline' ? { borderColor: theme.border } : {}), ...props.style }} textStyle={{ fontSize: 14, flexShrink: 1, ...(props.variant === 'outline' ? { color: theme.textPrimary } : {}), ...props.textStyle }} />;
 }
-export function WorkflowHeader({ title, subtitle, eyebrow, action }: { title: string; subtitle: string; eyebrow?: string; action?: React.ReactNode }) {
+export function WorkflowHeader({ title, subtitle, eyebrow, action }: { title: string; subtitle: React.ReactNode; eyebrow?: string; action?: React.ReactNode }) {
   const { theme } = useTheme();
   return <View style={workflow.header}><View style={workflow.headerCopy}>{eyebrow ? <Text style={{ color: theme.textMuted, fontFamily: theme.fontSansSemiBold, fontSize: 11, letterSpacing: 1.4 }}>{eyebrow}</Text> : null}<Text accessibilityRole="header" style={{ color: theme.textPrimary, fontFamily: theme.fontHeading, fontSize: 27, lineHeight: 34 }}>{title}</Text><WorkflowHint>{subtitle}</WorkflowHint></View>{action}</View>;
 }

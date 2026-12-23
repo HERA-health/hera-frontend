@@ -8,15 +8,19 @@ export type ProposalDirection = 'SEND' | 'RECEIVE' | 'BOTH';
 export interface CollaborationTerms {
   proposalDirection?: ProposalDirection;
   settlementMode?: 'MONTHLY' | 'SESSION';
-  renewalMonths?: 6 | 12 | null; additionalConditions?: string | null; reciprocal?: boolean;
-  templateId: string; contractText: string;
-  territory: string; object: string; scope: string; terminationClause: string; sessionTypes: Array<'VIDEO_CALL' | 'IN_PERSON' | 'PHONE_CALL'>;
+  renewalMonths?: 6 | 12 | null; reciprocal?: boolean;
+  technicalTermsConfirmed: true;
+  accrualPolicy: AccrualPolicy;
+  territory: string; sessionTypes: Array<'VIDEO_CALL' | 'IN_PERSON' | 'PHONE_CALL'>;
   originShareBps: number; fixedFeeCents?: number | null; validFrom: string; validUntil: string | null; autonomousAndAuthorized: true;
 }
-export interface CollaborationVersion extends Omit<CollaborationTerms, 'autonomousAndAuthorized'> {
-  id: string; number: number; status: 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED'; templateId: string; contractText: string;
-  accrualPolicy?: AccrualPolicy; originAcceptedAt: string; recipientAcceptedAt: string | null; responseReason: string | null;
-  originIdentity: { name: string; taxId: string; address: string }; recipientIdentity: { name: string; taxId: string; address: string } | null;
+export interface CollaborationVersion extends Omit<CollaborationTerms, 'autonomousAndAuthorized' | 'technicalTermsConfirmed'> {
+  id: string; number: number; status: 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED';
+  needsReissue: boolean;
+  historical: { originName: string; recipientName: string; object: string; scope: string; terminationClause: string;
+    additionalConditions: string | null; contractText: string } | null;
+  documents: { id: string; uploadedBy: string; readyAt: string; fileName: string; sizeBytes: number }[];
+  originAcceptedAt: string; recipientAcceptedAt: string | null; responseReason: string | null;
 }
 export interface Collaboration {
   proposalLink?: string;
@@ -57,7 +61,7 @@ export interface CollaborationFiscalMetadata { issuerName: string; issuerTaxId: 
 export interface CollaborationInvoiceInput extends CollaborationFiscalMetadata { periodId: string; originalId?: string; invoiceNumber: string; issuedAt: string; baseCents: number; taxCents: number; withholdingCents: number; payableCents: number }
 export type AgreementAction = { action: 'SUSPEND'; revision: number; reason: string } | { action: 'RESUME'; revision: number } | { action: 'VERSION'; version: CollaborationTerms; revision?: number }
   | { action: 'REQUEST_CHANGES'; versionId: string; revision: number; reason: string }
-  | { action: 'KEEP_TERMS'; versionId: string; revision: number } | { action: 'ACCEPT_VERSION'; versionId: string; autonomousAndAuthorized: true; proposalDirection?: ProposalDirection; fixedFeeCents?: number } | { action: 'REJECT_VERSION'; versionId: string; reason: string } | { action: 'TERMINATE'; cutOff: string; reason: string }
+  | { action: 'KEEP_TERMS'; versionId: string; revision: number } | { action: 'ACCEPT_VERSION'; versionId: string; autonomousAndAuthorized: true; technicalTermsConfirmed: true; proposalDirection?: ProposalDirection; fixedFeeCents?: number } | { action: 'REJECT_VERSION'; versionId: string; reason: string } | { action: 'TERMINATE'; cutOff: string; reason: string }
   | { action: 'RESCHEDULE_TERMINATION'; expectedCutOff: string; cutOff: string; reason: string }
   | { action: 'CANCEL_TERMINATION'; expectedCutOff: string; reason: string }
   | { action: 'RESTART'; expectedCutOff: string; version: CollaborationTerms };
@@ -77,12 +81,22 @@ export type FinanceAction =
   | { action: 'RECORD_RECEIPT'; invoiceId: string; expectedAvailableCents: number; amountCents: number; reference: string; transferredAt: string }
   | { action: 'DISPUTE_TRANSFER' | 'WITHDRAW_TRANSFER'; transferId: string; reason: string };
 const path = (id: string) => `/collaborations/${encodeURIComponent(id)}`;
-export interface EligibleReferralAgreement { id: string; name: string; number: number; originShareBps: number; fixedFeeCents?: number | null; validUntil: string | null; scope: string }
+export interface EligibleReferralAgreement { id: string; name: string; number: number; originShareBps: number; fixedFeeCents?: number | null; validUntil: string | null; scope: string | null }
 export const listEligibleAgreements = async (clientId: string, page: number) =>
   (await api.get<Page<EligibleReferralAgreement> & { directoryOnly?: boolean; hasConflicts?: boolean }>('/collaborations/eligible-referrals/' + encodeURIComponent(clientId), { params: { page } })).data;
 export const listCollaborations = async (page: number, status?: string): Promise<Page<CollaborationListItem> & { eligibility: Array<{ territory: string; professions: string[] }>; unavailableReason?: 'PSYCHIATRY' | 'PROFESSION_REQUIRED' | null }> => (await api.get('/collaborations', { params: { page, status } })).data;
 export const createCollaboration = async (recipientEmail: string, version: CollaborationTerms, commandKey: string): Promise<{ id: string }> => (await api.post('/collaborations', { recipientEmail, version, commandKey })).data;
-export const getCollaboration = async (id: string): Promise<Collaboration> => (await api.get(path(id))).data;
+export async function getCollaboration(id: string): Promise<Collaboration> {
+  const { data } = await api.get<Collaboration>(path(id), { params: { terms: 'technical' } });
+  // During a rolling deploy the previous API may still return contract-based proposals.
+  // Never treat a missing reissue flag as permission to confirm one of them.
+  if (!Array.isArray(data.versions) || data.versions.some(version =>
+    typeof version.needsReissue !== 'boolean' || !Array.isArray(version.documents)
+  )) {
+    throw new Error('Las condiciones de colaboración se están actualizando. Vuelve a intentarlo en unos minutos.');
+  }
+  return data;
+}
 export const decideCollaboration = async (id: string, action: AgreementAction, commandKey: string): Promise<{ id: string }> => {
   const response = await api.post<{id:string}>(`${path(id)}/decisions`, { ...action, commandKey });
   notifyNetworkChanged();
@@ -98,6 +112,14 @@ export const getInvoiceDefaults = async (id: string): Promise<Pick<Collaboration
 export const issueInvoice = async (id: string, input: Omit<CollaborationInvoiceInput, 'invoiceNumber' | 'issuedAt'>, commandKey: string) => api.post(`${path(id)}/issued-invoices`, { ...input, commandKey, confirmed: true });
 export const getInvoice = async (id: string, invoiceId: string): Promise<CollaborationInvoice & { fiscal: CollaborationFiscalMetadata }> => (await api.get(`${path(id)}/invoices/${encodeURIComponent(invoiceId)}`)).data;
 export const downloadInvoice = async (id: string, invoiceId: string): Promise<ArrayBuffer> => (await api.get(`${path(id)}/invoices/${encodeURIComponent(invoiceId)}/document`, { responseType: 'arraybuffer' })).data;
+export const downloadVersionPdf = async (id: string, documentId: string): Promise<ArrayBuffer> =>
+  (await api.get(`${path(id)}/documents/${encodeURIComponent(documentId)}`, { responseType: 'arraybuffer' })).data;
+export async function uploadVersionPdf(id: string, versionId: string, file: UploadAsset, commandKey: string) {
+  const fileName = file.fileName || file.name || 'Documento.pdf';
+  // Multipart header encodings differ across clients. Preserve the display name in a UTF-8 field.
+  const body = await buildMultipartFormData('file', { ...file, fileName: 'documento.pdf' }, { commandKey, fileName }, 'documento');
+  await api.post(`${path(id)}/versions/${encodeURIComponent(versionId)}/documents`, body);
+}
 export const uploadInvoice = async (id: string, metadata: CollaborationInvoiceInput, file: UploadAsset, commandKey: string) => {
   const body = await buildMultipartFormData('file', file, { metadata: JSON.stringify({ ...metadata, commandKey }) });
   return api.post(`${path(id)}/invoices`, body);
@@ -111,6 +133,6 @@ export interface NetworkMetricRow {
 }
 export interface NetworkMetrics { cases?:Array<NetworkMetricRow & {referralId:string;startedAt:string;patientName?:string}>;partners: Array<{id: string; name: string}>; totals: NetworkMetricRow[]; months: NetworkMetricRow[]; byPartner?: NetworkMetricRow[]; partnerMonths?: NetworkMetricRow[] }
 export const getNetworkMetrics = async (params: Record<string, string | undefined>) => (await api.get<NetworkMetrics>('/collaborations/statistics', { params })).data;
-export const getConfiguration = async (): Promise<Array<{ territory: string; professions: string[]; templateId: string; contractText: string; flexibleTerms?: boolean; accrualPolicy?: AccrualPolicy }>> => (await api.get('/collaborations/configuration')).data;
+export const getConfiguration = async (): Promise<Array<{ territory: string; accrualPolicy: AccrualPolicy }>> => (await api.get('/collaborations/configuration', { params: { terms: 'technical' } })).data;
 
 export const retryIssuedInvoice = (id: string, invoiceId: string) => api.post(`${path(id)}/issued-invoices/${encodeURIComponent(invoiceId)}/retry`);

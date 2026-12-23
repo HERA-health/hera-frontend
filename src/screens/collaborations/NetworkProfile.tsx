@@ -1,3 +1,4 @@
+import { ProfessionalEmail } from './ProfessionalIdentity';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -56,7 +57,7 @@ function Panel({
     </Card>
   );
 }
-function Row({ label, value, chips }: { label: string; value?: string | null; chips?: string[] }) {
+function Row({ label, value, chips, email }: { label: string; value?: string | null; chips?: string[]; email?: string }) {
   const { theme } = useTheme();
   return (
     <View
@@ -73,7 +74,7 @@ function Row({ label, value, chips }: { label: string; value?: string | null; ch
         {label}
       </Text>
       <View style={{ flex: 1.75, minWidth: 0 }}>
-        {chips?.length ? (
+        {email ? <ProfessionalEmail email={email} /> : chips?.length ? (
           <View style={styles.row}>
             {chips.map((v) => (
               <WorkflowBadge key={v} label={v} />
@@ -276,7 +277,7 @@ export function NetworkProfile({ entry, onSaved }: { entry: NetworkEntry; onSave
     { title: 'Incorporación a la red', done: !!entry.joinedAt, date: entry.joinedAt },
     { title: 'Perfil profesional completado', done: entry.profileComplete, date: entry.profileCompletedAt },
     entry.agreementPreview?.state === 'SCHEDULED'
-      ? { title: 'Inicio del acuerdo firmado', done: false, date: entry.agreementPreview.validFrom }
+      ? { title: 'Inicio de la colaboración', done: false, date: entry.agreementPreview.validFrom }
       : { title: 'Acuerdo aceptado por ambos', done: entry.activeAgreement || !!valid?.acceptedAt, date: valid?.acceptedAt },
   ];
   return (
@@ -299,7 +300,7 @@ export function NetworkProfile({ entry, onSaved }: { entry: NetworkEntry; onSave
             )
           }
         >
-          <Row label="Correo profesional" value={p.email} />
+          <Row label="Correo profesional" email={p.email} />
           {edit ? (
             <View style={{ gap: 8 }}>
               <Field label="Teléfono de mi contacto" value={phone} onChangeText={setPhone} maxLength={40} />

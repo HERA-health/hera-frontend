@@ -1,3 +1,4 @@
+import { ParticipantName } from './ProfessionalIdentity';
 import { agreementShare } from './agreementShare';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -84,13 +85,13 @@ export function CollaborationOverview({
       {detail.stats.cases?.map((c) => (
         <View key={c.referralId} style={rowStyle}>
           <View style={{ flex: 1, minWidth: 150 }}>
-            <Text>{c.patientName || 'Referencia · ' + c.referralId.slice(-8)}</Text>
+            <Text>{c.patientName ? <ParticipantName>{c.patientName}</ParticipantName> : 'Referencia · ' + c.referralId.slice(-8)}</Text>
             <WorkflowHint>
               {dateTime(c.startedAt)} · {c.active ? 'Activa' : 'Finalizada'}
             </WorkflowHint>
           </View>
           <WorkflowHint>
-            {c.sessions} sesiones · {money(c.generatedCents)} de comisión
+            {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} · {money(c.generatedCents)} de comisión
           </WorkflowHint>
           <Button
             size="small"
@@ -113,7 +114,7 @@ export function CollaborationOverview({
       {detail.sessions.slice(0, 5).map((s) => (
         <View key={s.id} style={rowStyle}>
           <View style={{ flex: 1, minWidth: 150 }}>
-            <Text>{s.patientName || 'Referencia · ' + s.referralId.slice(-8)}</Text>
+            <Text>{s.patientName ? <ParticipantName>{s.patientName}</ParticipantName> : 'Referencia · ' + s.referralId.slice(-8)}</Text>
             <WorkflowHint>
               {dateTime(s.date)} · Sesión {s.sessionNumber}
             </WorkflowHint>
@@ -130,23 +131,24 @@ export function CollaborationOverview({
   );
   const conditions = (
     <Card style={wide && { flex: 1 }}>
-      <WorkflowHeading title="Condiciones del acuerdo" />
+      <WorkflowHeading title="Condiciones vigentes" />
       {version ? (
         <>
           <Text>
             Versión {version.number} ·{' '}
-            {collaboration.origin.name} envía pacientes a {collaboration.recipient.name}
+            {collaboration.role === 'ORIGIN' ? <>Tú derivas a <ParticipantName>{collaboration.recipient.name}</ParticipantName></>
+              : <><ParticipantName>{collaboration.origin.name}</ParticipantName> deriva y tú atiendes</>}
           </Text>
           <WorkflowHint>
             {agreementShare(version)}
           </WorkflowHint>
-          <Text>{version.scope}</Text>
+          <Text>{version.settlementMode === 'SESSION' ? 'Liquidación por sesión' : 'Liquidación mensual'}</Text>
         </>
       ) : (
         <WorkflowHint>No hay una versión aceptada para estas fechas.</WorkflowHint>
       )}
       <Button size="small" variant="outline" style={{ marginTop: 'auto' }} onPress={() => onTab('agreement')}>
-        Ver acuerdo completo
+        Ver condiciones
       </Button>
     </Card>
   );

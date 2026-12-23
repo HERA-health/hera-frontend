@@ -62,7 +62,7 @@ function ReferralSetup(props: Props) {
         <ComposerSelect label="Colaborador *" value={picked?.id ?? null}
           options={rows.map(row => ({value:row.id,label:row.name + ' · ' + (row.fixedFeeCents == null ? row.originShareBps / 100 + ' % para ti' : 'Hasta ' + fixedAmount(row.fixedFeeCents) + ' por atención')}))}
           onSelect={id => setPicked(rows.find(row => row.id === id) ?? null)} />}
-      {picked && <Hint>{picked.scope}</Hint>}
+      {picked?.scope && <Hint>{picked.scope}</Hint>}
       {hasConflicts && <Hint>Los acuerdos solapados no están disponibles. Revísalos en Colaboradores.</Hint>}
       {(page > 0 || more) && <View style={styles.row}>
         {page > 0 && <Button disabled={loading} onPress={() => {setPicked(null); setPage(n => n - 1);}}>Anteriores</Button>}

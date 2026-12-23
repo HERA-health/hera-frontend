@@ -9,23 +9,30 @@ import { ReferralCard as Card, ReferralCheck, ReferralField as Field, ReferralTe
 import { type CollaborationRun, toCents } from './CollaborationAgreement';
 
 export function CollaborationInvoiceForm({ collaboration, period, busy, run, onDone, onCancel, generate = false }: { collaboration: service.Collaboration; period: service.CollaborationPeriodDetail; busy: boolean; run: CollaborationRun; onDone: () => Promise<void>; onCancel: () => void; generate?: boolean }) {
-  const version = collaboration.versions.find(v => v.status === 'ACCEPTED');
-  const [fields, setFields] = useState<service.CollaborationFiscalMetadata>({ issuerName: version?.originIdentity.name ?? '', issuerTaxId: version?.originIdentity.taxId ?? '', issuerAddress: version?.originIdentity.address ?? '', recipientName: version?.recipientIdentity?.name ?? '', recipientTaxId: version?.recipientIdentity?.taxId ?? '', recipientAddress: version?.recipientIdentity?.address ?? '', concept: '', taxDescription: '', withholdingDescription: '' });
+  const [fields, setFields] = useState<service.CollaborationFiscalMetadata>({
+    issuerName: '', issuerTaxId: '', issuerAddress: '', recipientName: '', recipientTaxId: '', recipientAddress: '',
+    concept: '', taxDescription: '', withholdingDescription: '',
+  });
   const [number, setNumber] = useState(''); const [day, setDay] = useState(getMadridDateKey()); const [tax, setTax] = useState('0'); const [withholding, setWithholding] = useState('0'); const [file, setFile] = useState<UploadAsset | null>(null);
   const baseCents = period.documentable?.baseCents ?? 0;
   const [confirmed, setConfirmed] = useState(false);
-  const [defaultsReady, setDefaultsReady] = useState(!generate);
+  const [defaultsReady, setDefaultsReady] = useState(false);
   const [defaultsError, setDefaultsError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => { setConfirmed(false); }, [fields, tax, withholding]);
   const previewTotal = Math.round(baseCents + Number(tax.replace(',', '.')) * 100 - Number(withholding.replace(',', '.')) * 100);
   useEffect(() => {
-    if (!generate) return;
+    setDefaultsReady(false);
     let active = true;
     setDefaultsError(false);
     void service.getInvoiceDefaults(collaboration.id).then(data => {
       if (!active) return;
       const { vatRate, ...identity } = data;
+      if (!generate) {
+        setFields(current => ({ ...current, ...identity }));
+        setDefaultsReady(true);
+        return;
+      }
       setFields(current => ({ ...current, ...identity, concept: `Colaboración profesional · Liquidación ${period.month}`, taxDescription: vatRate ? `IVA ${vatRate}%` : '', withholdingDescription: '' }));
       setTax((Math.round(baseCents * vatRate / 100) / 100).toFixed(2));
       setDefaultsReady(true);
@@ -44,7 +51,7 @@ export function CollaborationInvoiceForm({ collaboration, period, busy, run, onD
   };
   return <>
     <WorkflowHeader title={generate ? `Emitir factura para ${collaboration.recipient.name}` : `Adjuntar factura para ${collaboration.recipient.name}`} subtitle={generate ? 'Revisa los datos fiscales. HERA asignará el número de tu serie de facturas completas y generará el PDF al emitir.' : 'Transcribe los datos del documento emitido fuera de HERA. Todos los campos y el PDF son obligatorios.'} />
-    {generate && !defaultsReady ? <Text>{defaultsError ? 'No se pudieron cargar los datos de facturación.' : 'Cargando datos de facturación…'}</Text> : null}
+    {!defaultsReady ? <Text>{defaultsError ? 'No se pudieron cargar los datos de facturación.' : 'Cargando datos de facturación…'}</Text> : null}
     {defaultsError ? <Button onPress={() => setAttempt(value => value + 1)}>Reintentar datos fiscales</Button> : null}
     <WorkflowNotice>Importe de la colaboración que vas a facturar, antes de impuestos: {money(baseCents)} · Compensación aplicada: {money(period.documentable?.offsetCents ?? 0)}.</WorkflowNotice>
     <WorkflowColumns>

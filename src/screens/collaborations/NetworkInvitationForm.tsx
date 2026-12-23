@@ -1,3 +1,4 @@
+import { ParticipantName } from './ProfessionalIdentity';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { PROFESSIONAL_TYPE_OPTIONS } from '../../constants/professionalTypes';
@@ -54,6 +55,8 @@ export function NetworkInvitationForm({
         label={label}
         placeholder={placeholder}
         value={contact[key]}
+        autoCapitalize={key === 'email' ? 'none' : 'words'}
+        autoCorrect={false}
         keyboardType={key === 'email' ? 'email-address' : key === 'phone' ? 'phone-pad' : 'default'}
         editable={!busy}
         maxLength={key === 'email' ? 254 : key === 'phone' ? 40 : key === 'lastName' ? 150 : 100}
@@ -64,9 +67,9 @@ export function NetworkInvitationForm({
   return (
     <View style={{ gap: 14, width: '100%', alignSelf: 'center' }}>
       <WorkflowHeader title="Añadir colaborador" subtitle={step === 0
-        ? 'Elige con quién quieres formalizar un acuerdo privado de colaboración.'
-        : step === 2 ? 'Revisa el acuerdo que vas a proponer a ' + name + '.'
-        : 'Define las condiciones que propones a ' + name + '.'} />
+        ? 'Elige con quién quieres colaborar.'
+        : step === 2 ? 'Comprueba el destinatario y el reparto antes de enviar la propuesta.'
+        : <>Define las condiciones que propones a <ParticipantName>{name}</ParticipantName>.</>} />
       <TermsStepBar step={step} />
       {notice}
       {step === 0 ? (
@@ -101,7 +104,7 @@ export function NetworkInvitationForm({
           </WorkflowColumns>
           <View style={workflow.footer}>
             <Button variant="ghost" onPress={onCancel} disabled={busy}>Cancelar</Button>
-            <Button onPress={() => go(1)} disabled={!validContact || busy}>Definir acuerdo de colaboración →</Button>
+            <Button onPress={() => go(1)} disabled={!validContact || busy}>Definir condiciones</Button>
           </View>
         </>
       ) : (
