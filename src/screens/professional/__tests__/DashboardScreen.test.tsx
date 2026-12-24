@@ -65,9 +65,54 @@ it('renders all planned blocks and preserves secondary information', async () =>
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'NAVIGATE', payload: {
     name: 'ProfessionalProfile', params: { initialTab: 'reviews' }, pop: true,
   } });
-  expect(view.getByText('↗ +24%')).toBeTruthy();
+  expect(view.queryByText('↗ +24%')).toBeNull();
   fireEvent.press(view.getByLabelText('1 de octubre: 80,00 € cobrados · 2 sesiones completadas'));
   expect(view.getByText('1 de octubre · 80,00 € cobrados · 2 sesiones completadas')).toBeTruthy();
+});
+
+it('only shows changes and the previous period on request, without refetching', async () => {
+  jest.mocked(getStatistics).mockResolvedValueOnce({
+    ...fixture, current: { ...fixture.current, completed: 0, newPatients: 4 },
+    previous: { ...fixture.previous, attendedPatients: 0 },
+  });
+  const view = render(<DashboardScreen />);
+  await view.findByText('Ingresos cobrados');
+  expect(view.getByRole('button', { name: 'Período actual', selected: true })).toBeTruthy();
+  expect(view.getByText('En curso')).toBeTruthy();
+  expect(view.queryByLabelText(/^Período anterior/)).toBeNull();
+  expect(view.queryAllByText(/↗|↘|Sin variación|Sin base de comparación/)).toHaveLength(0);
+
+  fireEvent.press(view.getByLabelText('Comparar períodos'));
+  expect(view.getByLabelText(/^Período anterior/)).toBeTruthy();
+  expect(view.getByText('↗ +24%')).toBeTruthy();
+  expect(view.getByText('↘ −100%')).toBeTruthy();
+  expect(view.getByText('Sin variación')).toBeTruthy();
+  expect(view.getByText('Sin base de comparación')).toBeTruthy();
+  expect(getStatistics).toHaveBeenCalledTimes(1);
+
+  fireEvent.press(view.getByLabelText('Vista anual'));
+  await view.findByText('Ingresos cobrados');
+  const { year } = jest.mocked(getStatistics).mock.calls[1][0];
+  expect(view.getByLabelText(`Período anterior, ${year - 1}`)).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Período actual'));
+  expect(view.queryByLabelText(/^Período anterior/)).toBeNull();
+  expect(view.queryAllByText(/↗|↘|Sin variación/)).toHaveLength(0);
+});
+
+it('uses the same comparison mode for income and practice activity', async () => {
+  const view = render(<DashboardScreen />);
+  await view.findByText('Ingresos cobrados');
+  fireEvent.press(view.getByLabelText('Origen de ingresos'));
+  await view.findByText('Total cobrado');
+  expect(view.queryByText('Sin variación')).toBeNull();
+  fireEvent.press(view.getByLabelText('Comparar períodos'));
+  expect(view.getAllByText('Sin variación').length).toBeGreaterThan(0);
+  fireEvent.press(view.getByLabelText('Actividad de la consulta'));
+  await view.findByText('Sesiones realizadas');
+  expect(view.getByText('+24%')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Período actual'));
+  expect(view.queryByText('+24%')).toBeNull();
+  expect(view.queryByText('Sin variación')).toBeNull();
 });
 
 it('uses calendar quarters, a rolling six-month window and identical network boundaries', async () => {
@@ -97,9 +142,11 @@ it('opens network statistics for the selected period independently of the genera
   await view.findByText('Ingresos cobrados');
   fireEvent.press(view.getByLabelText('Ver estadísticas de la red profesional'));
   await view.findByText('Sin actividad para los filtros seleccionados.');
+  expect(view.queryByLabelText('Comparar períodos')).toBeNull();
   expect(getNetworkMetrics).toHaveBeenCalledWith(expect.objectContaining({from:expect.stringMatching(/^\d{4}-\d{2}$/)}));
   expect(view.queryByText('Ingresos cobrados')).toBeNull();
   fireEvent.press(view.getByLabelText('Ver estadísticas generales'));
+  await view.findByText('Evolución de ingresos por origen');
   expect(view.getByText('Ingresos cobrados')).toBeTruthy();
 });
 

@@ -309,7 +309,7 @@ export const PROFESSIONAL_TOUR_DEFINITIONS: Record<
         id: 'kpis',
         targetId: 'professional.dashboard.kpis',
         title: 'Indicadores rápidos',
-        body: 'Compara cobros, sesiones completadas, pacientes nuevos y pacientes atendidos con el periodo anterior.',
+        body: 'Consulta los cobros, las sesiones y los pacientes del período elegido. Pulsa «Comparar períodos» para ver los cambios respecto al anterior.',
         placement: 'left',
       },
       {

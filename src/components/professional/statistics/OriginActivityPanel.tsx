@@ -119,7 +119,7 @@ export function OriginActivityPanel({
   activity,
   summary,
   previousSummary,
-  compare = true,
+  compare = false,
   compact = false,
 }: {
   period: StatisticsPeriod;
