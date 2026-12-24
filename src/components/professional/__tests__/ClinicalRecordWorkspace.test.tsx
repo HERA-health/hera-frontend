@@ -184,7 +184,7 @@ test("note history opens directly in read-only mode and can recover after a load
   expect(history).toHaveBeenCalledWith(client.id, "clinical-token", "NOTE", note.id, undefined);
   expect(screen.getByText("Texto confirmado")).toBeTruthy();
   expect(screen.queryByLabelText("Contenido de la nota")).toBeNull();
-  expect(screen.queryByText("Organizar con HERA IA")).toBeNull();
+  expect(screen.queryByText("Organizar con el Asistente HERA")).toBeNull();
   expect(screen.queryByText("Guardar nota")).toBeNull();
 });
 
@@ -204,7 +204,7 @@ test("the note type list opens outside the scrollable form and leaves the draft 
   expect(screen.getByText("Incidencia")).toBeTruthy();
   expect(screen.getByDisplayValue("Apuntes de prueba")).toBeTruthy();
   expect(screen.getByText("Sin vincular a una sesión")).toBeTruthy();
-  expect(screen.getByText("Organizar con HERA IA")).toBeTruthy();
+  expect(screen.getByText("Organizar con el Asistente HERA")).toBeTruthy();
 });
 
 test("the protected record enables the action and revocation removes it without dropping manual text", async () => {
@@ -213,11 +213,11 @@ test("the protected record enables the action and revocation removes it without 
   await screen.findAllByText("Nota protegida");
   fireEvent.press(screen.getByText("+ Nueva nota"));
   fireEvent.changeText(screen.getByLabelText("Contenido de la nota"), "Manual");
-  fireEvent.press(screen.getByText("Organizar con HERA IA"));
+  fireEvent.press(screen.getByText("Organizar con el Asistente HERA"));
   expect(screen.getByText("Generar borrador")).toBeTruthy();
   view.rerender(<ClinicalRecordWorkspace {...initial} />);
-  expect(screen.queryByText("Organizar con HERA IA")).toBeNull();
-  expect(screen.getByText(/HERA IA no está disponible en este momento/)).toBeTruthy();
+  expect(screen.queryByText("Organizar con el Asistente HERA")).toBeNull();
+  expect(screen.getByText(/El Asistente HERA no está disponible en este momento/)).toBeTruthy();
   expect(screen.getByDisplayValue("Manual")).toBeTruthy();
   view.rerender(<ClinicalRecordWorkspace {...initial} record={{ ...record,
     access: { canReadClinicalContent: false, canWriteClinicalContent: false } }} />);

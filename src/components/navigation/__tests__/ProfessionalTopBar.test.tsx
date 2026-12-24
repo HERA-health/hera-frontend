@@ -96,16 +96,17 @@ test.each([
   ['¿Cómo creo un nuevo paciente?', 'PAC-01', 'Abrir nuevo paciente', 'ProfessionalClients', { openCreatePatient: true }],
   ['¿Cómo bloqueo vacaciones?', 'DIS-03', 'Abrir Disponibilidad', 'ProfessionalAvailability', undefined],
   ['¿Cómo cambio el precio de una sesión?', 'SER-01', 'Abrir Servicios y bonos', 'ProfessionalTariffs', undefined],
-] as const)('opens HERA IA from the header and follows the guide for %s', async (question, id, label, name, params) => {
+] as const)('opens Asistente HERA from the header and follows the guide for %s', async (question, id, label, name, params) => {
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Instrucciones del catálogo.', sources:[{id,question}], choices:[]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  expect(view.getByRole('header', { name: 'Asistente HERA' })).toBeTruthy();
   fireEvent.press(view.getByText(question));
   expect(await view.findByText('Ayuda de HERA')).toBeTruthy();
   expect(askAssistant).toHaveBeenCalledWith(question, [], 'ProfessionalHome', expect.anything(), false);
   fireEvent.press(view.getByText(label));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name, params, pop:true}});
-  expect(view.queryByLabelText('Pregunta para HERA IA')).toBeNull();
+  expect(view.queryByLabelText('Pregunta para el Asistente HERA')).toBeNull();
 });
 
 test('keeps only the public topic across a fallback and opens the subscription screen', async () => {
@@ -116,10 +117,10 @@ test('keeps only the public topic across a fallback and opens the subscription s
     .mockResolvedValueOnce({ kind: 'guides', text: 'Pulsa Cambiar plan.', sources: [{ id: 'SUS-02', question: '¿Cómo cambio de plan?' }], choices: [] });
   const view = render(<ProfessionalTopBar currentRoute="Collaborations" onOpenMobileSidebar={jest.fn()} />);
   const ask = (text: string) => {
-    fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), text);
+    fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), text);
     fireEvent.press(view.getByLabelText('Enviar pregunta'));
   };
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   ask('Mi factura de la suscripción');
   await view.findByText('Comprueba tus solicitudes.');
   expect(view.getByText('Ver mi suscripción')).toBeTruthy();
@@ -131,7 +132,7 @@ test('keeps only the public topic across a fallback and opens the subscription s
   expect(askAssistant).toHaveBeenLastCalledWith('y cómo lo cambio', [plan.id], 'Collaborations', expect.anything(), false);
   fireEvent.press(view.getAllByText('Ver mi suscripción')[2]);
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSubscription', pop:true}});
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.queryByText('Calma')).toBeNull();
 });
 
@@ -142,22 +143,22 @@ test('preserves a failed question for retry, clarifies and clears the conversati
     .mockResolvedValueOnce({kind:'clarify', text:'Aclara el tipo de pago.', choices:[option], sources:[]})
     .mockResolvedValueOnce({kind:'generated', text:'Revisa los movimientos del bono.', choices:[], sources:[{...option,answer:"Texto original para cotejar."}]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   const retry = await view.findByText('Reintentar');
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Mi siguiente pregunta');
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Mi siguiente pregunta');
   fireEvent.press(retry);
   fireEvent.press(await view.findByText(option.question));
-  expect(await view.findByText('HERA IA · Respuesta generada')).toBeTruthy();
+  expect(await view.findByText('Asistente HERA · Respuesta generada')).toBeTruthy();
   fireEvent.press(view.getByText('Ver los pasos de HERA'));
   expect(view.getByText('Texto original para cotejar.')).toBeTruthy();
   fireEvent.press(view.getByText('Ocultar los pasos de HERA'));
   expect(view.queryByText('Texto original para cotejar.')).toBeNull();
   expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true);
   expect(view.getByDisplayValue('Mi siguiente pregunta')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('Cerrar HERA IA'));
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.queryByText(question)).toBeNull();
 });
 
@@ -169,8 +170,8 @@ test('renders inline bold in the answer and original steps, preserving the quest
     sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'Selecciona **Guardar**.' }],
   });
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   expect(await view.findByText('Editar perfil → Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
   expect(view.getByText('Conectado')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
@@ -185,8 +186,8 @@ test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referr
   const question = 'Como consigo nuevos pacientes';
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa la visibilidad.', choices:[], sources:[{id,question}]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   fireEvent.press(await view.findByText('Revisar privacidad'));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalProfile', params:{initialTab:'privacy'}, pop:true}});
@@ -196,8 +197,8 @@ test('opens the agenda to schedule a session bought with a pack', async () => {
   const question = '¿Ya me reserva el bono las sesiones?';
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Programa la cita.', choices:[], sources:[{id:'SER-11',question}]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), question);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   fireEvent.press(await view.findByText('Programar cita'));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSessions', params:{openCreateSession:true}, pop:true}});
@@ -206,16 +207,16 @@ test('opens the agenda to schedule a session bought with a pack', async () => {
 test('cancels the request when closing and keeps clinic navigation restricted', async () => {
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa tus asignaciones.', choices:[], sources:[{id:'CLI-01',question:'¿Qué veo en Mi clínica?'}]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Mi clínica');
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Mi clínica');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   await view.findByText('Revisa tus asignaciones.');
   expect(view.queryByText('Abrir Mi clínica')).toBeNull();
   jest.mocked(askAssistant).mockImplementationOnce(() => new Promise(() => {}));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), 'Otra duda');
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Otra duda');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   const signal = jest.mocked(askAssistant).mock.calls.at(-1)?.[3];
-  fireEvent.press(view.getByLabelText('Cerrar HERA IA'));
+  fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
   expect(signal?.aborted).toBe(true);
 });
 
@@ -223,8 +224,8 @@ test.each([['COB-01', 'Abrir Cobros'], ['SUS-08', 'Abrir recursos']])('respects 
   mockOptionalFeatures = false;
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Consulta si está disponible en tu cuenta.', choices:[], sources:[{id,question:'¿Está disponible?'}]});
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
-  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
-  fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), '¿Está disponible?');
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), '¿Está disponible?');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   await view.findByText('Ayuda de HERA');
   expect(view.queryByText(label)).toBeNull();

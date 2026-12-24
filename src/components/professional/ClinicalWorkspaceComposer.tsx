@@ -445,7 +445,7 @@ export function ClinicalWorkspaceComposer({
     const exit = () => setShowExample(false);
     const example = <ClinicalNoteExample onExit={exit} />;
     return dialog ? (
-      <DetailDialog title="HERA IA · Ejemplo local" visible onClose={exit}>{example}</DetailDialog>
+      <DetailDialog title="Asistente HERA · Ejemplo local" visible onClose={exit}>{example}</DetailDialog>
     ) : example;
   }
 
@@ -502,7 +502,7 @@ export function ClinicalWorkspaceComposer({
               <ClinicalNoteHeading example onOpen={canShowExample ? () => setShowExample(true) : undefined} />
               {editableNote && !canShowExample && (
                 <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>
-                  HERA IA no está disponible en este momento. Puedes escribir y guardar la nota.
+                  El Asistente HERA no está disponible en este momento. Puedes escribir y guardar la nota.
                 </Text>
               )}
               {editor}

@@ -37,7 +37,7 @@ test('a partial attachment failure retries only pending files and keeps the exis
   await screen.findByText('dos.pdf');
   fireEvent.press(screen.getByText('Guardar nota'));
   await screen.findByText(/El texto está guardado/);
-  expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+  expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
   expect(onSaved).not.toHaveBeenCalled(); expect(clinical.createClinicalNote).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('uno.pdf')).toBeNull(); expect(screen.getByText('dos.pdf')).toBeTruthy();
   fireEvent.press(screen.getByText('Reintentar pendientes'));
@@ -93,7 +93,7 @@ test('an uncertain creation retries the same operation and preserves the draft',
   fireEvent.changeText(screen.getByLabelText('Contenido de la nota'), 'Seguimiento');
   fireEvent.press(screen.getByText('Guardar nota'));
   await screen.findByText(/No hemos podido confirmar/);
-  expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+  expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
   expect(screen.getByLabelText('Contenido de la nota').props.editable).toBe(false);
   const firstKey = jest.mocked(clinical.createClinicalNote).mock.calls[0][4];
   fireEvent.press(screen.getByText('Comprobar y reintentar guardado'));
@@ -131,7 +131,7 @@ test('recovering a save changed afterwards does not silently adopt a newer versi
   expect(screen.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
 });
 
-describe('HERA IA · revisión de notas', () => {
+describe('Asistente HERA · revisión de notas', () => {
   const request = jest.mocked(clinical.requestClinicalNoteDraft);
   const original = '  No hizo el registro. Quizá el jueves.  ';
   const proposal = 'Pendiente\nNo hizo el registro. Quizá el jueves.';
@@ -140,7 +140,7 @@ describe('HERA IA · revisión de notas', () => {
   const press = (label: string) => fireEvent.press(screen.getByText(label));
   function generate() {
     fireEvent.changeText(editor(), original);
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     press('Generar borrador');
   }
   function deferred() {
@@ -158,7 +158,7 @@ describe('HERA IA · revisión de notas', () => {
     try {
       render(<ClinicalWorkspaceComposer {...props} />);
       fireEvent.changeText(editor(), original);
-      press('Organizar con HERA IA');
+      press('Organizar con el Asistente HERA');
       fireEvent.press(screen.getByRole('link', { name: 'Cómo se trata el texto de la nota' }));
       const url = 'https://www.health-hera.com/legal/hera-ia';
       expect(await screen.findByText(url)).toBeTruthy();
@@ -176,7 +176,7 @@ describe('HERA IA · revisión de notas', () => {
     try {
       render(<ClinicalWorkspaceComposer {...props} />);
       fireEvent.changeText(editor(), original);
-      press('Organizar con HERA IA');
+      press('Organizar con el Asistente HERA');
       press('Cómo se trata el texto de la nota');
       expect(open).toHaveBeenCalledWith('https://www.health-hera.com/legal/hera-ia', '_blank', 'noopener,noreferrer');
       expect(request).not.toHaveBeenCalled();
@@ -242,24 +242,24 @@ describe('HERA IA · revisión de notas', () => {
     request.mockResolvedValueOnce(original.trim());
     render(<ClinicalWorkspaceComposer {...props} />);
     generate();
-    await screen.findByText(/HERA IA no propone cambios/);
+    await screen.findByText(/El Asistente HERA no propone cambios/);
     expect(editor().props.value).toBe(original);
     expect(screen.queryByLabelText('Borrador editable')).toBeNull();
     expect(screen.queryByText('Aplicar borrador')).toBeNull();
     expect(screen.getByRole('button', { name: 'Guardar nota' })).toBeEnabled();
     expect(clinical.createClinicalNote).not.toHaveBeenCalled();
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     expect(screen.queryByText(/no propone cambios/)).toBeNull();
     expect(screen.getByText('Generar borrador')).toBeTruthy();
   });
 
   test('N-07. Never available on an exercise, read-only record or missing capability', () => {
     const view = render(<ClinicalWorkspaceComposer {...props} draft={{ kind: 'EXERCISE' }} />);
-    expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+    expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
     view.rerender(<ClinicalWorkspaceComposer {...props} readOnly />);
-    expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+    expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
     view.rerender(<ClinicalWorkspaceComposer {...props} notesEnabled={false} />);
-    expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+    expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
   });
 
   test('N-05. Options are discoverable before typing but never send empty text or duplicate a request', async () => {
@@ -268,7 +268,7 @@ describe('HERA IA · revisión de notas', () => {
     expect(screen.getByText('Contenido de la nota (obligatorio)')).toBeTruthy();
     expect(screen.getByText('Título (opcional)')).toBeTruthy();
     expect(screen.getByText('Etiquetas (opcionales)')).toBeTruthy();
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     expect(screen.queryByText(/Al generar el borrador, OpenAI/)).toBeNull();
     expect(screen.getByText('Escribe tus apuntes arriba para generar el borrador.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Cómo se trata el texto de la nota' })).toBeTruthy();
@@ -291,7 +291,7 @@ describe('HERA IA · revisión de notas', () => {
     const text = 'x'.repeat(10001);
     expect(editor().props.maxLength).toBeUndefined();
     fireEvent.changeText(editor(), text);
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     expect(editor().props.value).toBe(text);
     expect(screen.getByText(/supera los 10.000 caracteres/)).toBeTruthy();
     for (const name of ['Generar borrador', 'Guardar nota']) {
@@ -315,7 +315,7 @@ describe('HERA IA · revisión de notas', () => {
       const view = render(<ClinicalWorkspaceComposer {...manual} />);
       fireEvent.changeText(editor(), 'TEXTO PRIVADO');
       fireEvent.changeText(screen.getByLabelText('Título de la nota'), 'TÍTULO PRIVADO');
-      press('HERA IA · Ver ejemplo');
+      press('Asistente HERA · Ver ejemplo');
       expect(screen.queryByDisplayValue(/PRIVADO/)).toBeNull();
       expect(screen.queryByText('Guardar nota')).toBeNull();
       for (const [action, result] of [['Organizar por apartados', 'Evolución'],
@@ -336,12 +336,12 @@ describe('HERA IA · revisión de notas', () => {
       expect(clinical.createClinicalNote).not.toHaveBeenCalled();
       expect(clinical.updateClinicalNote).not.toHaveBeenCalled();
       view.rerender(<ClinicalWorkspaceComposer {...manual} readOnly />);
-      expect(screen.queryByText('HERA IA · Ver ejemplo')).toBeNull();
+      expect(screen.queryByText('Asistente HERA · Ver ejemplo')).toBeNull();
       view.rerender(<ClinicalWorkspaceComposer {...manual} draft={{ kind: 'EXERCISE' }} />);
-      expect(screen.queryByText('HERA IA · Ver ejemplo')).toBeNull();
+      expect(screen.queryByText('Asistente HERA · Ver ejemplo')).toBeNull();
       setHost('app.example.test');
       view.rerender(<ClinicalWorkspaceComposer {...manual} />);
-      expect(screen.queryByText('HERA IA · Ver ejemplo')).toBeNull();
+      expect(screen.queryByText('Asistente HERA · Ver ejemplo')).toBeNull();
     } finally {
       os.restore();
       if (location) Object.defineProperty(window, 'location', location);
@@ -418,7 +418,7 @@ describe('HERA IA · revisión de notas', () => {
     request.mockResolvedValueOnce('Refiere que duerme mal.');
     render(<ClinicalWorkspaceComposer {...props} />);
     fireEvent.changeText(editor(), source);
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     press(action);
     press('Generar borrador');
     const field = await screen.findByLabelText('Borrador editable');
@@ -442,7 +442,7 @@ describe('HERA IA · revisión de notas', () => {
     request.mockResolvedValueOnce('uno '.repeat(1300));
     render(<ClinicalWorkspaceComposer {...props} />);
     fireEvent.changeText(editor(), 'dos '.repeat(1300));
-    press('Organizar con HERA IA');
+    press('Organizar con el Asistente HERA');
     press('Mejorar redacción');
     press('Generar borrador');
     await screen.findByLabelText('Borrador editable');
@@ -514,7 +514,7 @@ describe('HERA IA · revisión de notas', () => {
     await screen.findByText('Versión paralela');
     expect(editor().props.value).toBe(original);
     expect(screen.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
-    expect(screen.queryByText('Organizar con HERA IA')).toBeNull();
+    expect(screen.queryByText('Organizar con el Asistente HERA')).toBeNull();
   });
 
   test.each([['Organizar por apartados','organize'],['Corregir ortografía','proofread'],['Mejorar redacción','rewrite']])(
@@ -522,7 +522,7 @@ describe('HERA IA · revisión de notas', () => {
       request.mockRejectedValueOnce(new Error('PRIVATE'));
       render(<ClinicalWorkspaceComposer {...props} />);
       fireEvent.changeText(editor(), original);
-      press('Organizar con HERA IA');
+      press('Organizar con el Asistente HERA');
       press(label);
       expect(request).not.toHaveBeenCalled();
       expect(screen.queryByRole('checkbox')).toBeNull();

@@ -19,11 +19,11 @@ async (page) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await settle();
   if (await button('Cerrar novedades').isVisible()) await button('Cerrar novedades').click();
-  await button('Abrir HERA IA').click();
+  await button('Abrir el Asistente HERA').click();
   await page.getByText('¿Cómo bloqueo vacaciones?', { exact: true }).waitFor();
   await settle();
   await capture('asistente', 519, 245, 562, 242);
-  await button('Cerrar HERA IA').click();
+  await button('Cerrar el Asistente HERA').click();
   await button('Navegar a Editar perfil').click();
   await settle();
   await page.getByText('Reseñas', { exact: true }).first().click();

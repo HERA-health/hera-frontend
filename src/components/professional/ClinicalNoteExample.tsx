@@ -37,7 +37,7 @@ export function ClinicalNoteExample({ onExit }: { onExit: () => void }) {
   );
   return (
     <View style={styles.stack}>
-      <Text style={text}>La IA está desactivada en esta ficha. Este ejemplo usa textos ficticios y respuestas preparadas. Tu nota queda intacta.</Text>
+      <Text style={text}>El Asistente HERA está desactivado en esta ficha. Este ejemplo usa textos ficticios y respuestas preparadas. Tu nota queda intacta.</Text>
       {reviewing ? (
         <NoteComparison example text={draft} original={action === "organize" ? undefined : source.original}
           onEdit={setDraft} onDiscard={() => setDraft(null)}

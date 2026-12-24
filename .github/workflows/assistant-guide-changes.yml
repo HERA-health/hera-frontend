@@ -1,4 +1,4 @@
-name: HERA IA - Cambios de producto
+name: Asistente HERA - Cambios de producto
 run-name: guias ${{ github.event.pull_request.number || 0 }} ${{ github.event.before || github.event.pull_request.base.sha }} ${{ github.event.after || github.event.pull_request.head.sha }}
 on:
   push:

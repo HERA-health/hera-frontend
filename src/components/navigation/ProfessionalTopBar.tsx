@@ -252,12 +252,12 @@ export function ProfessionalTopBar({
 
       <View ref={actionsRef} style={styles.actions}>
         {assistantEnabled && <AnimatedPressable
-          accessibilityRole="button" accessibilityLabel="Abrir HERA IA" accessibilityState={{ expanded: assistantOpen }}
+          accessibilityRole="button" accessibilityLabel="Abrir el Asistente HERA" accessibilityState={{ expanded: assistantOpen }}
           focusRef={assistantTrigger} onPress={() => { setOpenMenu(null); setAssistantOpen(true); }}
           style={[styles.assistantButton, { borderColor: theme.border, backgroundColor: theme.primaryAlpha12, paddingHorizontal: isCompact ? 7 : 12 }]}
         >
           <Ionicons name="sparkles-outline" size={16} color={theme.textPrimary} />
-          <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>{isCompact ? 'IA' : 'HERA IA'}</Text>
+          {width >= 600 && <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>Asistente HERA</Text>}
         </AnimatedPressable>}
         {assistantEnabled && assistantOpen && <ProfessionalAssistant key={user.id} route={currentRoute} navigation={navigation} onClose={closeAssistant} />}
         <View style={styles.menuAnchor}>
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   titleCompact: { fontSize: 18 },
   search: { flex: 1, alignItems: 'center', zIndex: 120 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 140 },
-  assistantButton: { height: 40, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
+  assistantButton: { minWidth: 40, height: 40, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   menuAnchor: { position: 'relative' },
   createActions: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   createPrimary: { borderTopRightRadius: 0, borderBottomRightRadius: 0 },

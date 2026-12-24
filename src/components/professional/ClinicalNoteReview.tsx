@@ -30,13 +30,13 @@ type Review =
 function draftErrorMessage(code?: string) {
   switch (code) {
     case "CLINICAL_AI_REJECTED":
-      return "HERA IA ha descartado el borrador porque no pudo comprobar que respetara tus apuntes. El original sigue intacto. Puedes aclarar las frases o seguir editando a mano.";
+      return "El Asistente HERA ha descartado el borrador porque no pudo comprobar que respetara tus apuntes. El original sigue intacto. Puedes aclarar las frases o seguir editando a mano.";
     case "CLINICAL_AI_LIMIT":
-      return "Se ha alcanzado el límite de HERA IA. Puedes seguir escribiendo y guardar la nota.";
+      return "Se ha alcanzado el límite del Asistente HERA. Puedes seguir escribiendo y guardar la nota.";
     case "CLINICAL_AI_TIMEOUT":
-      return "HERA IA ha tardado demasiado. Tus apuntes siguen aquí.";
+      return "El Asistente HERA ha tardado demasiado. Tus apuntes siguen aquí.";
     default:
-      return "HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí.";
+      return "El Asistente HERA no ha podido preparar el borrador. Tus apuntes siguen aquí.";
   }
 }
 
@@ -124,7 +124,7 @@ const operations = [
 
 export function ClinicalNoteHeading({ onOpen, example = false }: { onOpen?: () => void; example?: boolean }) {
   const { theme } = useTheme();
-  const label = __DEV__ && example ? "HERA IA · Ver ejemplo" : "Organizar con HERA IA";
+  const label = __DEV__ && example ? "Asistente HERA · Ver ejemplo" : "Organizar con el Asistente HERA";
   return (
     <View style={styles.heading}>
       <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 14 }}>
@@ -152,10 +152,10 @@ export function NoteOptions({ action, select, children }: React.PropsWithChildre
       <View style={styles.line}>
         <Ionicons name="sparkles-outline" size={19} color={theme.primary} />
         <Text style={{ flexShrink: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 15 }}>
-          ¿Qué quieres hacer con HERA IA?
+          ¿Qué quieres hacer con el Asistente HERA?
         </Text>
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Opciones de HERA IA" style={styles.choices}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Opciones del Asistente HERA" style={styles.choices}>
         {operations.map(([value, name, icon]) => {
           const selected = action === value;
           return (
@@ -186,7 +186,7 @@ function ProposalField({ text, onEdit }: { text: string; onEdit: (text: string) 
     <View style={styles.column}>
       <View style={styles.line}>
         <Ionicons name="sparkles-outline" size={18} color={theme.primary} />
-        <Text style={{ fontSize: 14, fontFamily: theme.fontSansSemiBold, color: theme.primary }}>Borrador de HERA IA</Text>
+        <Text style={{ fontSize: 14, fontFamily: theme.fontSansSemiBold, color: theme.primary }}>Borrador del Asistente HERA</Text>
       </View>
       <TextInput accessibilityLabel="Borrador editable" autoFocus multiline value={text} onChangeText={onEdit}
         onContentSizeChange={({ nativeEvent }) => setContentHeight(nativeEvent.contentSize.height)}
@@ -340,7 +340,7 @@ export function ClinicalNoteReview({ review, children }: React.PropsWithChildren
       </NoteComparison>
       {state.kind === "unchanged" && (
         <Text accessibilityLiveRegion="polite" style={copy}>
-          HERA IA no propone cambios. Puedes seguir editando o guardar la nota.
+          El Asistente HERA no propone cambios. Puedes seguir editando o guardar la nota.
         </Text>
       )}
       {(state.kind === "options" || state.kind === "error") && (
@@ -359,7 +359,7 @@ export function ClinicalNoteReview({ review, children }: React.PropsWithChildren
       {state.kind === "pending" && (
         <View style={[styles.feedback, { backgroundColor: theme.primaryMuted }]}>
           <ActivityIndicator size="small" color={theme.primary} />
-          <Text accessibilityLiveRegion="polite" style={[...copy, styles.status]}>HERA IA está preparando el borrador…</Text>
+          <Text accessibilityLiveRegion="polite" style={[...copy, styles.status]}>El Asistente HERA está preparando el borrador…</Text>
           <Button size="small" variant="ghost" onPress={discard}>Cancelar generación</Button>
         </View>
       )}

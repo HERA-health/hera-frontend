@@ -13,8 +13,8 @@ interface Turn { question: string; answer?: AssistantAnswer; error?: string }
 const suggestions = ['¿Cómo creo un nuevo paciente?', '¿Cómo bloqueo vacaciones?', '¿Cómo cambio el precio de una sesión?'];
 const canSend = (value: string) => value.trim().length >= 2 || /^[123]$/.test(value.trim());
 const labels: Record<AssistantAnswer['kind'], string> = {
-  guides: 'Ayuda de HERA', generated: 'HERA IA · Respuesta generada', unavailable: 'La IA no ha podido responder. Estos son los pasos de HERA.',
-  clarify: 'HERA IA', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
+  guides: 'Ayuda de HERA', generated: 'Asistente HERA · Respuesta generada', unavailable: 'El Asistente HERA no ha podido responder. Estos son los pasos de HERA.',
+  clarify: 'Asistente HERA', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
 };
 
 function AnswerText({ text }: { text: string }) {
@@ -89,7 +89,7 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
       if (!controller.signal.aborted) {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         const message = status === 429 ? 'Has enviado varias preguntas seguidas. Espera un minuto y vuelve a intentarlo.'
-          : status === 404 ? 'Ahora mismo no puedes abrir HERA IA desde esta cuenta. Si necesitas ayuda, contacta con Soporte.'
+          : status === 404 ? 'Ahora mismo no puedes abrir el Asistente HERA desde esta cuenta. Si necesitas ayuda, contacta con Soporte.'
           : 'Tu pregunta no ha recibido respuesta. Puedes volver a intentarlo o pulsar «Solicitar ayuda».';
         update({ question, error: message });
       }
@@ -109,13 +109,13 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
       style={[s.backdrop, { backgroundColor: theme.overlay, padding: compact ? 8 : 24 }]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cerrar conversación" />
       <View accessibilityViewIsModal style={[s.sheet, { height: Math.min(640, height * .88), backgroundColor: theme.bgCard, borderColor: theme.border }]}>
-        <View style={[s.heading, { borderBottomColor: theme.border }]}>
+        <View style={[s.heading, compact && { gap: 6, paddingHorizontal: 10 }, { borderBottomColor: theme.border }]}>
           <Ionicons name="sparkles-outline" size={23} color={theme.primary} />
-          <Text accessibilityRole="header" style={[s.title, { color: theme.textPrimary, fontFamily: theme.fontDisplay }]}>HERA IA</Text>
+          <Text accessibilityRole="header" style={[s.title, compact && { fontSize: 18 }, { color: theme.textPrimary, fontFamily: theme.fontDisplay }]}>Asistente HERA</Text>
           <Pressable accessibilityRole="button" onPress={support} style={s.icon}>
             <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>Soporte</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar HERA IA" onPress={onClose} style={s.icon}><Ionicons name="close" size={22} color={theme.textSecondary}/></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el Asistente HERA" onPress={onClose} style={s.icon}><Ionicons name="close" size={22} color={theme.textSecondary}/></Pressable>
         </View>
         <ScrollView ref={scroll} style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => { if (turns.length) scroll.current?.scrollToEnd({ animated: false }); }}>
@@ -145,7 +145,7 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
         <View style={[s.footer, { borderTopColor: theme.border }]}>
           <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Escribe tu duda sin incluir datos de pacientes.</Text>
           <View style={[s.compose, { borderColor: inputFocused ? theme.focus : theme.border, backgroundColor: theme.bgMuted }]}>
-            <TextInput ref={inputRef} value={draft} onChangeText={setDraft} maxLength={600} accessibilityLabel="Pregunta para HERA IA"
+            <TextInput ref={inputRef} value={draft} onChangeText={setDraft} maxLength={600} accessibilityLabel="Pregunta para el Asistente HERA"
               onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
               placeholder="Escribe una pregunta…" placeholderTextColor={theme.textMuted} returnKeyType="send" onSubmitEditing={() => { void send(draft); }}
               style={[s.input, Platform.OS === 'web' && { outlineStyle: 'solid', outlineWidth: 0 }, { color: theme.textPrimary, fontFamily: theme.fontSans }]} />

@@ -129,7 +129,7 @@ test('losing access while rechecking removes the draft immediately and never res
   await screen.findByText(/No hay registros que coincidan/);
   fireEvent.press(screen.getByText('Nueva nota desde cabecera'));
   fireEvent.changeText(screen.getByLabelText('Contenido de la nota'), 'Contenido privado');
-  fireEvent.press(screen.getByText('Organizar con HERA IA'));
+  fireEvent.press(screen.getByText('Organizar con el Asistente HERA'));
   fireEvent.press(screen.getByText('Generar borrador'));
   await screen.findByDisplayValue('Propuesta temporal');
   access = { ...access, statusLoading: true };

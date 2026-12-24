@@ -778,7 +778,7 @@ export async function requestClinicalNoteDraft(clientId: string, token: string, 
       draft: z.string().max(10000).trim().min(1), reviewRequired: z.literal(true),
     }).strict().parse(response.data.data).draft;
   } catch (error) {
-    throw new ClinicalRequestError(error, 'HERA IA no ha podido preparar el borrador. Tus apuntes siguen aquí.');
+    throw new ClinicalRequestError(error, 'El Asistente HERA no ha podido preparar el borrador. Tus apuntes siguen aquí.');
   }
 }
 

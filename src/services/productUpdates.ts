@@ -16,7 +16,7 @@ const entry = z.object({
 export type Update = z.infer<typeof entry>;
 export const destinations = {
   reviews: { path: 'Editar perfil → Reseñas', action: 'Ver mis reseñas' },
-  assistant: { path: 'Barra superior → HERA IA', action: 'Abrir HERA IA' },
+  assistant: { path: 'Barra superior → Asistente HERA', action: 'Abrir el Asistente HERA' },
 };
 const base = '/product-updates';
 const assistant =
