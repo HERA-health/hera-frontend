@@ -22,9 +22,14 @@ let mockRouteParams: RootStackParamList['ProfessionalProfile'];
 jest.mock('@react-navigation/native', () => ({
   CommonActions: { navigate: (payload: unknown) => ({ type: 'NAVIGATE', payload }) },
   useNavigation: () => mockNavigation,
+  useIsFocused: () => true,
   useRoute: () => ({ params: mockRouteParams }),
   usePreventRemove: jest.fn(),
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
+}));
+jest.mock('../../../services/productUpdates', () => ({
+  readUpdatePreference: jest.fn(async () => ({ subscribed: false, canInvite: false })),
+  updateSubscription: jest.fn(async (value: boolean) => value),
 }));
 jest.mock('../../../components/professional/ProfileEditorPages', () => ({
   ProfileEditorPages: ({children, onPageChange}: {
@@ -459,6 +464,8 @@ test('existing account navigation still opens account settings', async () => {
   mockRouteParams = { initialTab: 'account' };
   render(<SpecialistProfileScreen />);
   await screen.findByText('Acceso y contacto');
+  const updates = await screen.findByLabelText('Recibir novedades de HERA por correo');
+  expect(updates.props.value).toBe(false);
   expect(screen.getByRole('button', { name: 'Cuenta', selected: true })).toBeTruthy();
   expect(screen.queryByText('Google Calendar')).toBeNull();
 });
