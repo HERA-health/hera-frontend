@@ -99,7 +99,7 @@ const subtitles: Record<ProfileTab, string> = {
   pricing: 'Consulta tus datos de facturación y accede a su configuración.',
   privacy: 'Decide cómo pueden encontrar tu perfil.',
   google: 'Preferencias de calendario y videollamadas.',
-  reviews: 'Actualiza las cifras a mano cuando cambien.',
+  reviews: 'Consulta las opiniones de tus pacientes y gestiona las valoraciones de otras plataformas.',
   account: 'Tus datos de acceso, contacto y seguridad clínica.',
   'mi-espacio': '',
 };
@@ -1713,7 +1713,7 @@ export function SpecialistProfileScreen() {
       </Pressable>
     );
   });
-  const title = activeTab === 'reviews' ? 'Reseñas externas' : tabs.find(tab => tab.id === activeTab)?.label;
+  const title = tabs.find(tab => tab.id === activeTab)?.label;
   const intro = subtitles[activeTab];
   const buttonIcon = (name: IconName) => <Ionicons name={name} size={17} color={theme.textPrimary} />;
   const saveAction = <Button size="small" disabled={isSaving || isUploadingInsurance || deletingInsurance || !hasChanges}

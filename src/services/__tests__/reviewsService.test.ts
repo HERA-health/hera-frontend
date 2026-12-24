@@ -7,12 +7,22 @@ jest.mock('../api', () => ({
 
 import {
   canReviewSpecialist,
+  getMyReviews,
   normalizePublicReviewInvitation,
   type PublicReviewInvitation,
 } from '../reviewsService';
 import { api } from '../api';
 
 const mockedApi = api as jest.Mocked<typeof api>;
+
+it('requests received opinions without specifying a specialist or retaining any private fields', async () => {
+  const review = { id: 'one', rating: 4, authorName: 'Anónimo', text: 'Mi opinión', date: '2026-12-12T12:00:00Z' };
+  mockedApi.get.mockResolvedValueOnce({ data: { success: true, data: [{ ...review, sessionId: 'private' }] } });
+  await expect(getMyReviews()).resolves.toEqual([review]);
+  expect(mockedApi.get).toHaveBeenCalledWith('/reviews/me');
+  mockedApi.get.mockResolvedValueOnce({ data: { success: true, data: null } });
+  await expect(getMyReviews()).rejects.toThrow();
+});
 
 describe('reviewsService.canReviewSpecialist', () => {
   beforeEach(() => {

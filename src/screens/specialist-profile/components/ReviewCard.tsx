@@ -4,21 +4,21 @@ import type { ReviewCardProps } from '../types';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { ReviewStars } from '../../../components/reviews/ReviewStars';
 
-export const ReviewCard: React.FC<ReviewCardProps> = ({ review }) => {
+export const ReviewCard: React.FC<ReviewCardProps & { compact?: boolean }> = ({ review, compact = false }) => {
   const { theme } = useTheme();
   const date = new Date(review.date).toLocaleDateString('es-ES', {
-    month: 'long', year: 'numeric', timeZone: 'Europe/Madrid',
+    month: compact ? 'short' : 'long', year: 'numeric', timeZone: 'Europe/Madrid',
   });
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.bgCard, boxShadow: `0 2px 6px ${theme.shadowNeutral}` }]}>
+    <View style={[styles.card, compact && styles.compact, { backgroundColor: theme.bgCard, boxShadow: `0 2px 6px ${theme.shadowNeutral}` }]}>
       <View style={styles.header}>
         <ReviewStars rating={review.rating} />
-        <Text style={[styles.byline, { fontFamily: theme.fontSans, color: theme.textSecondary }]}>
+        <Text style={[styles.byline, compact && styles.shortByline, { fontFamily: theme.fontSans, color: theme.textSecondary }]}>
           <Text style={{ color: theme.textPrimary }}>{review.authorName}</Text>, {date}
         </Text>
       </View>
-      <Text style={[styles.review, { fontFamily: theme.fontSans, color: theme.textPrimary }]}>{review.text}</Text>
+      <Text style={[styles.review, compact && styles.compactReview, { fontFamily: theme.fontSans, color: theme.textPrimary }]}>{review.text}</Text>
     </View>
   );
 };
@@ -31,6 +31,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   byline: { fontSize: 15, lineHeight: 21, maxWidth: '100%' },
   review: { fontSize: 17, lineHeight: 25 },
+  compact: { padding: 16, gap: 8, borderRadius: 14 },
+  compactReview: { fontSize: 16, lineHeight: 23 },
+  shortByline: { fontSize: 14, lineHeight: 20 },
 });
 
 export default ReviewCard;

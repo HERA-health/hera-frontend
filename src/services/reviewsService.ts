@@ -1,4 +1,18 @@
 import { api } from './api';
+import { z } from 'zod';
+
+const receivedReviews = z.array(z.object({
+  id: z.string().min(1),
+  rating: z.number().int().min(1).max(5),
+  text: z.string(),
+  authorName: z.string(),
+  date: z.iso.datetime(),
+}));
+
+export async function getMyReviews() {
+  const response = await api.get<{ data: unknown }>('/reviews/me');
+  return receivedReviews.parse(response.data.data);
+}
 
 export type ReviewAuthorDisplayMode =
   | 'FIRST_NAME_LAST_INITIAL'

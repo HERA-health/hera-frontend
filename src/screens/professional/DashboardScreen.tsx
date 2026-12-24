@@ -4,7 +4,9 @@ import { NetworkStatistics } from '../collaborations/NetworkStatistics';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
+import { Button } from '../../components/common/Button';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { Theme } from '../../constants/theme';
 import { SimpleDropdown } from '../../components/common/SimpleDropdown';
@@ -47,6 +49,7 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
 }
 
 export function DashboardScreen() {
+  const navigation = useNavigation();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [view,setView] = useState<'general'|'network'|'origins'|'activity'>('general');
@@ -207,11 +210,13 @@ export function DashboardScreen() {
         <TourTarget id="professional.dashboard.detail-charts" fill style={{ width: '100%' }}><View><Panel title="Evolución de pacientes" subtitle="Pacientes únicos en cada intervalo"><StatisticsTimeChart key={`${periodLabel}-patients`} data={visible} kind="patients" /></Panel></View></TourTarget>
         <View style={styles.secondaryHeader}><Text accessibilityRole="header" style={styles.panelTitle}>Más sobre tu consulta</Text><Text style={styles.caption}>Valoraciones y ritmo de actividad · {periodLabel}</Text></View>
         <View style={styles.mainRow}>
-          <View style={{ width: medium ? '47%' : '100%', flexGrow: 1 }}><Panel title="Valoraciones" subtitle="Reseñas recibidas en el periodo">
+          <View style={{ width: medium ? '47%' : '100%', flexGrow: 1 }}><Panel title="Valoraciones" subtitle="Reseñas recibidas en HERA durante el periodo">
             {visible.reviews.total === 0 ? <Text style={[styles.subtitle, { paddingVertical: 28 }]}>Sin reseñas en este periodo.</Text> : <View style={styles.reviewContent}>
               <View style={{ gap: 8, alignItems: 'center' }}><Text style={styles.rating}>{visible.reviews.average.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</Text><Text accessibilityLabel="Sobre cinco estrellas" style={{ color: theme.warningAmber }}>★★★★★</Text><Text style={styles.caption}>{visible.reviews.total} {visible.reviews.total === 1 ? 'reseña' : 'reseñas'}</Text></View>
               <View style={{ flex: 1, gap: 10 }}>{visible.reviews.breakdown.map(row => <Meter key={row.stars} label={`${row.stars} estrellas`} count={row.count} max={Math.max(...visible.reviews.breakdown.map(r => r.count), 1)} color={theme.secondary} />)}</View>
             </View>}
+            <Button size="small" variant="outline" style={{ alignSelf: 'flex-start' }}
+              onPress={() => navigateProfessionalSection(navigation, 'ProfessionalProfile', { initialTab: 'reviews' })}>Ver mis reseñas</Button>
           </Panel></View>
           <View style={{ width: medium ? '47%' : '100%', flexGrow: 1 }}><Panel title="Sesiones por día" subtitle="Completadas · lunes a domingo">
             <View style={{ gap: 10 }}>{visible.weekdays.map(row => <Meter key={row.day} label={['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][row.day - 1]} count={row.count} max={Math.max(...visible.weekdays.map(d => d.count), 1)} color={theme.secondary} />)}</View>

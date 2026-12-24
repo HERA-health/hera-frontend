@@ -12,6 +12,7 @@ import { Button } from '../common/Button';
 import { SimpleDropdown } from '../common/SimpleDropdown';
 import { ReviewSourceLink } from '../reviews/ReviewSourceLink';
 import { ReviewStars } from '../reviews/ReviewStars';
+import { ReceivedReviews } from './ReceivedReviews';
 
 const reviewInterval = 90 * 24 * 60 * 60 * 1000;
 
@@ -99,6 +100,7 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
   }, [retry]);
 
   const editing = draft?.source;
+  const managing = !!draft || !!removing;
   const custom = draft?.provider === 'CUSTOM';
   const customCount = sources?.filter(row => row.customName !== undefined).length ?? 0;
   const available: ReviewChoice[] = reviewProviders.filter(provider => !sources?.some(row => row.provider === provider));
@@ -165,21 +167,36 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
   const label = { color: theme.textPrimary, fontFamily: theme.fontSansBold, fontSize: 15 };
   const inputStyle = [styles.input, { backgroundColor: theme.bgElevated, color: theme.textPrimary,
     borderColor: theme.border, fontFamily: theme.fontSans }];
+  const addButton = sources && available.length > 0 && (
+    <Button size={wide ? 'small' : 'medium'} style={{ alignSelf: 'flex-start' }}
+      onPress={() => edit(available[0])}>{addLabel}</Button>
+  );
+  const panel = [styles.panel, { borderColor: theme.border, backgroundColor: theme.bgCard }];
   return (
-    <View style={[styles.section, wide && styles.wideSection, { borderColor: theme.border, backgroundColor: theme.bgCard }]}>
+    <View style={[styles.section, wide && styles.wideSection, managing
+      ? [panel, wide && styles.wideForm]
+      : styles.overview]}>
       {!reviewsVisible ? (
-        <View style={[styles.preview, wide && styles.widePreview, { backgroundColor: theme.bgMuted }]}>
+        <View style={[styles.preview, wide && managing && styles.widePreview, { backgroundColor: theme.bgMuted }]}>
           <Text style={body}>Tus valoraciones están ocultas. Puedes guardar las cifras sin mostrar las valoraciones ni los enlaces en tu perfil.</Text>
         </View>
       ) : sources && (
-        <ProfilePreview wide={wide} hera={hera} total={total}
+        <ProfilePreview wide={wide && managing} hera={hera} total={total}
           title={removing ? 'Tu perfil al eliminar' : replacement ? 'Tu perfil al guardar' : 'Tu perfil actual'} />
       )}
-      <View style={[styles.content, wide && styles.wideContent]}>
+      <ReceivedReviews hidden={managing} />
+      <View style={[styles.content, wide && managing && styles.wideContent, !managing && panel]}>
+        {!managing && <View style={styles.provider}>
+          <View style={styles.field}>
+            <Text accessibilityRole="header" style={[label, { fontSize: 18 }]}>Otras plataformas</Text>
+            {!!sources?.length && <Text style={body}>Actualiza las cifras a mano cuando cambien.</Text>}
+          </View>
+          {wide && addButton}
+        </View>}
         {!sources && (!error ? <Text style={body} accessibilityLiveRegion="polite">Cargando plataformas…</Text> :
           <Button variant="outline" onPress={() => { setError(''); setRetry(value => value + 1); }}>Volver a cargar</Button>)}
 
-        {sources && !draft && !removing && <>
+        {sources && !managing && <>
           {sources.length === 0 && <Text style={body}>Añade tu perfil de Google, Doctoralia, MundoPsicologos u otra plataforma.</Text>}
           {sources.map(source => {
             const { provider, declaredAt, rating, reviewCount } = source;
@@ -205,8 +222,7 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
             </View>;
           })}
           {customCount >= maxCustomSources && <Text style={body}>Ya has añadido las tres plataformas personalizadas. Para añadir otra, elimina una de ellas.</Text>}
-          {available.length > 0 && <Button style={{ alignSelf: 'flex-start', marginTop: 6 }}
-            onPress={() => edit(available[0])}>{addLabel}</Button>}
+          {!wide && addButton}
         </>}
 
         {draft && <View style={[styles.form, custom && !wide && styles.compactForm]}>
@@ -277,8 +293,11 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
 }
 
 const styles = StyleSheet.create({
-  section: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 14, width: '100%', maxWidth: 640 },
-  wideSection: { flexDirection: 'row-reverse', alignItems: 'flex-start', padding: 24, gap: 36, maxWidth: 970 },
+  section: { gap: 14, width: '100%', maxWidth: 640 },
+  wideSection: { maxWidth: 970 },
+  overview: { gap: 24 },
+  panel: { borderWidth: 1, borderRadius: 14, padding: 16 },
+  wideForm: { flexDirection: 'row-reverse', alignItems: 'flex-start', padding: 24, gap: 36 },
   content: { gap: 12, minWidth: 0 },
   wideContent: { flex: 1 },
   preview: { gap: 4, padding: 12, borderRadius: 12 },

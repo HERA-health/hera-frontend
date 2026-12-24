@@ -18,7 +18,9 @@ it('uses distinct integer ticks that cover small, fractional and negative moneta
 });
 
 jest.mock('../../../services/collaborationService',()=>({getNetworkMetrics:jest.fn()}));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn() }), useFocusEffect: (effect: () => void | (() => void)) => {
+const mockDispatch = jest.fn();
+jest.mock('@react-navigation/native', () => ({ CommonActions: { navigate: (payload: unknown) => ({ type: 'NAVIGATE', payload }) },
+  useNavigation: () => ({ navigate: jest.fn(), dispatch: mockDispatch }), useFocusEffect: (effect: () => void | (() => void)) => {
   const ReactModule = jest.requireActual<typeof React>('react'); ReactModule.useEffect(effect, [effect]);
 } }));
 jest.mock('../../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: jest.requireActual('../../../constants/theme').lightTheme, isDark: false }) }));
@@ -59,6 +61,10 @@ it('renders all planned blocks and preserves secondary information', async () =>
   expect(view.queryByText('Actualizar actividad')).toBeNull();
   for (const label of ['Pacientes nuevos', 'Pacientes atendidos en el período', 'Ingresos y sesiones', 'Origen de tus pacientes', 'Actividad de sesiones', 'Evolución de pacientes', 'Valoraciones', 'Sesiones por día', 'Domingo', 'No asistidas']) expect(view.getByText(label)).toBeTruthy();
   expect(view.getByText('Sin reseñas en este periodo.')).toBeTruthy();
+  fireEvent.press(view.getByText('Ver mis reseñas'));
+  expect(mockDispatch).toHaveBeenCalledWith({ type: 'NAVIGATE', payload: {
+    name: 'ProfessionalProfile', params: { initialTab: 'reviews' }, pop: true,
+  } });
   expect(view.getByText('↗ +24%')).toBeTruthy();
   fireEvent.press(view.getByLabelText('1 de octubre: 80,00 € cobrados · 2 sesiones completadas'));
   expect(view.getByText('1 de octubre · 80,00 € cobrados · 2 sesiones completadas')).toBeTruthy();

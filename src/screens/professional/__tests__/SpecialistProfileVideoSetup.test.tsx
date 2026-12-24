@@ -10,6 +10,7 @@ import type { RootStackParamList } from '../../../constants/types';
 import { SpecialistProfileScreen } from '../SpecialistProfileScreen';
 import * as professionalService from '../../../services/professionalService';
 import { listReviewSources } from '../../../services/reviewSourceService';
+import { getMyReviews } from '../../../services/reviewsService';
 import * as calendarService from '../../../services/googleCalendarService';
 import { showAppAlert } from '../../../components/common/alert';
 
@@ -61,6 +62,7 @@ jest.mock('../../../components/location', () => ({ AddressAutocomplete: jest.fn(
 jest.mock('../../../services/professionalService', () => ({ uploadInsuranceDocument: jest.fn(), deleteInsuranceDocument: jest.fn(), searchMunicipalities: jest.fn(), getComprehensiveProfile: jest.fn(), updateComprehensiveProfile: jest.fn(), getVerificationStatus: jest.fn() }));
 jest.mock('../../../services/authService', () => ({}));
 jest.mock('../../../services/reviewSourceService', () => ({ listReviewSources: jest.fn() }));
+jest.mock('../../../services/reviewsService', () => ({ getMyReviews: jest.fn() }));
 jest.mock('../../../services/billingService', () => ({ billingService: { getConfig: jest.fn(async () => null) } }));
 jest.mock('../../../services/legalService', () => ({ getLegalCatalog: jest.fn(async () => [{ key: 'PRIVACY_POLICY', version: '2026-09-27' }]) }));
 jest.mock('../../../services/googleCalendarService', () => ({ getGoogleCalendarStatus: jest.fn(), connectGoogleCalendar: jest.fn() }));
@@ -82,6 +84,8 @@ beforeEach(() => {
   mockRouteParams = undefined;
   mockCompletion = null;
   jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue(profile);
+  jest.mocked(getMyReviews).mockResolvedValue([]);
+  jest.mocked(listReviewSources).mockResolvedValue([]);
   jest.mocked(professionalService.getVerificationStatus).mockResolvedValue({ verificationStatus: 'NOT_SUBMITTED' });
   jest.mocked(calendarService.getGoogleCalendarStatus).mockResolvedValue({
     enabled: true, meetAssignmentsEnabled: true, status: 'DISCONNECTED', email: null, pending: 0, failed: 0,
@@ -104,17 +108,63 @@ function useMobileViewport() {
 }
 
 test('the review editor includes the HERA score without marking the professional profile as changed', async () => {
+  const opinions = ['Paciente anónimo', 'Irene', 'A. M.', 'Laura'].map((authorName, index) => ({
+    id: String(index), authorName, text: 'Opinión de ' + authorName, rating: 5, date: '2026-12-11T12:15:00Z',
+  }));
+  jest.mocked(getMyReviews).mockResolvedValue(opinions);
   jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({ ...profile, rating: 5, reviewCount: 4 });
   jest.mocked(listReviewSources).mockResolvedValue([{
     provider: 'DOCTORALIA', url: 'https://www.doctoralia.es/ana-ejemplo', rating: 4.5, reviewCount: 6,
     declaredAt: '2026-01-01T10:00:00Z',
   }]);
   render(<SpecialistProfileScreen />);
+  expect(getMyReviews).not.toHaveBeenCalled();
   fireEvent.press(await screen.findByRole('button', { name: 'Reseñas' }));
   expect(await screen.findByText('10 valoraciones')).toBeTruthy();
   expect(screen.getByLabelText('4,7 sobre 5')).toBeTruthy();
+  expect(await screen.findByText('Opiniones recibidas en HERA (4)')).toBeTruthy();
+  expect(screen.getByText('Opinión de Paciente anónimo')).toBeTruthy();
+  expect(screen.getByText('Opinión de Irene')).toBeTruthy();
+  expect(screen.queryByText('Opinión de A. M.')).toBeNull();
+  fireEvent.press(screen.getByText('Ver todas las opiniones'));
+  expect(screen.getByText('Opinión de A. M.')).toBeTruthy();
+  expect(screen.getByText('Opinión de Laura')).toBeTruthy();
+  fireEvent.press(screen.getByText('Ver menos opiniones'));
+  expect(screen.queryByText('Opinión de Laura')).toBeNull();
+  expect(screen.getByLabelText('Editar Doctoralia')).toBeTruthy();
+  expect(getMyReviews).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Cambios sin guardar')).toBeNull();
   expect(professionalService.updateComprehensiveProfile).not.toHaveBeenCalled();
+});
+
+test('mobile can open reviews directly, retry independently and read opinions hidden from the public', async () => {
+  useMobileViewport();
+  mockRouteParams = { initialTab: 'reviews' };
+  jest.mocked(professionalService.getComprehensiveProfile).mockResolvedValue({ ...profile, showReviewCount: false, rating: 4, reviewCount: 1 });
+  jest.mocked(getMyReviews).mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce([{
+    id: 'one', authorName: 'Paciente anónimo', text: 'Me sentí en confianza.', rating: 4, date: '2026-12-11T12:00:00Z',
+  }]);
+  render(<SpecialistProfileScreen />);
+  expect(await screen.findByText('No hemos podido cargar tus opiniones.')).toBeTruthy();
+  expect(screen.getByText('Añadir plataforma')).toBeTruthy();
+  expect(screen.queryByText('private')).toBeNull();
+  fireEvent.press(screen.getByText('Reintentar'));
+  expect(await screen.findByText('Me sentí en confianza.')).toBeTruthy();
+  expect(screen.getByText(/Tus valoraciones están ocultas/)).toBeTruthy();
+  expect(screen.queryByText('Ver todas las opiniones')).toBeNull();
+  expect(screen.queryByText('Tu perfil actual')).toBeNull();
+});
+
+test('an empty review history still allows adding external ratings', async () => {
+  render(<SpecialistProfileScreen />);
+  fireEvent.press(await screen.findByRole('button', { name: 'Reseñas' }));
+  expect(await screen.findByText(/Cuando tus pacientes compartan/)).toBeTruthy();
+  fireEvent.press(screen.getByText('Añadir plataforma'));
+  expect(screen.getByLabelText('Número de valoraciones')).toBeTruthy();
+  expect(screen.queryByText(/Cuando tus pacientes compartan/)).toBeNull();
+  fireEvent.press(screen.getByText('Cancelar'));
+  expect(await screen.findByText(/Cuando tus pacientes compartan/)).toBeTruthy();
+  expect(getMyReviews).toHaveBeenCalledTimes(1);
 });
 
 test('mobile opens the section index and keeps edits across the index and other destinations', async () => {

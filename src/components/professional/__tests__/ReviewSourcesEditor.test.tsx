@@ -9,6 +9,7 @@ jest.mock('../../../contexts/ThemeContext', () => ({
   useTheme: () => ({ theme: require('../../../constants/theme').lightTheme }),
 }));
 jest.mock('../../../services/reviewSourceService');
+jest.mock('../ReceivedReviews', () => ({ ReceivedReviews: () => null }));
 
 const empty = { rating: 0, reviewCount: 0 };
 const google: ReviewSource = {
