@@ -261,12 +261,12 @@ export function ReviewSourcesEditor({ wide, hera, reviewsVisible = true }: Props
             <View style={[styles.field, styles.number]}>
               <Text style={label}>N.º de reseñas</Text>
               <TextInput accessibilityLabel="Número de valoraciones" value={draft.count} editable={!busy} keyboardType="number-pad"
-                onChangeText={count => change({ count })} placeholder="38" placeholderTextColor={theme.textMuted} style={inputStyle} />
+                onChangeText={count => change({ count })} placeholder="0" placeholderTextColor={theme.textMuted} style={inputStyle} />
             </View>
             <View style={[styles.field, styles.number]}>
               <Text style={label}>Nota media (1–5)</Text>
               <TextInput accessibilityLabel="Nota media sobre 5" value={draft.rating} editable={!busy} keyboardType="decimal-pad"
-                onChangeText={rating => change({ rating })} placeholder="4,9" placeholderTextColor={theme.textMuted} style={inputStyle} />
+                onChangeText={rating => change({ rating })} placeholder="0" placeholderTextColor={theme.textMuted} style={inputStyle} />
             </View>
           </View>
           <Pressable style={styles.confirm} accessibilityRole="checkbox" accessibilityLabel="Confirmo que el perfil es mío y las cifras son correctas"
