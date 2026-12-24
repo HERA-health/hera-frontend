@@ -77,13 +77,13 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
     request.current = controller;
     setBusy(true);
     const before = origin === 'retry' ? turns.slice(0, -1) : turns;
-    const latest = [...before].reverse().find(turn => turn.answer);
-    const previous = latest?.answer ? [...latest.answer.sources, ...latest.answer.choices].slice(0, 3).map(g => g.id) : [];
+    const latest = [...before].reverse().find(turn => turn.answer)?.answer;
+    const previous = latest?.topicId ? [latest.topicId] : latest ? [...latest.sources, ...latest.choices].slice(0, 3).map(g => g.id) : [];
     const update = (turn: Turn) => setTurns([...before.slice(-19), turn]);
     update({ question });
     if (origin === 'composer') setDraft('');
     try {
-      const answer = await askAssistant(question, previous, route, controller.signal, latest?.answer?.kind === 'clarify');
+      const answer = await askAssistant(question, previous, route, controller.signal, latest?.kind === 'clarify');
       if (!controller.signal.aborted) update({ question: answer.kind === 'privacy' ? 'Consulta con datos privados' : question, answer });
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -129,7 +129,8 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
               <AnswerText text={turn.answer.text} />
               {turn.answer.sources.map(guide => <Text key={guide.id} style={{ color: theme.textSecondary }}>Tema · {guide.question}</Text>)}
               {turn.answer.kind === 'generated' && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
-              {turn.answer.sources.map(g => assistantDestination(g.id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))
+              {(turn.answer.topicId ? [turn.answer.topicId] : turn.answer.sources.map(g => g.id))
+                .map(id => assistantDestination(id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))
                 .filter((d, index, list) => d && list.findIndex(other => other?.label === d.label) === index)
                 .map(d => d && button(d.label, () => { onClose(); d.open(); }))}
               {turn.answer.choices.map(g => button(g.question, () => { void send(g.question, 'choice'); }, busy))}

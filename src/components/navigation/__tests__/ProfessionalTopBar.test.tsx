@@ -108,6 +108,33 @@ test.each([
   expect(view.queryByLabelText('Pregunta para HERA IA')).toBeNull();
 });
 
+test('keeps only the public topic across a fallback and opens the subscription screen', async () => {
+  const plan = { id: 'SUS-01', question: '¿Qué plan tengo?' };
+  jest.mocked(askAssistant)
+    .mockResolvedValueOnce({ kind: 'unknown', text: 'Comprueba tus solicitudes.', topicId: plan.id, sources: [], choices: [] })
+    .mockResolvedValueOnce({ kind: 'guides', text: 'Tu plan actual es **Calma**.', sources: [plan], choices: [] })
+    .mockResolvedValueOnce({ kind: 'guides', text: 'Pulsa Cambiar plan.', sources: [{ id: 'SUS-02', question: '¿Cómo cambio de plan?' }], choices: [] });
+  const view = render(<ProfessionalTopBar currentRoute="Collaborations" onOpenMobileSidebar={jest.fn()} />);
+  const ask = (text: string) => {
+    fireEvent.changeText(view.getByLabelText('Pregunta para HERA IA'), text);
+    fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  };
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  ask('Mi factura de la suscripción');
+  await view.findByText('Comprueba tus solicitudes.');
+  expect(view.getByText('Ver mi suscripción')).toBeTruthy();
+  ask('la que tengo yo');
+  expect(await view.findByText('Calma')).toBeTruthy();
+  expect(askAssistant).toHaveBeenLastCalledWith('la que tengo yo', [plan.id], 'Collaborations', expect.anything(), false);
+  ask('y cómo lo cambio');
+  await view.findByText('Pulsa Cambiar plan.');
+  expect(askAssistant).toHaveBeenLastCalledWith('y cómo lo cambio', [plan.id], 'Collaborations', expect.anything(), false);
+  fireEvent.press(view.getAllByText('Ver mi suscripción')[2]);
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSubscription', pop:true}});
+  fireEvent.press(view.getByLabelText('Abrir HERA IA'));
+  expect(view.queryByText('Calma')).toBeNull();
+});
+
 test('preserves a failed question for retry, clarifies and clears the conversation on close', async () => {
   const question = '¿Me devuelven el dinero?';
   const option = {id:'SER-14',question:'¿Era un bono?'};

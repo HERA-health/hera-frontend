@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { api } from './api';
 
-const source = z.object({ id: z.string().regex(/^[A-Z]{3}-\d{2}$/), question: z.string(), answer: z.string().optional() });
+const guideId = z.string().regex(/^[A-Z]{3}-\d{2}$/);
+const source = z.object({ id: guideId, question: z.string(), answer: z.string().optional() });
 const responseSchema = z.object({
   kind: z.enum(['guides','generated','unavailable','clarify','unknown','privacy']),
   text: z.string().min(1), sources: z.array(source).max(3), choices: z.array(source).max(3),
+  topicId: guideId.optional(),
 });
 export type AssistantAnswer = z.infer<typeof responseSchema>;
 
