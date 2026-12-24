@@ -289,3 +289,13 @@ test('an unfocused home does not request status or display a notice', async () =
   expect(getGoogleCalendarStatus).not.toHaveBeenCalled();
   expect(screen.queryByText('Ahora no')).toBeNull();
 });
+
+test('does not open a late invitation or save a dismissal after the user starts working', async () => {
+  const view = render(<GoogleMeetInvitation canPresent={() => false} />);
+  await act(async () => {});
+  expect(screen.queryByText('Configurar Google Meet')).toBeNull();
+  expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  view.unmount();
+  render(<GoogleMeetInvitation canPresent={() => true} />);
+  await screen.findByText('Configurar Google Meet');
+});

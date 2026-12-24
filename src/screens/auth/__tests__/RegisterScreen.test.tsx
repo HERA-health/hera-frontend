@@ -151,6 +151,8 @@ it.each(['Paciente', 'Clínica'])('clears phone errors and omits phone when swit
   fireEvent.press(screen.getByRole('button', { name: 'Continuar con Google' }));
   await waitFor(() => expect(mockGoogle).toHaveBeenCalledTimes(2));
   expect(mockGoogle.mock.calls[1][0]).not.toHaveProperty('phone');
+  expect(mockGoogle.mock.calls[1][0]).not.toHaveProperty('productUpdatesOptOut');
+  expect(screen.queryByLabelText('Prefiero no recibir novedades de HERA por correo')).toBeNull();
 });
 
 
@@ -168,4 +170,32 @@ it('registers a patient with separate name and surnames and an optional phone', 
   await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1));
   expect(mockRegister.mock.calls[0][2]).toBe('Ana García López');
   expect(mockRegister.mock.calls[0][7]).toBeUndefined();
+});
+
+it.each([false, true])('keeps the separate professional objection (%s) for email and Google', async optedOut => {
+  await openProfessional();
+  const checkbox = () => screen.getByRole('checkbox', { name: 'Prefiero no recibir novedades de HERA por correo' });
+  expect(checkbox().props.accessibilityState.checked).toBe(false);
+  if (optedOut) fireEvent.press(checkbox());
+  expect(checkbox().props.accessibilityState.checked).toBe(optedOut);
+  fillEmailRegistration();
+  fireEvent.changeText(screen.getByLabelText(phoneLabel), '600 123 456');
+  fireEvent.press(screen.getByRole('button', { name: /Crear cuenta/ }));
+  await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1));
+  expect(mockRegister.mock.calls[0][8]).toBe(optedOut);
+  fireEvent.press(screen.getByRole('button', { name: 'Continuar con Google' }));
+  await waitFor(() => expect(mockGoogle).toHaveBeenCalledWith(
+    expect.objectContaining({ productUpdatesOptOut: optedOut, userType: 'PROFESSIONAL' })
+  ));
+});
+
+it('does not silently clear an objection after a retry', async () => {
+  await openProfessional();
+  const label = 'Prefiero no recibir novedades de HERA por correo';
+  fireEvent.press(screen.getByLabelText(label));
+  fillEmailRegistration();
+  fireEvent.press(screen.getByRole('button', { name: /Crear cuenta/ }));
+  await screen.findByText(/Introduce un teléfono de contacto para crear/);
+  expect(screen.getByLabelText(label).props.accessibilityState.checked).toBe(true);
+  expect(mockRegister).not.toHaveBeenCalled();
 });

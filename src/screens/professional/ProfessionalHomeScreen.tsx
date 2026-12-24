@@ -16,7 +16,7 @@ import { showAppAlert, useAppAlert } from '../../components/common/alert';
 import { AnimatedPressable, Button } from '../../components/common';
 import LoadingState from '../../components/common/LoadingState';
 import { TourTarget } from '../../components/onboarding/TourTarget';
-import { GoogleMeetInvitation } from '../../components/professional/GoogleMeetInvitation';
+import { HomeUpdates } from '../../components/updates/HomeUpdates';
 import { SubscriptionInvitation } from '../../components/subscriptions/SubscriptionInvitation';
 import { useProfessionalTourAutoStart } from '../../components/onboarding/professionalTourContext';
 import {
@@ -80,6 +80,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
     unreadSupport,
     supportStatus,
     refreshHome,
+    updateCheck,
   } = useProfessionalWorkspace();
   const isWide = width >= 1280;
   const isMobile = width < 680;
@@ -146,6 +147,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
 
   return (
     <ScrollView
+      onTouchStart={() => { if (updateCheck) updateCheck.current.interrupted = true; }}
       style={[styles.screen, { backgroundColor: theme.bg }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator
@@ -241,7 +243,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
           </TourTarget>
         </View>
 
-        <GoogleMeetInvitation />
+        {user?.id && <HomeUpdates userId={user.id} />}
         <SubscriptionInvitation />
         <View style={[styles.mainGrid, !isWide ? styles.mainGridStacked : null]}>
           <TourTarget id="professional.home.today" fill style={isWide ? styles.mainColumn : styles.stackedColumn}>

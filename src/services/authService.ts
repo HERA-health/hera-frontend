@@ -49,6 +49,7 @@ export interface RegisterData {
   userType: BackendUserType;
   acceptedLegalDocumentKeys: LegalDocumentKey[];
   acceptedLegalDocuments?: ReturnType<typeof legalProofs>;
+  productUpdatesOptOut?: boolean;
   clinicCommercialName?: string;
   phone?: string;
 }
@@ -64,6 +65,7 @@ export interface GoogleAuthData {
   expectedUserType?: PublicAuthUserType;
   acceptedLegalDocumentKeys?: LegalDocumentKey[];
   acceptedLegalDocuments?: ReturnType<typeof legalProofs>;
+  productUpdatesOptOut?: boolean;
   clinicCommercialName?: string;
   phone?: string;
 }

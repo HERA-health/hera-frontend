@@ -62,7 +62,8 @@ interface AuthContextType {
     acceptedLegalDocumentKeys: LegalDocumentKey[],
     clinicCommercialName?: string,
     acceptedLegalDocuments?: authService.RegisterData['acceptedLegalDocuments'],
-    phone?: string
+    phone?: string,
+    productUpdatesOptOut?: boolean
   ) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   setUserType: (type: UserType) => void;
@@ -331,7 +332,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     acceptedLegalDocumentKeys: LegalDocumentKey[],
     clinicCommercialName?: string,
     acceptedLegalDocuments?: authService.RegisterData['acceptedLegalDocuments'],
-    phone?: string
+    phone?: string,
+    productUpdatesOptOut?: boolean
   ) => {
     const operationEpoch = authEpochRef.current + 1;
     authEpochRef.current = operationEpoch;
@@ -353,7 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         acceptedLegalDocumentKeys,
         acceptedLegalDocuments,
         clinicCommercialName,
-        ...(backendUserType === 'PROFESSIONAL' ? { phone } : {}),
+        ...(backendUserType === 'PROFESSIONAL' ? { phone, productUpdatesOptOut } : {}),
       });
       if (authEpochRef.current !== operationEpoch) return response;
 

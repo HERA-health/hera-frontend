@@ -48,6 +48,7 @@ const ROUTE_TITLES: Record<string, { title: string; eyebrow?: string }> = {
   GoogleCalendarIntegration: { title: 'Calendario y Meet', eyebrow: 'Ajustes' },
   GoogleCalendarSession: { title: 'Abrir cita', eyebrow: 'Agenda' },
   LegalDocument: { title: 'Información legal' },
+  ProfessionalUpdates: { title: 'Novedades' },
   ProfessionalHelp: { title: 'Ayuda y comentarios' },
 };
 

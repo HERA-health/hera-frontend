@@ -338,6 +338,10 @@ const ProfessionalHomeRoute: React.FC<StackRouteProps<'ProfessionalHome'>> = (pr
   })(); return () => { active = false; }; }, [props.navigation]);
   return <DeferredProfessionalHomeRoute {...props} />;
 };
+const ProfessionalUpdatesRoute = createDeferredLayoutRoute<'ProfessionalUpdates'>(
+  () => Platform.OS === 'web' ? import('../screens/professional/ProfessionalUpdatesScreen') : require('../screens/professional/ProfessionalUpdatesScreen'),
+  { displayName: 'ProfessionalUpdatesRoute', exportName: 'ProfessionalUpdatesScreen' }
+);
 const ProfessionalHelpRoute = createDeferredLayoutRoute<'ProfessionalHelp'>(
   () => Platform.OS === 'web' ? import('../screens/professional/ProfessionalHelpScreen') : require('../screens/professional/ProfessionalHelpScreen'),
   { displayName: 'ProfessionalHelpRoute', exportName: 'ProfessionalHelpScreen' }
@@ -612,7 +616,6 @@ const fetchLegalStatusWithRetry = async (): Promise<LegalAcceptanceStatus> => {
 export function RootNavigator() {
   const questionnaireDraft = useQuestionnaireDraft();
   const calendarIntent = getCalendarIntent();
-  const [professionalRoute, setProfessionalRoute] = useState<string>('ProfessionalHome');
   const pendingPinReset = useSyncExternalStore(subscribeClinicalPinReset, hasPendingClinicalPinReset, () => false);
   const {
     isAuthenticated,
@@ -1039,7 +1042,7 @@ export function RootNavigator() {
     return (
       <Stack.Navigator
         layout={({ children, state }) => (
-          <ProfessionalWorkspaceProvider key={user?.id} currentRoute={professionalRoute}
+          <ProfessionalWorkspaceProvider key={user?.id} currentRoute={state.routes[state.index].name}
             legalNotices={{
               items: legalStatus?.notices ?? [],
               onDismissed: id => setLegalStatus(current => current ? { ...current, notices: current.notices?.filter(notice => notice.id !== id) } : current),
@@ -1049,7 +1052,6 @@ export function RootNavigator() {
             </ProfessionalClinicWorkspaceProvider>
           </ProfessionalWorkspaceProvider>
         )}
-        screenListeners={({ route }) => ({ focus: () => setProfessionalRoute(route.name) })}
         screenOptions={{
           headerShown: false,
         }}
@@ -1135,6 +1137,7 @@ export function RootNavigator() {
               headerShown: false,
             }}
           />
+          <Stack.Screen name="ProfessionalUpdates" component={ProfessionalUpdatesRoute} />
           <Stack.Screen
             name="ProfessionalHelp"
             component={ProfessionalHelpRoute}

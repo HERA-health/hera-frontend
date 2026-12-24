@@ -14,7 +14,7 @@ import { GoogleMeetInvitationModal } from './GoogleMeetInvitationModal';
 // Survive remounts and delayed/failed device writes during this app session.
 const dismissedInSession = new Set<string>();
 
-export function GoogleMeetInvitation() {
+export function GoogleMeetInvitation({ canPresent }: { canPresent?: () => boolean }) {
   const { user } = useAuth();
   const navigation = useNavigation<AppNavigationProp>();
   const focused = useIsFocused();
@@ -47,7 +47,7 @@ export function GoogleMeetInvitation() {
             : `hera:meet-invitation:v2:${userId}`;
           if (dismissedInSession.has(storageKey)) return;
           const dismissed = await AsyncStorage.getItem(storageKey);
-          if (active && dismissed !== 'hidden' && !dismissedInSession.has(storageKey)) {
+          if (active && dismissed !== 'hidden' && !dismissedInSession.has(storageKey) && (!canPresent || canPresent())) {
             setInvitation({ userId, storageKey, connected, renewing });
           }
         }
@@ -56,7 +56,7 @@ export function GoogleMeetInvitation() {
       });
     }
     return () => { active = false; };
-  }, [userId, tourAvailable, tourRunning]));
+  }, [userId, tourAvailable, tourRunning, canPresent]));
 
   if (!invitation || invitation.userId !== userId || !focused || alertVisible || privacyVisible || tourRunning) return null;
   const dismiss = () => {

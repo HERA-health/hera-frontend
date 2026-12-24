@@ -187,6 +187,7 @@ export type RootStackParamList = {
   MatchingAdvice: { view?: 'changes' | 'advice'; id?: string; specialistId?: string; continuityId?: string } | undefined;
   AdminMatchingAdvice: { id?: string; continuityId?: string } | undefined;
   ProfessionalHome: undefined;
+  ProfessionalUpdates: undefined;
   ProfessionalHelp: {
     section?: 'help' | 'feedback';
     requestId?: string;

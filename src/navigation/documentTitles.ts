@@ -59,6 +59,7 @@ const ROUTE_TITLES: Record<keyof RootStackParamList, string> = {
   Questionnaire: 'Cuestionario inicial',
   QuestionnaireResults: 'Resultados del cuestionario',
   ProfessionalHome: 'Inicio',
+  ProfessionalUpdates: 'Novedades',
   ProfessionalHelp: 'Ayuda y comentarios',
   ProfessionalDashboard: 'Estadísticas',
   ResourceLibrary: 'Plantillas y recursos',

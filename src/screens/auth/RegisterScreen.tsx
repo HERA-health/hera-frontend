@@ -10,6 +10,7 @@ import * as analyticsService from '../../services/analyticsService';
 import { getErrorMessage } from '../../constants/errors';
 import type { AppNavigationProp, AppRouteProp } from '../../constants/types';
 import { useAuth, type PublicUserType } from '../../contexts/AuthContext';
+import { AdvertisingExclusionLink } from '../../components/updates/AdvertisingExclusionLink';
 import { AnimatedPressable } from '../../components/common/AnimatedPressable';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -76,6 +77,7 @@ export function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [productUpdatesOptOut, setProductUpdatesOptOut] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [localError, setLocalError] = useState('');
   const [legalDocuments, setLegalDocuments] = useState<LegalDocumentContent[]>([]);
@@ -254,7 +256,8 @@ export function RegisterScreen() {
         acceptedLegalDocumentKeys,
         isClinic ? clinicCommercialName : undefined,
         currentProofs(acceptedLegalDocumentKeys),
-        registrationPhone
+        registrationPhone,
+        userType === 'professional' ? productUpdatesOptOut : undefined
       );
 
       if (userType === 'client') {
@@ -299,7 +302,7 @@ export function RegisterScreen() {
         acceptedLegalDocumentKeys,
         acceptedLegalDocuments: currentProofs(acceptedLegalDocumentKeys),
         clinicCommercialName: isClinic ? clinicCommercialName.trim() : undefined,
-        ...(userType === 'professional' ? { phone } : {}),
+        ...(userType === 'professional' ? { phone, productUpdatesOptOut } : {}),
       });
     } catch (error: unknown) {
       if (error instanceof RegistrationPhoneError) {
@@ -315,6 +318,7 @@ export function RegisterScreen() {
     clinicCommercialName,
     isClinic,
     termsAccepted,
+    productUpdatesOptOut,
     userType,
     legalDocuments,
     phone,
@@ -612,6 +616,35 @@ export function RegisterScreen() {
                 </Text>
               </View>
 
+              {userType === 'professional' && (
+                <View style={styles.updatesNotice}>
+                  <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 21 }}>
+                    Al crear tu cuenta, te enviaremos de vez en cuando un correo con las mejoras de tu panel. Puedes darte de baja cuando quieras.
+                  </Text>
+                  <AnimatedPressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: productUpdatesOptOut }}
+                    accessibilityLabel="Prefiero no recibir novedades de HERA por correo"
+                    onPress={() => setProductUpdatesOptOut(value => !value)}
+                    disabled={authLoading}
+                    hoverLift={false}
+                    pressScale={0.99}
+                    style={styles.updatesRow}
+                  >
+                    <View style={[styles.checkbox, {
+                      backgroundColor: productUpdatesOptOut ? theme.primary : theme.bgCard,
+                      borderColor: productUpdatesOptOut ? theme.primary : theme.border,
+                    }]}>
+                      {productUpdatesOptOut && <Ionicons name="checkmark" size={14} color={theme.textOnPrimary} />}
+                    </View>
+                    <Text style={[styles.termsText, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]}>
+                      Prefiero no recibir novedades de HERA por correo
+                    </Text>
+                  </AnimatedPressable>
+                  {productUpdatesOptOut && <AdvertisingExclusionLink />}
+                </View>
+              )}
+
               <Button
                 onPress={handleRegister}
                 variant="primary"
@@ -782,6 +815,16 @@ const styles = StyleSheet.create({
     height: 28,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  updatesNotice: {
+    marginBottom: spacing.md,
+  },
+  updatesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 44,
+    paddingVertical: spacing.sm,
   },
   termsRow: {
     flexDirection: 'row',

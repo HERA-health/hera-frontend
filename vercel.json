@@ -190,6 +190,10 @@
       "destination": "/app-shell.html"
     },
     {
+      "source": "/novedades",
+      "destination": "/app-shell.html"
+    },
+    {
       "source": "/ProfessionalProfile/seccion",
       "destination": "/app-shell.html"
     },

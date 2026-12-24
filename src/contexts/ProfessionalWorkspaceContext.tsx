@@ -36,6 +36,7 @@ const RESUME_FRESHNESS_MS = 30_000;
 const ATTENTION_FRESHNESS_MS = 15_000;
 
 interface ProfessionalWorkspaceContextValue {
+  updateCheck?: React.MutableRefObject<{ checked: boolean; interrupted: boolean; deadline: number }>;
   network?: ReturnType<typeof useNetworkAttention>;
   legalNotices?: WorkspaceLegalNotices;
   homeData: ProfessionalHomeData | null;
@@ -74,6 +75,21 @@ export function ProfessionalWorkspaceProvider({
   const { user } = useAuth();
   const network = useNetworkAttention(user?.type === 'professional' ? user.id : undefined);
   const refreshNetwork = network.refresh;
+  // Start at workspace entry, even when the dashboard is still loading.
+  const updateCheck = useRef({ checked: false, interrupted: currentRoute !== HOME_ROUTE, deadline: Date.now() + 6000 });
+  useEffect(() => {
+    if (currentRoute !== HOME_ROUTE) updateCheck.current.interrupted = true;
+  }, [currentRoute]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const check = updateCheck.current;
+    const interrupt = () => { check.interrupted = true; };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'visibilitychange'];
+    const remove = () => events.forEach(event => document.removeEventListener(event, interrupt, true));
+    events.forEach(event => document.addEventListener(event, interrupt, { capture: true, passive: true }));
+    const timeout = setTimeout(remove, Math.max(0, check.deadline - Date.now()));
+    return () => { clearTimeout(timeout); remove(); };
+  }, []);
   const initialHome = dashboardService.getCachedProfessionalHome();
   const [homeData, setHomeData] = useState<ProfessionalHomeData | null>(initialHome);
   const homeDataRef = useRef<ProfessionalHomeData | null>(initialHome);
@@ -238,6 +254,7 @@ export function ProfessionalWorkspaceProvider({
     const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
       const wasInactive = appStateRef.current !== 'active';
       appStateRef.current = nextState;
+      if (nextState !== 'active') updateCheck.current.interrupted = true;
       if (nextState === 'active' && wasInactive) refreshAfterResume();
     });
     return () => subscription.remove();
@@ -275,6 +292,7 @@ export function ProfessionalWorkspaceProvider({
     <ProfessionalWorkspaceContext.Provider
       value={{
         legalNotices,
+        updateCheck,
         network,
         homeData,
         homeStatus,

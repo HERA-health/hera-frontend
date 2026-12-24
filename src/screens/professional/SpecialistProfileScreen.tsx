@@ -44,6 +44,7 @@ import { showAppAlert, useAppAlert, useAppAlertState } from '../../components/co
 
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { UpdateSubscription } from '../../components/updates/UpdateSubscription';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { useProfileDraftExit } from './useProfileDraftExit';
 import { shadows, spacing, borderRadius, typography, layout } from '../../constants/colors';
@@ -589,6 +590,7 @@ export function SpecialistProfileScreen() {
   // Navigation
   const navigation = useNavigation<AppNavigationProp>();
   const route = useRoute<AppRouteProp<'ProfessionalProfile'>>();
+  const openedReviewsDirectly = useRef(route.params?.initialTab === 'reviews');
 
   // Share profile state
   const [specialistId, setSpecialistId] = useState<string | null>(null);
@@ -613,7 +615,9 @@ export function SpecialistProfileScreen() {
 
   useProfessionalTourAutoStart(
     'professional_profile_v1',
-    !isLoading
+    !openedReviewsDirectly.current
+      && activeTab !== 'reviews'
+      && !isLoading
       && !loadError
       && !menu
       && !isShareModalVisible
@@ -2928,6 +2932,9 @@ export function SpecialistProfileScreen() {
               )}
             </View>
           </ProfileEditorSection>
+          <ProfileEditorSection wide={isDesktop} title="Novedades de HERA" icon="mail-outline">
+            <UpdateSubscription />
+          </ProfileEditorSection>
         </View>
         <View style={styles.settingsPanel}><ClinicalPinManager plain /></View>
       </View>
@@ -3441,7 +3448,7 @@ function createStyles(
   settingsContent: { width: '100%', maxWidth: 1120, alignSelf: 'flex-start' },
   settingsPanel: { borderWidth: 1, borderColor: palette.border, backgroundColor: palette.cardBg, borderRadius: 14, padding: 18 },
   accountGrid: { gap: 12 },
-  accountColumn: { minWidth: 0 },
+  accountColumn: { minWidth: 0, gap: 12 },
   section: { paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: palette.border },
   targetHighlight: {
     backgroundColor: palette.primaryAlpha12,

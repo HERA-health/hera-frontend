@@ -1,6 +1,14 @@
 import { getNavigationSections } from '../navConfig';
 
 describe('professional navigation sections', () => {
+  it('only exposes updates in professional support', () => {
+    const support = getNavigationSections('PROFESSIONAL').find(section => section.id === 'support');
+    expect(support?.items.map(item => item.route)).toContain('ProfessionalUpdates');
+    for (const role of ['CLINIC','CLIENT'] as const) {
+      expect(getNavigationSections(role).flatMap(section => section.items.map(item => item.route))).not.toContain('ProfessionalUpdates');
+    }
+  });
+
   it.each(['CLIENT', 'PROFESSIONAL', 'CLINIC'] as const)('only shows platform administration to an admin (%s)', (role) => {
     expect(getNavigationSections(role).some((section) => section.id === 'admin')).toBe(false);
     expect(getNavigationSections(role, false, true, true).some((section) => section.id === 'admin')).toBe(false);

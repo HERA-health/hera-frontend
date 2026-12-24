@@ -149,6 +149,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
           initialSlotEndTime: (initialSlotEndTime: string) => initialSlotEndTime,
         },
       },
+      ProfessionalUpdates: 'novedades',
       ProfessionalHelp: {
         path: 'ayuda',
         parse: {

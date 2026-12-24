@@ -189,6 +189,14 @@ export const PROFESSIONAL_SECTIONS: NavigationSection[] = [
     roles: ['PROFESSIONAL'],
     items: [
       {
+        id: 'professional-updates',
+        label: 'Novedades',
+        icon: 'megaphone-outline',
+        iconActive: 'megaphone',
+        route: 'ProfessionalUpdates',
+        roles: ['PROFESSIONAL'],
+      },
+      {
         id: 'professional-help',
         label: 'Ayuda y comentarios',
         icon: 'help-circle-outline',

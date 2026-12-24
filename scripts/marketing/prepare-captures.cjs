@@ -23,12 +23,14 @@ for (const role of ["professional", "clinic"]) {
  }`;
   fs.writeFileSync(path.join(output, `login-${role}.browser.js`), login);
 }
-for (const area of ["professional", "clinical", "clinic"]) {
+const updates = path.join(output, "novedades");
+fs.mkdirSync(updates, { recursive: true });
+for (const area of ["professional", "clinical", "clinic", "updates"]) {
   const script = fs
     .readFileSync(path.join(__dirname, `capture-${area}.template.js`), "utf8")
     .trimEnd()
     .replace(/;$/, "")
-    .replaceAll("__CAPTURE_OUTPUT__", captures.replaceAll("\\", "/"));
+    .replaceAll("__CAPTURE_OUTPUT__", (area === "updates" ? updates : captures).replaceAll("\\", "/"));
   fs.writeFileSync(path.join(output, `capture-${area}.browser.js`), script);
 }
 console.log(
