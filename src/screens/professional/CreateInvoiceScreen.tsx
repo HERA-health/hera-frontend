@@ -1,3 +1,4 @@
+import { getMadridDateKey, parseMadridDateTime } from '../../utils/madridTime';
 import { ManagedSessionPatientSelector } from '../../components/professional/ManagedSessionPatientSelector';
 import { paymentMethodOptions, readInvoicePayment, legacyPaymentLabel } from '../../utils/invoicePayment';
 import { getProfessionalSessionDetail } from '../../services/professionalService';
@@ -69,20 +70,20 @@ const STRINGS = {
   statusSent: 'Enviada',
   preview: 'Vista previa',
   saveDraft: 'Guardar borrador',
-  confirmSend: 'Confirmar y enviar',
+  confirmSend: 'Emitir y enviar',
   clientSection: 'Paciente',
   invoiceTypeSection: 'Tipo de factura',
   simplifiedLabel: 'Simplificada',
-  simplifiedHint: 'Más ágil para importes de hasta 400 € IVA incluido',
+  simplifiedHint: 'Hasta 400 € con IVA incluido. Sin domicilios fiscales por defecto.',
   fullLabel: 'Completa',
-  fullHint: 'Incluye los datos fiscales completos del paciente',
+  fullHint: 'Incluye los datos fiscales y domicilios de ambas partes.',
   clientPlaceholder: 'Seleccionar cliente...',
   clientBillingReady: 'Datos fiscales listos para factura completa',
   clientBillingMissing: 'Faltan datos fiscales del paciente para emitir una factura completa',
   completePatientBilling: 'Completar datos fiscales',
   clientBillingSummary: 'Datos fiscales del destinatario',
   specialistBillingMissing:
-    'Te faltan el nombre fiscal, el NIF o la dirección fiscal para emitir facturas completas.',
+    'Guarda tu nombre fiscal, NIF y dirección en Facturación antes de emitir la factura.',
   clientLockedHint: 'Paciente fijado por la sesión seleccionada',
   conceptSection: 'Concepto',
   conceptHeader: 'Concepto',
@@ -98,26 +99,24 @@ const STRINGS = {
   paymentConditions: 'Métodos de pago',
   summaryTitle: 'Resumen',
   invoiceNumber: 'N.º de factura',
-  issueDate: 'Fecha de emisión',
   subtotalLines: 'Subtotal de líneas',
   ivaIncluded: 'IVA incluido en el precio',
   exemption: 'Exención',
-  exemptionArticle: 'Art. 20 Ley 37/1992',
+  exemptionArticle: 'Operación exenta de IVA',
   taxBase: 'BASE IMPONIBLE',
   ivaLabel: 'IVA',
   totalInvoice: 'TOTAL FACTURA',
   ivaConfigNote: 'IVA configurado en Datos fiscales',
   changeConfig: 'Cambiar configuración →',
   tariffSection: 'Aplicar tarifa',
-  simplifiedLimitNote: 'Las facturas simplificadas solo pueden emitirse hasta 400 € IVA incluido.',
+  simplifiedLimitNote: 'Si el paciente necesita la factura para ejercer un derecho fiscal, elige Completa.',
   validationNoClient: 'Selecciona un cliente',
   validationNoAmount: 'Al menos una línea debe tener un importe superior a 0',
   validationFullInvoiceClientData: 'Completa antes los datos fiscales del paciente para emitir una factura completa',
-  validationFullInvoiceSpecialistData: 'Completa tus datos fiscales antes de emitir una factura completa',
   validationSimplifiedLimit: 'Con este importe debes emitir una factura completa o ajustar el total',
-  successDraft: 'Factura guardada como borrador',
-  successSent: 'Factura creada y enviada',
-  successSentPartial: 'Factura creada pero no se pudo enviar. Puedes enviarla desde el historial.',
+  successDraft: 'Borrador guardado. Puedes editarlo en Facturación antes de emitirlo.',
+  successSent: 'Factura emitida y enviada al paciente.',
+  successSentPartial: 'No se pudo confirmar el envío. Revisa el estado de la factura en el historial antes de volver a intentarlo.',
   errorGeneric: 'No se pudo crear la factura',
 };
 
@@ -138,11 +137,20 @@ const generateId = () => `line_${Date.now()}_${Math.random().toString(36).slice(
 const formatCurrency = (amount: number): string =>
   amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const formatDateForDisplay = (date: Date): string => {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = date.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
+const formatDateForDisplay = (date: Date): string => getMadridDateKey(date).split('-').reverse().join('/');
+
+const parseServiceDate = (value: string): string | undefined => {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return undefined;
+  const [, day, month, year] = match;
+  return parseMadridDateTime(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`, '12:00')?.iso;
+};
+
+const priceInCents = (input: string): number | null => {
+  const price = input.trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(price)) return null;
+  const cents = Math.round(Number(price.replace(',', '.')) * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 };
 
 const getClientDisplayName = (client?: Client | null): string => {
@@ -236,18 +244,20 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
   const [internalNotes, setInternalNotes] = useState('');
   const [paymentConditions, setPaymentConditions] = useState('');
   const [paymentInstructions, setPaymentInstructions] = useState('');
-  const [issueDate, setIssueDate] = useState(formatDateForDisplay(new Date()));
   const [ivaIncluded, setIvaIncluded] = useState(true);
-  const [invoiceNumberPreview, setInvoiceNumberPreview] = useState('');
+  const [draftVatRate, setDraftVatRate] = useState<number | null>(null);
+  const [reservedNumber, setReservedNumber] = useState<string | null>(null);
+  const [draftKind, setDraftKind] = useState<InvoiceKind | null>(null);
   const [sessionAgreement, setSessionAgreement] = useState<{ total: number; vatRate: number; baseImponible: number; vatAmount: number } | null>(null);
   const [allowsZeroTotal, setAllowsZeroTotal] = useState(false);
 
   // ── Derived ──
   const vatRate = useMemo(() => {
     if (sessionAgreement) return sessionAgreement.vatRate;
+    if (draftVatRate !== null) return draftVatRate;
     if (!billingConfig) return 0;
     return billingConfig.applyVat ? (billingConfig.vatRate ?? 21) : 0;
-  }, [billingConfig, sessionAgreement]);
+  }, [billingConfig, sessionAgreement, draftVatRate]);
 
   const activeTariffs = useMemo(() => {
     if (!billingConfig?.tariffs) return [];
@@ -285,46 +295,17 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
     [selectedClient],
   );
 
-  const subtotalLines = useMemo(() => {
-    return lineItems.reduce((sum, item) => {
-      const price = parseFloat(item.unitPrice) || 0;
-      return sum + price;
-    }, 0);
-  }, [lineItems]);
+  const subtotalCents = useMemo(() =>
+    lineItems.reduce((sum, item) => sum + (priceInCents(item.unitPrice) ?? 0), 0), [lineItems]);
+  const subtotalLines = subtotalCents / 100;
 
   const ivaCalculation = useMemo(() => {
-    if (sessionAgreement) return { baseImponible:sessionAgreement.baseImponible, ivaAmount:sessionAgreement.vatAmount, total:sessionAgreement.total, isExempt:sessionAgreement.vatRate === 0 };
-    if (vatRate === 0) {
-      return {
-        baseImponible: subtotalLines,
-        ivaAmount: 0,
-        total: subtotalLines,
-        isExempt: true,
-      };
-    }
-
-    if (ivaIncluded) {
-      // Price entered includes IVA — extract it
-      const baseImponible = Math.round((subtotalLines / (1 + vatRate / 100)) * 100) / 100;
-      const ivaAmount = Math.round((subtotalLines - baseImponible) * 100) / 100;
-      return {
-        baseImponible,
-        ivaAmount,
-        total: subtotalLines,
-        isExempt: false,
-      };
-    } else {
-      // Price entered is base — add IVA on top
-      const ivaAmount = Math.round((subtotalLines * (vatRate / 100)) * 100) / 100;
-      const total = Math.round((subtotalLines + ivaAmount) * 100) / 100;
-      return {
-        baseImponible: subtotalLines,
-        ivaAmount,
-        total,
-        isExempt: false,
-      };
-    }
-  }, [subtotalLines, vatRate, ivaIncluded, sessionAgreement]);
+    if (sessionAgreement) return { baseImponible: sessionAgreement.baseImponible, ivaAmount: sessionAgreement.vatAmount,
+      total: sessionAgreement.total, isExempt: sessionAgreement.vatRate === 0 };
+    const base = ivaIncluded ? Math.round(subtotalCents * 100 / (100 + vatRate)) : subtotalCents;
+    const tax = ivaIncluded ? subtotalCents - base : Math.round(base * vatRate / 100);
+    return { baseImponible: base / 100, ivaAmount: tax / 100, total: (base + tax) / 100, isExempt: vatRate === 0 };
+  }, [subtotalCents, vatRate, ivaIncluded, sessionAgreement]);
 
   const navigateAfterSave = useCallback(() => {
     if (sessionContext && navigation.canGoBack()) {
@@ -342,23 +323,6 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
 
     navigateProfessionalSection(navigation, 'ProfessionalBilling');
   }, [navigation, returnToClientId, sessionContext]);
-
-  const invoiceNumberForKind = useCallback(
-    (kind: InvoiceKind, config: FullBillingConfig) => {
-      const year = new Date().getFullYear();
-      const prefix =
-        kind === 'FULL'
-          ? config.fullInvoicePrefix || config.invoicePrefix || 'F'
-          : config.simplifiedInvoicePrefix || 'FS';
-      const nextNumber =
-        kind === 'FULL'
-          ? config.fullInvoiceNextNumber || config.invoiceNextNumber || 1
-          : config.simplifiedInvoiceNextNumber || 1;
-
-      return `${prefix}-${year}-${String(nextNumber).padStart(3, '0')}`;
-    },
-    [],
-  );
 
   // ── Data loading ──
   const loadInitialData = useCallback(async () => {
@@ -387,8 +351,10 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
           setPaymentConditions(savedPayment.method);
           setPaymentInstructions(savedPayment.instructions);
           setIvaIncluded(existing.ivaIncluded);
+          setDraftVatRate(existing.vatRate);
+          setDraftKind(existing.invoiceKind);
           setInvoiceKind(existing.invoiceKind);
-          setInvoiceNumberPreview(existing.invoiceNumber);
+          setReservedNumber(existing.invoiceNumber);
           setAllowsZeroTotal(existing.total === 0);
           if (existing.sessionId) setSessionAgreement({total:existing.total,vatRate:existing.vatRate,baseImponible:existing.baseImponible ?? existing.total-existing.vatAmount,vatAmount:existing.vatAmount});
 
@@ -401,23 +367,22 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
             concept: existing.concept,
             date: dateStr,
             durationMinutes: existing.durationMinutes || 60,
-            unitPrice: String(existing.total),
+            unitPrice: String(existing.ivaIncluded ? existing.total : existing.baseImponible ?? existing.subtotal),
           }]);
 
           if (existing.internalNotes) {
             setInternalNotes(existing.internalNotes);
-          }
-          if (existing.createdAt) {
-            setIssueDate(formatDateForDisplay(new Date(existing.createdAt)));
           }
         } catch {
           showAppAlert(appAlert, 'Error', 'No se pudo cargar la factura');
         }
       } else {
         setAllowsZeroTotal(false);
-        // New invoice — build preview number
+        // A draft never reserves the next number.
         setInvoiceKind('SIMPLIFIED');
-        setInvoiceNumberPreview(invoiceNumberForKind('SIMPLIFIED', config));
+        setDraftKind(null);
+        setDraftVatRate(null);
+        setReservedNumber(null);
 
         // Auto-fill first line item with default tariff
         if (config.tariffs && Array.isArray(config.tariffs)) {
@@ -461,6 +426,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
         setSelectedClientId(detail.clientId);
         setLineItems([{id:generateId(),concept:detail.price.tariffName ?? STRINGS.defaultConcept,date:formatDateForDisplay(new Date(detail.date)),durationMinutes:detail.bookedDuration ?? detail.duration,unitPrice:String(detail.price.amount)}]);
         setIvaIncluded(true); setAllowsZeroTotal(detail.price.amount === 0);
+        if (detail.price.amount > 400) setInvoiceKind('FULL');
         if (detail.fiscalSnapshot) setSessionAgreement({total:detail.price.amount,vatRate:detail.fiscalSnapshot.vatBasisPoints/100,baseImponible:detail.fiscalSnapshot.baseCents/100,vatAmount:detail.fiscalSnapshot.taxCents/100});
       }
     } catch (error) {
@@ -468,19 +434,12 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [invoiceId, invoiceNumberForKind, sessionContext]);
+  }, [invoiceId, sessionContext]);
 
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
 
-  useEffect(() => {
-    if (!billingConfig || isEditing) {
-      return;
-    }
-
-    setInvoiceNumberPreview(invoiceNumberForKind(invoiceKind, billingConfig));
-  }, [billingConfig, invoiceKind, invoiceNumberForKind, isEditing]);
 
   // ── Line item handlers ──
   const updateLineItem = useCallback((id: string, field: keyof LineItem, value: string | number) => {
@@ -526,29 +485,25 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
         return;
       }
 
-      const hasNegativeLine = lineItems.some((line) => {
-        const unitPrice = parseFloat(line.unitPrice);
-        return Number.isFinite(unitPrice) && unitPrice < 0;
-      });
-      if (hasNegativeLine) {
-        showAppAlert(appAlert, 'Error', 'No se permiten importes negativos');
+      if (lineItems.some(line => line.unitPrice.trim() && priceInCents(line.unitPrice) === null)) {
+        showAppAlert(appAlert, 'Error', 'Introduce un importe positivo o cero con un máximo de dos decimales.');
         return;
       }
-
-      const pricedLines = lineItems.filter((line) => {
-        const unitPrice = parseFloat(line.unitPrice);
-        return line.concept.trim().length > 0 && Number.isFinite(unitPrice) && unitPrice >= 0;
+      const validLines = lineItems.filter(line => {
+        const cents = priceInCents(line.unitPrice);
+        return cents !== null && (allowsZeroTotal || cents > 0);
       });
-      const validLines = allowsZeroTotal
-        ? pricedLines
-        : pricedLines.filter((line) => (parseFloat(line.unitPrice) || 0) > 0);
+      if (validLines.some(line => !line.concept.trim() || !parseServiceDate(line.date))) {
+        showAppAlert(appAlert, 'Error', 'Completa el concepto y una fecha válida en formato DD/MM/AAAA en cada línea.');
+        return;
+      }
       if (validLines.length === 0) {
         showAppAlert(appAlert, 'Error', STRINGS.validationNoAmount);
         return;
       }
 
-      if (invoiceKind === 'FULL' && !specialistBillingReady) {
-        showAppAlert(appAlert, 'Error', STRINGS.validationFullInvoiceSpecialistData);
+      if (!specialistBillingReady) {
+        showAppAlert(appAlert, 'Error', STRINGS.specialistBillingMissing);
         return;
       }
 
@@ -565,26 +520,11 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
       try {
         setSaving(true);
 
-        // For now, create one invoice per line item (first line as primary)
-        // or aggregate into single invoice with total
         const primaryLine = validLines[0];
-        const totalAmount = validLines.reduce((sum, l) => sum + (parseFloat(l.unitPrice) || 0), 0);
         const concept = validLines.length === 1
-          ? primaryLine.concept
-          : validLines.map((l) => l.concept).join(' + ');
-
-        // Parse date from DD/MM/YYYY to ISO
-        let sessionDateISO: string | undefined;
-        if (primaryLine.date) {
-          const parts = primaryLine.date.split('/');
-          if (parts.length === 3) {
-            sessionDateISO = new Date(
-              parseInt(parts[2], 10),
-              parseInt(parts[1], 10) - 1,
-              parseInt(parts[0], 10),
-            ).toISOString();
-          }
-        }
+          ? primaryLine.concept.trim()
+          : validLines.map(line => `${line.concept.trim()} · ${line.date} · ${formatCurrency((priceInCents(line.unitPrice) ?? 0) / 100)} €`).join('\n');
+        const sessionDateISO = parseServiceDate(primaryLine.date);
 
         let invoice: Invoice;
 
@@ -594,7 +534,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
             clientId: selectedClientId,
             invoiceKind,
             concept,
-            subtotal: sessionAgreement ? sessionAgreement.baseImponible : ivaIncluded ? ivaCalculation.baseImponible : totalAmount,
+            subtotal: sessionAgreement ? sessionAgreement.baseImponible : subtotalLines,
             vatRate,
             vatAmount: ivaCalculation.ivaAmount,
             sessionDate: sessionDateISO,
@@ -613,7 +553,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
             sessionId: sessionContext?.sessionId || undefined,
             invoiceKind,
             concept,
-            subtotal: sessionAgreement ? sessionAgreement.total : ivaIncluded ? ivaCalculation.baseImponible : totalAmount,
+            subtotal: sessionAgreement ? sessionAgreement.total : subtotalLines,
             vatRate,
             vatAmount: ivaCalculation.ivaAmount,
             sessionDate: sessionDateISO,
@@ -629,7 +569,12 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
 
         if (andSend) {
           try {
-            await billingService.sendInvoice(invoice.id);
+            const sent = await billingService.sendInvoice(invoice.id);
+            if (!sent.sentAt) {
+              showAppAlert(appAlert, 'Factura emitida', 'El envío está pendiente. Consulta su estado en el historial.');
+              navigateAfterSave();
+              return;
+            }
           } catch {
             showAppAlert(appAlert, 'Aviso', STRINGS.successSentPartial);
             navigateAfterSave();
@@ -651,6 +596,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
       clientDetailLoading,
       clientDetailError,
       lineItems,
+      subtotalLines,
       ivaIncluded,
       sessionAgreement,
       ivaCalculation,
@@ -725,7 +671,18 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
       {invoiceKind === 'SIMPLIFIED' ? (
         <Text style={styles.kindNote}>{STRINGS.simplifiedLimitNote}</Text>
       ) : null}
-      {invoiceKind === 'FULL' && !specialistBillingReady ? (
+      {isEditing && reservedNumber && draftKind !== invoiceKind && (
+        <View style={styles.warningBox}>
+          <Ionicons name="alert-circle-outline" size={16} color={theme.warning} />
+          <Text accessibilityRole="alert" style={styles.warningText}>
+            Al guardar el cambio de tipo se retirará la reserva anterior ({reservedNumber}). La nueva serie se asignará al emitir.
+          </Text>
+        </View>
+      )}
+      {!!billingConfig?.invoiceLegalDetails && (
+        <Text style={styles.kindNote}>Establecimiento y registro · {billingConfig.invoiceLegalDetails}</Text>
+      )}
+      {!specialistBillingReady ? (
         <View style={styles.warningBox}>
           <Ionicons name="alert-circle-outline" size={16} color={theme.warning} />
           <Text style={styles.warningText}>{STRINGS.specialistBillingMissing}</Text>
@@ -949,6 +906,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
           <View style={styles.lineDateCol}>
             <TextInput
               style={styles.lineInput}
+              editable={!sessionAgreement}
               value={item.date}
               onChangeText={(v) => updateLineItem(item.id, 'date', v)}
               placeholder="DD/MM/AAAA"
@@ -981,7 +939,7 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
           {/* Total (read-only) */}
           <View style={styles.lineTotalCol}>
             <Text style={styles.lineTotalText}>
-              €{formatCurrency(parseFloat(item.unitPrice) || 0)}
+              €{formatCurrency((priceInCents(item.unitPrice) ?? 0) / 100)}
             </Text>
           </View>
 
@@ -1043,21 +1001,11 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
 
       {/* Invoice number */}
       <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>{STRINGS.invoiceNumber}</Text>
-        <Text style={styles.summaryValue}>{invoiceNumberPreview}</Text>
+        <Text style={styles.summaryLabel}>{reservedNumber && draftKind === invoiceKind ? 'Número reservado' : STRINGS.invoiceNumber}</Text>
+        <Text style={styles.summaryValue}>{reservedNumber && draftKind === invoiceKind ? reservedNumber : 'Se asignará al emitir'}</Text>
       </View>
 
-      {/* Issue date */}
-      <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>{STRINGS.issueDate}</Text>
-        <TextInput
-          style={styles.summaryDateInput}
-          value={issueDate}
-          onChangeText={setIssueDate}
-          placeholder="DD/MM/AAAA"
-          placeholderTextColor={theme.textMuted}
-        />
-      </View>
+      <Text style={styles.fieldHint}>Al emitir, HERA fija la fecha y el número. Después ya no podrás editar la factura.</Text>
 
       <View style={styles.summaryDivider} />
 
@@ -1128,10 +1076,10 @@ export const CreateInvoiceScreen: React.FC<CreateInvoiceScreenProps> = ({
 
       {/* Config note */}
       <Text style={styles.ivaNote}>
-        {STRINGS.ivaConfigNote} ({vatRate}%)
+        {sessionAgreement ? 'IVA acordado en la cita' : isEditing ? 'IVA del borrador' : STRINGS.ivaConfigNote} ({vatRate}%)
       </Text>
       {invoiceKind === 'SIMPLIFIED' ? (
-        <Text style={styles.ivaNote}>{STRINGS.simplifiedLimitNote}</Text>
+        <Text style={styles.ivaNote}>Límite de la simplificada en HERA · 400 € con IVA incluido</Text>
       ) : null}
       <AnimatedPressable
         onPress={() => navigateProfessionalSection(navigation, 'ProfessionalBilling')}
@@ -1695,18 +1643,6 @@ function createStyles(theme: Theme, isDark: boolean, isMobile: boolean) {
     fontSize: typography.fontSizes.sm,
     color: theme.textPrimary,
     fontFamily: theme.fontSansBold,
-  },
-  summaryDateInput: {
-    fontSize: typography.fontSizes.sm,
-    color: theme.textPrimary,
-    backgroundColor: isDark ? theme.surfaceMuted : theme.bgMuted,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    textAlign: 'right',
-    minWidth: 110,
   },
   summaryDivider: {
     height: 1,

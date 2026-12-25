@@ -161,7 +161,8 @@ export interface ClinicalSessionFolder {
     type: string;
     invoice: {
       id: string;
-      invoiceNumber: string;
+      invoiceNumber: string | null;
+      issuedAt?: string | null;
       status: string;
       total: number;
     } | null;
@@ -691,7 +692,7 @@ const clinicalFolderSchema: z.ZodType<ClinicalSessionFolder> = z.object({
     id: z.string().min(1), date: z.string().datetime(), duration: z.number(), status: z.string(), type: z.string(),
     bookedPrice: z.number().nullable().optional(), bookedCurrency: z.string().nullable().optional(), bookedTariffId: z.string().nullable().optional(),
     bookedTariffName: z.string().nullable().optional(), bookedDuration: z.number().nullable().optional(),
-    invoice: z.object({ id: z.string(), invoiceNumber: z.string(), status: z.string(), total: z.number() }).nullable(),
+    invoice: z.object({ id: z.string(), invoiceNumber: z.string().nullable(), issuedAt: z.string().nullish(), status: z.string(), total: z.number() }).nullable(),
   }),
   notes: z.array(clinicalNoteSchema), documents: z.array(clinicalDocumentSchema), exercises: z.array(clinicalExerciseSchema).optional(),
 });

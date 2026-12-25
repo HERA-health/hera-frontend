@@ -1,3 +1,4 @@
+import { isEditableInvoiceDraft, invoiceStatusLabel } from '../../utils/invoiceStatus';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
@@ -40,16 +41,12 @@ const formatAmount = (amount: number) =>
     currency: 'EUR',
   });
 
-const getStatusCopy = (status: AttachableInvoiceSummary['status']) => {
-  switch (status) {
-    case 'PAID':
-      return { label: 'Pagada', tone: 'success' as const };
-    case 'SENT':
-      return { label: 'Enviada', tone: 'secondary' as const };
-    default:
-      return { label: 'Borrador', tone: 'primary' as const };
-  }
-};
+const getStatusCopy = (invoice: AttachableInvoiceSummary) => ({
+  label: invoiceStatusLabel(invoice),
+  tone: invoice.status === 'PAID'
+    ? 'success' as const
+    : isEditableInvoiceDraft(invoice) ? 'primary' as const : 'secondary' as const,
+});
 
 export function ClinicalSessionInvoiceSheet({
   visible,
@@ -123,11 +120,11 @@ export function ClinicalSessionInvoiceSheet({
                 <View style={styles.pathHeader}>
                   <Ionicons name="sparkles-outline" size={18} color={theme.primary} />
                   <Text style={[styles.pathTitle, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]}>
-                    Crear una nueva
+                    Nueva factura
                   </Text>
                 </View>
                 <Text style={[styles.pathBody, { color: theme.textSecondary }]}>
-                  Abre el editor de facturas con esta sesión ya preparada, para revisar importe, concepto y envío.
+                  Revisa los datos de la sesión antes de guardar el borrador o emitir la factura.
                 </Text>
                 <Button
                   variant="primary"
@@ -136,7 +133,7 @@ export function ClinicalSessionInvoiceSheet({
                   disabled={attaching}
                   loading={attaching}
                 >
-                  Crear desde la sesión
+                  Preparar borrador
                 </Button>
               </View>
 
@@ -184,7 +181,7 @@ export function ClinicalSessionInvoiceSheet({
                 <ScrollView style={styles.invoiceList} contentContainerStyle={styles.invoiceListContent}>
                   {invoices.map((invoice) => {
                     const selected = invoice.id === selectedInvoiceId;
-                    const statusCopy = getStatusCopy(invoice.status);
+                    const statusCopy = getStatusCopy(invoice);
                     const statusColor =
                       statusCopy.tone === 'success'
                         ? theme.success
@@ -212,7 +209,7 @@ export function ClinicalSessionInvoiceSheet({
                                 { color: theme.textPrimary, fontFamily: theme.fontHeading },
                               ]}
                             >
-                              {invoice.invoiceNumber}
+                              {invoice.invoiceNumber ?? 'Borrador sin número'}
                             </Text>
                             <View
                               style={[
@@ -272,7 +269,7 @@ export function ClinicalSessionInvoiceSheet({
                     onPress={() => onAttachInvoice(selectedInvoice.id, true)}
                     loading={attaching}
                   >
-                    Enlazar y enviar
+                    {isEditableInvoiceDraft(selectedInvoice) ? 'Enlazar, emitir y enviar' : 'Enlazar y enviar'}
                   </Button>
                 ) : null}
               </View>

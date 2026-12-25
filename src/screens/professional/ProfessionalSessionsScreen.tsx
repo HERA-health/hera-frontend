@@ -1,3 +1,4 @@
+import { isEditableInvoiceDraft } from '../../utils/invoiceStatus';
 import { calendarVerificationNeedsAttention, PROFESSIONAL_CALENDAR_WARNING } from '../../services/externalCalendarContracts';
 import { getPatientDirectory } from '../../services/patientDirectoryService';
 import { getPayment, paymentAmount, cancelPayment, type SessionPayment } from '../../services/sessionPaymentService';
@@ -377,7 +378,7 @@ export function ProfessionalSessionsScreen() {
     const invoice = selectedSessionDetail?.invoice;
     if (!invoice) return;
 
-    if (invoice.status === 'DRAFT') {
+    if (isEditableInvoiceDraft(invoice)) {
       closeSessionDetail();
       navigation.navigate('CreateInvoice', { invoiceId: invoice.id });
       return;

@@ -1,3 +1,4 @@
+import { isEditableInvoiceDraft, invoiceStatusLabel } from "../../../utils/invoiceStatus";
 import { patientCountry } from "./patientPresentation";
 import { PatientPagination } from "./PatientPagination";
 import React, { useEffect, useRef, useState } from "react";
@@ -305,28 +306,22 @@ export function PatientFinancialPanel({
                       )
                     }
                   >
-                    {row.invoiceNumber}
+                    {isEditableInvoiceDraft(row) ? "Vista previa" : row.invoiceNumber ?? "Sin número"}
                   </Button>
                   <Copy>{patientMoney(Math.round(row.total * 100))}</Copy>
                 </View>
                 <View style={pd.toolbar}>
                   <Copy muted>
-                    {patientDate(row.createdAt)} · {row.concept}
+                    {patientDate(row.issuedAt ?? row.createdAt)} · {row.concept}
                   </Copy>
                   <Badge tone={row.status === "PAID" ? "success" : "neutral"}>
-                    {
-                      {
-                        PAID: "Pagada",
-                        DRAFT: "Borrador",
-                        SENT: "Emitida",
-                        CANCELLED: "Anulada",
-                      }[row.status]
-                    }
+                    {invoiceStatusLabel(row)}
                   </Badge>
                 </View>
                 <View style={pd.filters}>
                   {row.status !== "PAID" &&
                   row.status !== "CANCELLED" &&
+                  !isEditableInvoiceDraft(row) &&
                   !row.paymentBookingId ? (
                     <Button
                       size="small"
@@ -337,18 +332,20 @@ export function PatientFinancialPanel({
                       Registrar pago
                     </Button>
                   ) : null}
-                  <Button
-                    size="small"
-                    variant="outline"
-                    onPress={() =>
-                      navigation.navigate("CreateInvoice", {
-                        invoiceId: row.id,
-                        returnToClientId: client.id,
-                      })
-                    }
-                  >
-                    Ver detalle
-                  </Button>
+                  {isEditableInvoiceDraft(row) ? (
+                    <Button
+                      size="small"
+                      variant="outline"
+                      onPress={() =>
+                        navigation.navigate("CreateInvoice", {
+                          invoiceId: row.id,
+                          returnToClientId: client.id,
+                        })
+                      }
+                    >
+                      Editar borrador
+                    </Button>
+                  ) : null}
                 </View>
               </View>
             ))}

@@ -186,14 +186,14 @@ export const PROFESSIONAL_TOUR_DEFINITIONS: Record<
         id: 'new-invoice',
         targetId: 'professional.billing.new-invoice',
         title: 'Crea facturas',
-        body: 'Este botón abre el flujo para generar facturas completas o simplificadas.',
+        body: 'Prepara una factura completa o simplificada. Puedes guardarla como borrador o emitirla y enviarla al paciente.',
         placement: 'bottom',
       },
       {
         id: 'invoice-list',
         targetId: 'professional.billing.invoice-list',
         title: 'Historial y estados',
-        body: 'Busca por paciente, filtra por estado y descarga o envía facturas desde la lista.',
+        body: 'Abre un borrador para revisarlo. En el menú de tres puntos, elige «Emitir sin enviar» si quieres descargar la factura definitiva sin mandar un correo.',
         placement: 'right',
       },
       {
@@ -206,8 +206,8 @@ export const PROFESSIONAL_TOUR_DEFINITIONS: Record<
       {
         id: 'automation',
         targetId: 'professional.billing.automation',
-        title: 'Automatizaciones',
-        body: 'Activa esta opción para crear la factura y enviarla automáticamente al paciente y al correo de tu cuenta al completar una sesión.',
+        title: 'Automatización',
+        body: 'Activa «Crear borradores automáticamente» para revisar cada factura antes de emitirla. Si también activas «Emitir y enviar automáticamente», HERA la enviará al paciente al completar la sesión. La copia para ti es opcional.',
         placement: 'left',
       },
     ],

@@ -1,3 +1,4 @@
+import { isEditableInvoiceDraft, invoiceStatusLabel } from '../../utils/invoiceStatus';
 import { fixedAmount } from '../../screens/collaborations/agreementShare';
 import { paymentAmount } from '../../services/sessionPaymentService';
 import { usePatientContinuity } from '../../screens/specialists/DirectoryContinuity';
@@ -330,7 +331,7 @@ export function AppointmentDetailSheet({
                   {invoice ? (
                     <InfoRow
                       label="Factura"
-                      value={`${invoice.invoiceNumber} · ${invoice.status}`}
+                      value={`${invoice.invoiceNumber ?? 'Sin número'} · ${invoiceStatusLabel(invoice)}`}
                     />
                   ) : null}
                 </Section>
@@ -417,7 +418,7 @@ export function AppointmentDetailSheet({
                         }}
                         icon={<Ionicons name="receipt-outline" size={18} color={theme.primary} />}
                       >
-                        Ver factura
+                        {professionalSession?.invoice && isEditableInvoiceDraft(professionalSession.invoice) ? 'Editar borrador' : 'Ver factura'}
                       </Button>
                     ) : null}
                     {canShowNotes ? (

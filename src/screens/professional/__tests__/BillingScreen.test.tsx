@@ -1,5 +1,6 @@
 import { SimpleDropdown } from '../../../components/common/SimpleDropdown';
 import React from 'react';
+import { View } from 'react-native';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { BillingScreen } from '../BillingScreen';
 import { useBillingInvoiceList } from '../useBillingInvoiceList';
@@ -24,7 +25,7 @@ jest.mock('../../../contexts/ThemeContext', () => ({
 jest.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { name: 'Profesional QA', email: 'qa@example.invalid' } }) }));
 jest.mock('../../../contexts/ProfileCompletionContext', () => ({ useProfileCompletion: () => ({ refresh: jest.fn() }) }));
 jest.mock('../../../components/common/alert', () => ({
-  useAppAlert: () => ({}), useAppAlertState: () => ({ isVisible: false }), showAppAlert: jest.fn(),
+  useAppAlert: () => ({ confirm: async () => true }), useAppAlertState: () => ({ isVisible: false }), showAppAlert: jest.fn(),
 }));
 jest.mock('../../../components/onboarding/professionalTourContext', () => ({
   useProfessionalTourAutoStart: jest.fn(), useProfessionalTourStepPreparation: jest.fn(),
@@ -44,10 +45,10 @@ jest.mock('../../../services/dashboardService', () => ({
   },
 }));
 jest.mock('../../../services/billingService', () => ({
-  billingService: { getInvoices: jest.fn(), getSummary: jest.fn(), getConfig: jest.fn(), updateBillingConfig: jest.fn() },
+  billingService: { issueInvoice: jest.fn(), sendInvoice: jest.fn(), getInvoices: jest.fn(), getSummary: jest.fn(), getConfig: jest.fn(), updateBillingConfig: jest.fn() },
 }));
 
-const invoice: Invoice = {
+const invoice: Invoice & { invoiceNumber: string } = {
   id: 'invoice-qa', specialistId: 'specialist-qa', clientId: 'client-qa', sessionId: 'session-qa',
   invoiceNumber: 'FS-2026-040', invoiceKind: 'SIMPLIFIED', subtotal: 70, vatRate: 0, vatAmount: 0,
   total: 70, ivaIncluded: true, baseImponible: 70, concept: 'Sesión sintética', sessionDate: '2026-10-01T10:00:00Z',
@@ -78,12 +79,51 @@ beforeEach(() => {
     invoiceCountThisMonth: 0, paidInvoiceCountThisMonth: 0, pendingCount: 1 });
 });
 
+it('issues a draft without sending an email and distinguishes the preview', async () => {
+  jest.mocked(billingService.getInvoices).mockResolvedValue(page([{ ...invoice, invoiceNumber: null }]));
+  jest.mocked(billingService.issueInvoice).mockResolvedValue({ ...invoice, issuedAt: '2026-10-02T10:00:00Z' });
+  const measure = jest.spyOn(View.prototype, 'measure').mockImplementation(callback => callback(0, 0, 28, 28, 400, 40));
+  const view = render(<BillingScreen />);
+  expect(await view.findByText('Sin número')).toBeTruthy();
+  expect(view.getByLabelText('Descargar vista previa del borrador')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Acciones del borrador'));
+  measure.mockRestore();
+  fireEvent.press(await view.findByText('Emitir sin enviar'));
+  await waitFor(() => expect(billingService.issueInvoice).toHaveBeenCalledWith(invoice.id));
+  expect(billingService.sendInvoice).not.toHaveBeenCalled();
+});
+
+it('prevents a second issuance of a numbered invoice awaiting payment', async () => {
+  jest.mocked(billingService.getInvoices).mockResolvedValue(page([{ ...invoice, issuedAt: '2026-10-02T10:00:00Z' }]));
+  const measure = jest.spyOn(View.prototype, 'measure').mockImplementation(callback => callback(0, 0, 28, 28, 400, 40));
+  const view = render(<BillingScreen />);
+  expect(await view.findByText('Emitida sin enviar al paciente')).toBeTruthy();
+  expect(view.getByText('Por cobrar')).toBeTruthy();
+  fireEvent.press(await view.findByLabelText('Acciones de factura FS-2026-040'));
+  measure.mockRestore();
+  expect(await view.findByText('Marcar como pagada')).toBeTruthy();
+  expect(view.queryByText('Emitir sin enviar')).toBeNull();
+});
+
+it('allows sending after recording payment for an invoice issued without email', async () => {
+  const paid: Invoice = { ...invoice, status: 'PAID', issuedAt: '2026-10-02T10:00:00Z', paidAt: '2026-10-03T10:00:00Z' };
+  jest.mocked(billingService.getInvoices).mockResolvedValue(page([paid]));
+  jest.mocked(billingService.issueInvoice).mockClear();
+  jest.mocked(billingService.sendInvoice).mockClear().mockResolvedValue({ ...paid, sentAt: '2026-10-04T10:00:00Z' });
+  const view = render(<BillingScreen />);
+  expect(await view.findByText('Emitida sin enviar al paciente')).toBeTruthy();
+  expect(view.getByText('Pagada')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Enviar factura FS-2026-040'));
+  await waitFor(() => expect(billingService.sendInvoice).toHaveBeenCalledWith(paid.id));
+  expect(billingService.issueInvoice).not.toHaveBeenCalled();
+});
+
 it('renders the saved invoice even when the summary fails', async () => {
   jest.mocked(billingService.getSummary).mockRejectedValue(new Error('Resumen no disponible'));
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText(invoice.invoiceNumber)).toBeTruthy());
   expect(view.getByText('Resumen de facturación no disponible.')).toBeTruthy();
-  expect(view.queryByText('Aún no has emitido ninguna factura')).toBeNull();
+  expect(view.queryByText('Aún no hay borradores ni facturas')).toBeNull();
   expect(billingService.getInvoices).toHaveBeenCalledTimes(1);
 });
 
@@ -154,9 +194,10 @@ it('keeps delivery failure separate from the collection badge', async () => {
     emailNotifications: [{ recipientKind: 'PATIENT', status: 'FAILED', attemptCount: 1, lastError: 'DELIVERY_FAILED' }],
   }]));
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByText('Entrega pendiente. Revisa o reintenta el envío.')).toBeTruthy());
-  expect(view.getByText('Pendiente')).toBeTruthy();
-  expect(view.getByText('Reintentar entrega')).toBeTruthy();
+  await waitFor(() => expect(view.getByText('Envío pendiente. Revisa los datos o vuelve a intentarlo.')).toBeTruthy());
+  expect(view.getByText('Por cobrar')).toBeTruthy();
+  expect(view.getByText('Reintentar envío')).toBeTruthy();
+  expect(view.queryByLabelText('Enviar factura FS-2026-040')).toBeNull();
 });
 
 it('does not wait for a slow summary to display invoices', async () => {
@@ -171,9 +212,9 @@ it('keeps invoices visible but does not expose default settings while configurat
   jest.mocked(billingService.getConfig).mockReturnValueOnce(new Promise(resolve => { resolveConfig = resolve; }));
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText(invoice.invoiceNumber)).toBeTruthy());
-  expect(view.queryByText('Generar facturas automáticamente')).toBeNull();
+  expect(view.queryByText('Crear borradores automáticamente')).toBeNull();
   await act(async () => { resolveConfig?.(config); });
-  await waitFor(() => expect(view.getByText('Generar facturas automáticamente')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('Crear borradores automáticamente')).toBeTruthy());
 });
 
 it('shows a configuration failure and retries without hiding invoices or editing unknown settings', async () => {
@@ -181,9 +222,9 @@ it('shows a configuration failure and retries without hiding invoices or editing
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText('No se pudo cargar la configuración de facturación')).toBeTruthy());
   expect(view.getByText(invoice.invoiceNumber)).toBeTruthy();
-  expect(view.queryByText('Generar facturas automáticamente')).toBeNull();
+  expect(view.queryByText('Crear borradores automáticamente')).toBeNull();
   fireEvent.press(view.getByText('Reintentar configuración'));
-  await waitFor(() => expect(view.getByText('Generar facturas automáticamente')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('Crear borradores automáticamente')).toBeTruthy());
   expect(billingService.getConfig).toHaveBeenCalledTimes(2);
 });
 
@@ -191,7 +232,7 @@ it('displays a loading error instead of an empty history, then retries successfu
   jest.mocked(billingService.getInvoices).mockRejectedValueOnce(new Error('Demasiadas solicitudes'));
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText('No se pudieron cargar las facturas')).toBeTruthy());
-  expect(view.queryByText('Aún no has emitido ninguna factura')).toBeNull();
+  expect(view.queryByText('Aún no hay borradores ni facturas')).toBeNull();
   fireEvent.press(view.getByText('Reintentar'));
   await waitFor(() => expect(view.getByText(invoice.invoiceNumber)).toBeTruthy());
   expect(view.queryByText('No se pudieron cargar las facturas')).toBeNull();
@@ -202,10 +243,10 @@ it.each(['fiscalName', 'fiscalNif', 'fiscalAddress'] as const)('blocks activatio
   const config = await billingService.getConfig();
   jest.mocked(billingService.getConfig).mockResolvedValue({ ...config, autoGenerateInvoice: false, [field]: '   ' });
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeTruthy());
-  expect(view.getByLabelText('Generar facturas automáticamente')).toBeDisabled();
-  expect(view.getByText(/Para utilizar la facturación automática, completa y guarda/)).toBeTruthy();
-  fireEvent(view.getByLabelText('Generar facturas automáticamente'), 'valueChange', true);
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeTruthy());
+  expect(view.getByLabelText('Crear borradores automáticamente')).toBeDisabled();
+  expect(view.getByText(/Para crear borradores automáticamente, completa y guarda/)).toBeTruthy();
+  fireEvent(view.getByLabelText('Crear borradores automáticamente'), 'valueChange', true);
   expect(billingService.updateBillingConfig).not.toHaveBeenCalled();
 });
 
@@ -215,22 +256,22 @@ it('allows activation with saved fiscal data and keeps switches disabled until t
   let resolveSave: ((value: Awaited<ReturnType<typeof billingService.updateBillingConfig>>) => void) | undefined;
   jest.mocked(billingService.updateBillingConfig).mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve; }));
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeTruthy());
-  expect(view.getByLabelText('Generar facturas automáticamente')).not.toBeDisabled();
-  fireEvent(view.getByLabelText('Generar facturas automáticamente'), 'valueChange', true);
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeTruthy());
+  expect(view.getByLabelText('Crear borradores automáticamente')).not.toBeDisabled();
+  fireEvent(view.getByLabelText('Crear borradores automáticamente'), 'valueChange', true);
   await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith({ autoGenerateInvoice: true }));
-  expect(view.getByLabelText('Generar facturas automáticamente')).toBeDisabled();
+  expect(view.getByLabelText('Crear borradores automáticamente')).toBeDisabled();
   await act(async () => { resolveSave?.({ ...config, autoGenerateInvoice: true }); });
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).not.toBeDisabled());
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).not.toBeDisabled());
 });
 
 it('allows disabling legacy automatic generation even when fiscal data is missing', async () => {
   const config = await billingService.getConfig();
   jest.mocked(billingService.getConfig).mockResolvedValue({ ...config, fiscalNif: null, autoSendToClient: true });
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeTruthy());
-  expect(view.getByLabelText('Generar facturas automáticamente')).not.toBeDisabled();
-  fireEvent(view.getByLabelText('Generar facturas automáticamente'), 'valueChange', false);
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeTruthy());
+  expect(view.getByLabelText('Crear borradores automáticamente')).not.toBeDisabled();
+  fireEvent(view.getByLabelText('Crear borradores automáticamente'), 'valueChange', false);
   await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith({ autoGenerateInvoice: false, autoSendToClient: false }));
 });
 
@@ -238,11 +279,11 @@ it('saving the fiscal form unlocks activation and does not overwrite automation 
   const config = await billingService.getConfig();
   jest.mocked(billingService.getConfig).mockResolvedValue({ ...config, fiscalNif: null, autoGenerateInvoice: false });
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeDisabled());
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeDisabled());
   fireEvent.press(view.getByLabelText('Editar datos fiscales'));
   fireEvent.changeText(view.getByLabelText('NIF'), '00000000T');
   fireEvent.press(view.getByLabelText('Guardar datos fiscales'));
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).not.toBeDisabled());
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).not.toBeDisabled());
   expect(billingService.updateBillingConfig).toHaveBeenCalledWith({ fiscalName: 'QA', fiscalNif: '00000000T',
     vatRate: 0, applyVat: false, bankIban: '', paymentConditions: '', paymentInstructions: '' });
 });
@@ -274,17 +315,17 @@ it('restores the disabled automation setting when the backend rejects activation
   jest.mocked(billingService.getConfig).mockResolvedValue({ ...config, autoGenerateInvoice: false });
   jest.mocked(billingService.updateBillingConfig).mockRejectedValueOnce(new Error('Completa los datos fiscales guardados'));
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeTruthy());
-  fireEvent(view.getByLabelText('Generar facturas automáticamente'), 'valueChange', true);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente').props.value).toBe(false));
-  expect(view.getByLabelText('Generar facturas automáticamente')).not.toBeDisabled();
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeTruthy());
+  fireEvent(view.getByLabelText('Crear borradores automáticamente'), 'valueChange', true);
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente').props.value).toBe(false));
+  expect(view.getByLabelText('Crear borradores automáticamente')).not.toBeDisabled();
   expect(billingService.updateBillingConfig).toHaveBeenCalledTimes(1);
 });
 
 it('refreshes when a session changes while Facturación remains mounted', async () => {
   jest.mocked(billingService.getInvoices).mockResolvedValueOnce(page([]));
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByText('Aún no has emitido ninguna factura')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('Aún no hay borradores ni facturas')).toBeTruthy());
   await act(async () => { mockListeners.forEach(listener => listener()); });
   await waitFor(() => expect(view.getByText(invoice.invoiceNumber)).toBeTruthy());
   expect(billingService.getInvoices).toHaveBeenCalledTimes(2);
@@ -309,7 +350,7 @@ it('reloads all invoices on reentry after selecting an empty status filter', asy
   getInvoices.mockResolvedValueOnce(page()).mockResolvedValueOnce(page([])).mockResolvedValue(page());
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText(invoice.invoiceNumber)).toBeTruthy());
-  fireEvent.press(view.getByText('Pendientes'));
+  fireEvent.press(view.getByText('Pendientes de cobro'));
   await waitFor(() => expect(view.getByText('No hay facturas que coincidan con estos filtros')).toBeTruthy());
   mockIsFocused = false;
   view.rerender(<BillingScreen />);
@@ -345,18 +386,31 @@ it('ignores an older failed request after a successful retry', async () => {
   expect(result.current.invoicesLoading).toBe(false);
 });
 
-it('keeps generation, sending and email copy as independent choices', async () => {
+it.each([
+  { generate: false, send: false, message: 'Tú decides cuándo crear, emitir y enviar cada factura.' },
+  { generate: true, send: false, message: 'El borrador queda sin número y sin enviar. Puedes revisarlo antes de emitirlo.' },
+  { generate: true, send: true, message: 'Al completar una sesión, HERA asigna el número definitivo y envía la factura al paciente.' },
+])('explains the outcome of completing a session with generation=$generate and sending=$send', async ({ generate, send, message }) => {
+  const config = await billingService.getConfig();
+  jest.mocked(billingService.getConfig).mockResolvedValue({ ...config, autoGenerateInvoice: generate, autoSendToClient: send });
   const view = render(<BillingScreen />);
-  await waitFor(() => expect(view.getByLabelText('Generar facturas automáticamente')).toBeTruthy());
-  expect(view.getByLabelText('Generar facturas automáticamente').props.value).toBe(true);
-  expect(view.getByLabelText('Enviar al paciente automáticamente').props.value).toBe(false);
-  expect(view.getByLabelText('Copia de factura por email').props.value).toBe(false);
-  fireEvent(view.getByLabelText('Copia de factura por email'), 'valueChange', true);
+  expect(await view.findByText(message)).toBeTruthy();
+});
+
+it('keeps the email copy independent of automatic issuance', async () => {
+  const view = render(<BillingScreen />);
+  await waitFor(() => expect(view.getByLabelText('Crear borradores automáticamente')).toBeTruthy());
+  expect(view.getByLabelText('Crear borradores automáticamente').props.value).toBe(true);
+  expect(view.getByLabelText('Emitir y enviar automáticamente').props.value).toBe(false);
+  expect(view.getByLabelText('Recibir una copia por correo').props.value).toBe(false);
+  fireEvent(view.getByLabelText('Recibir una copia por correo'), 'valueChange', true);
   await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith({ sendInvoiceCopyTo: 'qa@example.invalid' }));
-  await waitFor(() => expect(view.getByLabelText('Copia de factura por email')).not.toBeDisabled());
-  expect(view.getByLabelText('Enviar al paciente automáticamente').props.value).toBe(false);
-  fireEvent(view.getByLabelText('Enviar al paciente automáticamente'), 'valueChange', true);
+  await waitFor(() => expect(view.getByLabelText('Recibir una copia por correo')).not.toBeDisabled());
+  expect(view.getByLabelText('Emitir y enviar automáticamente').props.value).toBe(false);
+  expect(view.getByText(/El borrador queda sin número y sin enviar/)).toBeTruthy();
+  fireEvent(view.getByLabelText('Emitir y enviar automáticamente'), 'valueChange', true);
   await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith({ autoSendToClient: true }));
+  expect(await view.findByText(/HERA asigna el número definitivo y envía la factura al paciente/)).toBeTruthy();
 });
 
 
@@ -364,12 +418,15 @@ it('saves the selected payment method and patient-facing instructions', async ()
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByLabelText('Editar datos fiscales')).toBeTruthy());
   fireEvent.press(view.getByLabelText('Editar datos fiscales'));
+  expect(view.getByText(/Las simplificadas no muestran este domicilio/)).toBeTruthy();
+  expect(view.getByLabelText('Establecimiento y registro').props.value).toBe('');
+  fireEvent.changeText(view.getByLabelText('Establecimiento y registro'), 'Consulta de ejemplo, Barcelona');
   const paymentDropdown = view.UNSAFE_getAllByType(SimpleDropdown).find(node => node.props.accessibilityLabel === 'Métodos de pago');
   if (!paymentDropdown) throw new Error('Payment dropdown missing');
   fireEvent(paymentDropdown, 'select', 'Bizum');
   fireEvent.changeText(view.getByLabelText('Instrucciones de pago'), '600000000');
   fireEvent.press(view.getByLabelText('Guardar datos fiscales'));
-  await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith(expect.objectContaining({ paymentConditions: 'Bizum', paymentInstructions: '600000000' })));
+  await waitFor(() => expect(billingService.updateBillingConfig).toHaveBeenCalledWith(expect.objectContaining({ paymentConditions: 'Bizum', paymentInstructions: '600000000', invoiceLegalDetails: 'Consulta de ejemplo, Barcelona' })));
 });
 
 

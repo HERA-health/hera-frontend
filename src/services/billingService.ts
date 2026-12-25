@@ -38,7 +38,7 @@ export interface Invoice {
   specialistId: string;
   clientId: string;
   sessionId: string | null;
-  invoiceNumber: string;
+  invoiceNumber: string | null;
   invoiceKind: InvoiceKind;
   subtotal: number;
   vatRate: number;
@@ -50,6 +50,7 @@ export interface Invoice {
   sessionDate: string | null;
   durationMinutes: number | null;
   status: InvoiceStatus;
+  issuedAt?: string | null;
   sentAt: string | null;
   paidAt: string | null;
   internalNotes: string | null;
@@ -62,12 +63,6 @@ export interface Invoice {
     firstName?: string | null;
     lastName?: string | null;
     email?: string | null;
-    billingFullName?: string | null;
-    billingTaxId?: string | null;
-    billingAddress?: string | null;
-    billingPostalCode?: string | null;
-    billingCity?: string | null;
-    billingCountry?: string | null;
     user: { name: string; email: string } | null;
   };
   recipientFiscalName?: string | null;
@@ -84,16 +79,17 @@ export interface SessionInvoiceSummary {
   id: string;
   clientId: string;
   sessionId: string | null;
-  invoiceNumber: string;
+  invoiceNumber: string | null;
   invoiceKind: InvoiceKind;
   status: InvoiceStatus;
 }
 
 export interface AttachableInvoiceSummary {
+  issuedAt?: string | null;
   id: string;
   clientId: string;
   sessionId: string | null;
-  invoiceNumber: string;
+  invoiceNumber: string | null;
   invoiceKind: InvoiceKind;
   status: InvoiceStatus;
   total: number;
@@ -173,6 +169,7 @@ export interface BillingConfig {
   paymentInstructions?: string;
   fiscalName?: string;
   fiscalAddress?: string;
+  invoiceLegalDetails?: string | null;
   fiscalStreetAddress?: string;
   fiscalPostalCode?: string;
   fiscalCity?: string;
@@ -224,6 +221,7 @@ export interface SpecialistBillingData {
   paymentInstructions?: string | null;
   fiscalName: string | null;
   fiscalAddress: string | null;
+  invoiceLegalDetails?: string | null;
   fiscalStreetAddress?: string | null;
   fiscalPostalCode?: string | null;
   fiscalCity?: string | null;
@@ -260,6 +258,7 @@ export interface FullBillingConfig {
   paymentInstructions?: string | null;
   fiscalName: string | null;
   fiscalAddress: string | null;
+  invoiceLegalDetails?: string | null;
   fiscalStreetAddress?: string | null;
   fiscalPostalCode?: string | null;
   fiscalCity?: string | null;
@@ -346,6 +345,16 @@ export const billingService = {
     }
   },
 
+  async issueInvoice(invoiceId: string): Promise<Invoice> {
+    try {
+      const response = await api.post(`/billing/invoices/${invoiceId}/issue`);
+      notifyProfessionalHomeChanged();
+      return response.data.data;
+    } catch (error: unknown) {
+      throw new Error(getErrorMessage(error, 'No se pudo emitir la factura'));
+    }
+  },
+
   async sendInvoice(invoiceId: string): Promise<Invoice> {
     try {
       const response = await api.post(`/billing/invoices/${invoiceId}/send`);
@@ -376,7 +385,7 @@ export const billingService = {
     }
   },
 
-  async downloadInvoice(invoiceId: string, invoiceNumber?: string): Promise<void> {
+  async downloadInvoice(invoiceId: string, invoiceNumber?: string | null): Promise<void> {
     try {
       const response = await api.get(`/billing/invoices/${invoiceId}/pdf`, {
         responseType: 'blob',
@@ -384,7 +393,7 @@ export const billingService = {
 
       const fileName = invoiceNumber
         ? `factura-${invoiceNumber.replace(/\//g, '-')}.pdf`
-        : `factura-${invoiceId}.pdf`;
+        : `borrador-${invoiceId}.pdf`;
 
       if (Platform.OS === 'web') {
         const blob = new Blob([response.data], { type: 'application/pdf' });

@@ -1,3 +1,4 @@
+import { isEditableInvoiceDraft, invoiceStatusLabel } from "../../../utils/invoiceStatus";
 import { PatientSessionFilters as SessionFilterControls } from "./PatientSessionFilters";
 import { PatientPagination } from "./PatientPagination";
 import {
@@ -73,7 +74,7 @@ const paymentLabel = (
         PACKAGE: "Bono",
         PAID: "Pagada",
         NOT_APPLICABLE: "No aplica",
-        PENDING: "Pendiente",
+        PENDING: "Por cobrar",
         UNRECORDED: "Sin registrar",
       }[row.collectionState]
     : row.packageUses?.length
@@ -82,8 +83,10 @@ const paymentLabel = (
         ? "Pagada"
         : row.status === "CANCELLED" || row.price?.amount === 0
           ? "No aplica"
-          : row.invoice?.status === "SENT" || row.paymentBooking
-            ? "Pendiente"
+          : row.invoice?.status === "SENT" ||
+              (row.invoice?.status === "DRAFT" && row.invoice.issuedAt) ||
+              row.paymentBooking
+            ? "Por cobrar"
             : "Sin registrar";
 export function PatientSessionsPanel({
   client,
@@ -609,8 +612,9 @@ export function PatientSessionsPanel({
                     <Field
                       label="Factura"
                       value={
-                        selected.invoice?.invoiceNumber ||
-                        "Esta sesión no tiene factura vinculada"
+                        selected.invoice
+                          ? selected.invoice.invoiceNumber ?? "Borrador sin número"
+                          : "Esta sesión no tiene factura vinculada"
                       }
                     />
                     <Button
@@ -619,21 +623,15 @@ export function PatientSessionsPanel({
                       disabled={busy}
                       onPress={() => void invoice()}
                     >
-                      {selected.invoice ? "Ver factura" : "Gestionar factura"}
+                      {selected.invoice
+                        ? isEditableInvoiceDraft(selected.invoice) ? "Vista previa" : "Ver factura"
+                        : "Gestionar factura"}
                     </Button>
                     {selected.invoice ? (
                       <>
                         <Field
                           label="Estado de factura"
-                          value={
-                            {
-                              PAID: "Pagada",
-                              SENT: "Emitida",
-                              DRAFT: "Borrador",
-                              CANCELLED: "Anulada",
-                            }[selected.invoice.status] ||
-                            selected.invoice.status
-                          }
+                          value={invoiceStatusLabel(selected.invoice)}
                         />
                         {selected.invoice.total !== undefined ? (
                           <Field
@@ -744,19 +742,17 @@ export function PatientSessionsPanel({
         onClose={() => {
           if (!busy) setInvoiceOpen(false);
         }}
-        onCreateNew={() =>
-          void run(async () => {
-            if (!selected) return;
-            const row = await billingService.generateInvoiceFromSession(
-              selected.id,
-            );
-            setInvoiceOpen(false);
-            navigation.navigate("CreateInvoice", {
-              invoiceId: row.id,
-              returnToClientId: client.id,
-            });
-          })
-        }
+        onCreateNew={() => {
+          if (!selected) return;
+          setInvoiceOpen(false);
+          navigation.navigate("CreateInvoice", {
+            clientId: client.id,
+            sessionId: selected.id,
+            sessionDate: selected.date,
+            sessionDuration: selected.bookedDuration ?? selected.duration,
+            returnToClientId: client.id,
+          });
+        }}
         onAttachInvoice={(id, send) =>
           void run(async () => {
             if (selected)

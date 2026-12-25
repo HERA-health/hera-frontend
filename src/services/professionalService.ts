@@ -109,7 +109,8 @@ export interface Session {
   };
   invoice?: {
     id: string;
-    invoiceNumber: string;
+    invoiceNumber: string | null;
+    issuedAt?: string | null;
     status: string;
     total?: number;
   } | null;

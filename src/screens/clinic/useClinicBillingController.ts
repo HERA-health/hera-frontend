@@ -187,13 +187,16 @@ const invoiceFormSchema = z.object({
   clinicPatientId: z.string().min(1, 'Selecciona un paciente.'),
   invoiceKind: z.enum(['SIMPLIFIED', 'FULL']),
   concept: z.string().trim().min(1, 'El concepto es obligatorio.').max(500),
-  subtotal: z.coerce.number().min(0.01, 'El importe debe ser mayor que cero.'),
+  subtotal: z.string().trim().regex(/^\d+(?:[.,]\d{1,2})?$/, 'Indica el importe con un máximo de dos decimales.')
+    .transform(value => Number(value.replace(',', '.'))).pipe(z.number().min(0.01, 'El importe debe ser mayor que cero.')),
   vatRate: z.string().refine((value) => VAT_OPTIONS.has(value), 'IVA 0, 10 o 21.'),
   sessionDate: z.string()
     .regex(DATE_INPUT_PATTERN, 'Usa formato YYYY-MM-DD.')
     .or(z.literal('')),
   durationMinutes: z.coerce.number().int().min(1).max(600).optional().or(z.literal('')),
   internalNotes: z.string().max(1000),
+}).refine(value => value.invoiceKind !== 'SIMPLIFIED' || value.subtotal <= 400, {
+  path: ['subtotal'], message: 'Por encima de 400 € con IVA incluido, elige una factura completa.',
 });
 
 const getPatientSpecialistId = (

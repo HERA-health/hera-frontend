@@ -15,8 +15,9 @@ import {
 } from "../../../services/patientDetailService";
 import { billingService } from "../../../services/billingService";
 
+const mockNavigate = jest.fn();
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate }),
 }));
 jest.mock("../../../contexts/ThemeContext", () => ({
   useTheme: () => ({ theme: require("../../../constants/theme").lightTheme }),
@@ -28,7 +29,11 @@ jest.mock("../../../services/patientDetailService", () => ({
   getPatientSessions: jest.fn(),
 }));
 jest.mock("../../../services/billingService", () => ({
-  billingService: { getAttachableInvoicesForSession: jest.fn() },
+  billingService: {
+    getAttachableInvoicesForSession: jest.fn(),
+    generateInvoiceFromSession: jest.fn(),
+    sendInvoice: jest.fn(),
+  },
 }));
 jest.mock("../../../services/sessionPaymentService", () => ({
   getPayment: jest.fn(),
@@ -37,9 +42,6 @@ jest.mock("../../../services/sessionPaymentService", () => ({
 }));
 jest.mock("../ManagedSessionSchedulerModal", () => ({
   ManagedSessionSchedulerModal: () => null,
-}));
-jest.mock("../ClinicalSessionInvoiceSheet", () => ({
-  ClinicalSessionInvoiceSheet: () => null,
 }));
 jest.mock("../SessionMeetingControls", () => ({
   SessionMeetingControls: () => null,
@@ -85,6 +87,31 @@ const detail = (id: string): professional.ProfessionalSessionDetail => ({
   },
 });
 beforeEach(() => jest.clearAllMocks());
+
+test("preparing a draft opens the editor without generating or sending an invoice", async () => {
+  const dimensions = jest.spyOn(Dimensions, "get")
+    .mockReturnValue({ width: 1440, height: 900, scale: 1, fontScale: 1 });
+  try {
+    const session = { ...detail("first"), invoice: null, bookedDuration: 45 };
+    jest.mocked(getPatientSessions).mockResolvedValue({
+      items: [{ ...session, collectionState: "PAID" }], total: 1, page: 1, totalPages: 1,
+    });
+    jest.mocked(professional.getProfessionalSessionDetail).mockResolvedValue(session);
+    jest.mocked(billingService.getAttachableInvoicesForSession).mockResolvedValue([]);
+    render(<PatientSessionsPanel client={client} onClinical={jest.fn()} onSchedule={jest.fn()}
+      onRefresh={jest.fn(async () => undefined)} />);
+    fireEvent.press(await screen.findByText("Gestionar factura"));
+    fireEvent.press(await screen.findByText("Preparar borrador"));
+    expect(mockNavigate).toHaveBeenCalledWith("CreateInvoice", {
+      clientId: client.id, sessionId: session.id, sessionDate: session.date,
+      sessionDuration: 45, returnToClientId: client.id,
+    });
+    expect(billingService.generateInvoiceFromSession).not.toHaveBeenCalled();
+    expect(billingService.sendInvoice).not.toHaveBeenCalled();
+  } finally {
+    dimensions.mockRestore();
+  }
+});
 
 test("a parent refresh after scheduling reloads the list and selected session without resetting filters", async () => {
   const dimensions = jest.spyOn(Dimensions, "get")

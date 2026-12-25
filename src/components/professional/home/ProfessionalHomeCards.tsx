@@ -242,10 +242,11 @@ export function AttentionPanel({
   const styles = useResponsiveHomeStyles();
   const count = data.pendingRequests.total + data.draftInvoices + profileItems + unreadSupport;
   const automation = [
-    data.automation.sessionConfirmation && 'confirmación',
-    data.automation.invoiceGeneration && 'generación',
-    data.automation.invoiceDelivery && 'envío',
-  ].filter(Boolean).join(', ');
+    data.automation.sessionConfirmation && 'la confirmación de citas',
+    data.automation.invoiceGeneration && (data.automation.invoiceDelivery
+      ? 'la emisión y el envío de facturas'
+      : 'la creación de borradores de factura'),
+  ].filter(Boolean).join(' y ');
   return (
     <View style={[styles.attentionCard, { backgroundColor: theme.bgCard, borderColor: theme.border }]}>
       <View style={styles.attentionHeading}>
@@ -258,12 +259,12 @@ export function AttentionPanel({
       {count === 0 ? (
         <View style={[styles.automationSummary, { backgroundColor: theme.bgMuted }]}>
           <Ionicons name={ready ? 'flash-outline' : 'sync-outline'} size={18} color={theme.primary} />
-          <Text style={[styles.automationText, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>{ready ? (automation ? `HERA automatiza: ${automation}.` : 'Las automatizaciones están desactivadas; no hay acciones pendientes ahora.') : 'No hemos podido confirmar todos los pendientes. Revisa el aviso superior o vuelve a intentarlo.'}</Text>
+          <Text style={[styles.automationText, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>{ready ? (automation ? `HERA automatiza ${automation}.` : 'Las automatizaciones están desactivadas. No hay acciones pendientes.') : 'No hemos podido confirmar todos los pendientes. Revisa el aviso superior o vuelve a intentarlo.'}</Text>
         </View>
       ) : (
         <View style={styles.attentionGrid}>
           {data.pendingRequests.total ? <AttentionItem icon="calendar-outline" value={data.pendingRequests.total} title="Solicitudes de cita" action="Revisar" onPress={onAgenda} warning /> : null}
-          {data.draftInvoices ? <AttentionItem icon="document-text-outline" value={data.draftInvoices} title="Facturas por revisar o enviar" action="Revisar" onPress={onBilling} /> : null}
+          {data.draftInvoices ? <AttentionItem icon="document-text-outline" value={data.draftInvoices} title="Borradores y envíos pendientes" action="Revisar" onPress={onBilling} /> : null}
           {profileItems ? <AttentionItem icon="shield-checkmark-outline" value={profileItems} title="Pasos de activación" action="Completar" onPress={onProfile} warning /> : null}
           {unreadSupport ? <AttentionItem icon="chatbubble-ellipses-outline" value={unreadSupport} title="Respuestas de soporte" action="Ver" onPress={onSupport} /> : null}
         </View>
