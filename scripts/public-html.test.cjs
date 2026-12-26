@@ -83,12 +83,15 @@ test('software landing renders the current lowest subscription fee, directory fe
   assert.doesNotMatch(html, /name="robots" content="noindex/);
   assert.equal(readSchema(html)['@type'], 'WebPage');
   const bootstrap = html.match(/id="hera-public-data" data-key="\/subscriptions\/plans">([^<]+)</)[1];
-  assert.deepEqual(JSON.parse(bootstrap), { directoryPrice: '3 €', softwarePrice: '18,25 €', trial: '14 días' });
+  assert.deepEqual(JSON.parse(bootstrap), { enforced: false, directoryPrice: '3 €', softwarePrice: '18,25 €', trial: '14 días' });
 
+  assert.match(offer, /Suscripción opcional/);
+  catalog.enforced = true;
   catalog.trial = { unit: 'month', count: 2 };
   catalog.plans[0].monthlyCents = 1190;
   const updated = await invoke(t, softwareRoute, catalogResponse(catalog));
   assert.match(updated.html, /11,90 €/);
+  assert.doesNotMatch(updated.html, /Suscripción opcional/);
   assert.match(updated.html, /2 meses naturales de prueba gratuita/);
   assert.doesNotMatch(updated.html, /18,25 €|14 días de prueba gratuita/);
   const head = await invoke(t, softwareRoute, catalogResponse(catalog), 'HEAD');

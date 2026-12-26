@@ -1,3 +1,4 @@
+import { featureGroups } from "../../constants/professionalNavigation";
 import React from "react";
 import { ScrollView, Text, View, Linking, Image } from "react-native";
 import {
@@ -11,15 +12,8 @@ import type {
 } from "../../constants/types";
 import { useTheme } from "../../contexts/ThemeContext";
 import { Button } from "../../components/common/Button";
-import { professionalPages } from "../../seo/professionalContent";
+import { professionalPages, professionalRoutePages as pages } from "../../seo/professionalContent";
 
-const pages = {
-  ProfessionalSoftware: "software",
-  ProfessionalDirectory: "directory",
-  ProfessionalAgenda: "agenda",
-  ProfessionalPatients: "patients",
-  ProfessionalBillingInfo: "billing",
-} as const;
 export function ProfessionalMarketingScreen(): React.ReactElement {
   const route = useRoute<RouteProp<RootStackParamList, keyof typeof pages>>();
   const navigation = useNavigation<AppNavigationProp>();
@@ -61,14 +55,24 @@ export function ProfessionalMarketingScreen(): React.ReactElement {
       <Button onPress={() => navigation.navigate("Pricing")}>
         Ver planes y precios
       </Button>
-      <Image
-        source={{
-          uri: "https://www.health-hera.com/marketing/product/" + filename,
-        }}
+      {pages[route.name] === "features" && featureGroups.map(group => (
+        <View key={group.title} style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={{ fontFamily: theme.fontDisplay, fontSize: 24, color: theme.textPrimary }}>
+            {group.title}
+          </Text>
+          {group.items.map(item => (
+            <Button key={item.label} onPress={() => void Linking.openURL("https://www.health-hera.com" + item.href)}>
+              {item.label}{item.status ? " · " + item.status : ""}
+            </Button>
+          ))}
+        </View>
+      ))}
+      {page.image && <Image
+        source={{ uri: "https://www.health-hera.com/marketing/product/" + filename }}
         accessibilityLabel={page.eyebrow + " · Datos de demostración"}
         style={{ width: "100%", aspectRatio: isDirectory ? 1440 / 526 : 1.6, borderRadius: 12 }}
         resizeMode="contain"
-      />
+      />}
       <Button onPress={() => navigation.navigate("ProfessionalShowcase")}>
         Ver HERA por dentro
       </Button>

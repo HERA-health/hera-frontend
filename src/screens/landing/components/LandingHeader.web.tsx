@@ -4,7 +4,7 @@ import { Asset } from "expo-asset";
 import { useNavigation } from "@react-navigation/native";
 import { useTheme } from "../../../contexts/ThemeContext";
 import type { AppNavigationProp } from "../../../constants/types";
-import { professionalHeaderLinks } from "../../../constants/professionalNavigation";
+import { navigateProfessionalAnchor, patientProfessionalLinks } from "../../../constants/professionalNavigation";
 import { publicBarCss, publicBarHtml } from "../../../seo/publicBar";
 import {
   LandingHeader as BaseHeader,
@@ -85,6 +85,13 @@ function MarketingHeader(props: LandingHeaderProps) {
     const pointer = (e: PointerEvent) => {
       if (!(e.target instanceof Node) || !node.contains(e.target)) close();
     };
+    // Close the sheet when Tab moves past it, keeping nested mobile groups usable.
+    const focus = (e: FocusEvent) => {
+      const target = e.target;
+      node.querySelectorAll<HTMLDetailsElement>(".sitebar-group[open], .sitebar-mobile[open]").forEach(menu => {
+        if (target instanceof Node && !menu.contains(target)) menu.open = false;
+      });
+    };
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const open = Array.from(
@@ -97,11 +104,13 @@ function MarketingHeader(props: LandingHeaderProps) {
         open.querySelector("summary")?.focus();
       }
     };
+    document.addEventListener("focusin", focus);
     document.addEventListener("pointerdown", pointer);
     document.addEventListener("keydown", escape);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(focusFrame);
+      document.removeEventListener("focusin", focus);
       document.removeEventListener("pointerdown", pointer);
       document.removeEventListener("keydown", escape);
     };
@@ -124,18 +133,27 @@ function MarketingHeader(props: LandingHeaderProps) {
     const anchor = event.target.closest("a");
     if (!anchor) return;
     const href = anchor.getAttribute("href");
-    const professional = professionalHeaderLinks.find(
+    const professional = patientProfessionalLinks.find(
       (item) => item.href === href,
     );
     const configured = props.navigationItems?.find(
       (item) => item.href === href,
     );
-    function go(action: () => void) {
-      event.preventDefault();
+    function closeMenu() {
       host.current
         ?.querySelectorAll("details[open]")
         .forEach((el) => el.removeAttribute("open"));
+    }
+    function go(action: () => void) {
+      event.preventDefault();
+      closeMenu();
       action();
+    }
+    if (pro && href && anchor.hash) {
+      closeMenu();
+      if (anchor.pathname !== window.location.pathname && navigateProfessionalAnchor(nav, href))
+        event.preventDefault();
+      return;
     }
     if (configured) go(configured.onPress);
     else if (professional)

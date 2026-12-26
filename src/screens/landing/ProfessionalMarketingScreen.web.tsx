@@ -1,3 +1,4 @@
+import { navigateProfessionalAnchor } from "../../constants/professionalNavigation";
 import { getSubscriptionCatalog } from "../../services/subscriptionService";
 import { catalogOffer, publicOfferSchema, type PublicOffer } from "../../seo/subscriptionCatalog";
 import { takePublicBootstrap } from "../../seo/publicData";
@@ -16,6 +17,7 @@ import { useWebPageMetadata } from "../../hooks/useWebPageMetadata";
 import {
   professionalPages,
   marketingCaptures,
+  professionalRoutePages,
   type MarketingCapture,
   type ProfessionalPageId,
 } from "../../seo/professionalContent";
@@ -35,20 +37,14 @@ import {
 } from "../../seo/publicNavigation";
 import { usePublicHtmlReady } from "../../seo/usePublicHtmlReady";
 
-export const professionalRoutePages = {
-  ProfessionalSoftware: "software",
-  ProfessionalDirectory: "directory",
-  ProfessionalAgenda: "agenda",
-  ProfessionalPatients: "patients",
-  ProfessionalBillingInfo: "billing",
-} as const;
-
 /** The exported document and React mount share this markup, including breakpoints. */
 export function PublicMarketingDocument({
   html,
+  section,
   initialStep,
 }: {
   html: string;
+  section?: string;
   initialStep?: MarketingCapture;
 }): React.ReactElement {
   const { theme, isDark } = useTheme();
@@ -140,23 +136,10 @@ export function PublicMarketingDocument({
       }
     };
     selectStep();
-    // React Navigation serializes the incoming selection as a query. Keep the
-    // public hash URL so reloads select the same panel even before JS starts.
-    const frame = requestAnimationFrame(() => {
-      const url = new URL(window.location.href);
-      if (initialStep && steps.some(step => step.id === `tour-${initialStep}`) &&
-          url.pathname === "/profesionales/recorrido" && url.searchParams.has("vista")) {
-        url.searchParams.delete("vista");
-        if (!url.hash) url.hash = `tour-${initialStep}`;
-        window.history.replaceState(window.history.state, "", url);
-        selectStep();
-      }
-    });
     page.addEventListener("click", navigateStep);
     window.addEventListener("hashchange", selectStep);
     window.addEventListener("popstate", selectStep);
     return () => {
-      cancelAnimationFrame(frame);
       page.removeEventListener("click", navigateStep);
       window.removeEventListener("hashchange", selectStep);
       window.removeEventListener("popstate", selectStep);
@@ -168,6 +151,23 @@ export function PublicMarketingDocument({
     else navigation.dispatch(CommonActions.navigate(navigation.getState().routeNames[0]));
   };
   usePublicHtmlReady(true, container);
+  useLayoutEffect(() => {
+    const id = initialStep ? `tour-${initialStep}` : section;
+    if (!id) return;
+    const frame = requestAnimationFrame(() => {
+      if (!navigation.isFocused()) return;
+      const url = new URL(window.location.href);
+      // Back/Forward may restore a screen selected later within this tour.
+      const target = Array.from(container.current?.querySelectorAll<HTMLElement>(".pro-section[id], .pro-tour-step") ?? [])
+        .find(element => element.id === (url.hash.slice(1) || id));
+      if (!target) return;
+      url.searchParams.delete("vista");
+      url.hash = target.id;
+      window.history.replaceState(window.history.state, "", url);
+      target.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [navigation, section, initialStep]);
   useLayoutEffect(() => {
     document.documentElement.dataset.heraTheme = isDark ? "dark" : "light";
   }, [isDark]);
@@ -214,10 +214,8 @@ export function PublicMarketingDocument({
             navigation.navigate("PublicSpecialists");
             return;
           }
-          const tourStep = marketingCaptures.find((shot) => href === `/profesionales/recorrido#tour-${shot.id}`);
-          if (tourStep) {
+          if (href && target.hash && navigateProfessionalAnchor(navigation, href)) {
             event.preventDefault();
-            navigation.navigate("ProfessionalShowcase", { vista: tourStep.id });
             return;
           }
           const destination = professionalHeaderLinks.find(item => item.href === href);
@@ -237,6 +235,12 @@ export function PublicMarketingDocument({
             image.current.alt = `${capture?.label ?? "Directorio de psicólogos"} — HERA con datos de demostración`;
             setFullImageUrl(url);
             dialog.current.showModal();
+            const zoom = image.current.parentElement;
+            if (zoom) {
+              // The assistant opens in the middle of the dashboard.
+              const left = capture?.id === "assistant" ? (zoom.scrollWidth - zoom.clientWidth) / 2 : 0;
+              zoom.scrollTo(left, 0);
+            }
           }
         }}
       >
@@ -270,7 +274,12 @@ export function PublicMarketingDocument({
           >
             Cerrar imagen
           </button>
-          <img ref={image} alt="" />
+          {fullImageUrl && !fullImageUrl.includes("/directory-mobile-") && (
+            <span className="pro-pan-hint">Desliza para recorrer la captura.</span>
+          )}
+          <div className="pro-zoom" tabIndex={0} role="region" aria-label="Detalle de la captura">
+            <img ref={image} alt="" />
+          </div>
           <p>
             Aplicación HERA · Datos de demostración ·{" "}
             {fullImageUrl && <a href={fullImageUrl} target="_blank" rel="noopener">
@@ -301,7 +310,7 @@ export function ProfessionalMarketingScreen(): React.ReactElement {
     Asset.fromModule(require("../../../assets/landing/psychologist-portrait-480.webp")).uri,
     !isAuthenticated,
   ), [id, isAuthenticated]);
-  return <PublicMarketingDocument html={html} />;
+  return <PublicMarketingDocument html={html} section={route.params?.vista} />;
 }
 export function ProfessionalShowcaseScreen(): React.ReactElement {
   useWebPageMetadata({ ...tourMetadata, indexable: true, structuredWebPage: true });

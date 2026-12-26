@@ -7,6 +7,9 @@ export const PROFESSIONAL_SHOWCASE_STEP_IDS = [
   'billing',
   'availability',
   'statistics',
+  'reviews',
+  'assistant',
+  'network',
 ] as const;
 
 export type ProfessionalShowcaseStepId =

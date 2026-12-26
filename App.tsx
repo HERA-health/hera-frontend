@@ -1,3 +1,4 @@
+import { professionalHeaderLinks } from './src/constants/professionalNavigation';
 import { publicDocumentTitle } from './src/seo/publicDocumentTitle';
 import { QuestionnaireDraftProvider } from './src/contexts/QuestionnaireDraftContext';
 import { ExternalCalendarResultNotice } from './src/components/scheduling/ExternalCalendarResultNotice';
@@ -15,7 +16,7 @@ import { captureReferralUrl } from './src/services/pendingReferralIntent';
 import React, { useEffect } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { cleanupClinicalPreviews } from './src/services/clinicalPreviewCache';
-import { NavigationContainer, LinkingOptions, type PathConfig } from '@react-navigation/native';
+import { getPathFromState, NavigationContainer, LinkingOptions, type PathConfig } from '@react-navigation/native';
 import * as Linking from 'expo-linking';
 import { captureCalendarUrl } from './src/services/googleCalendarIntent';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -62,6 +63,16 @@ const profileEditorPages = {
 
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: [prefix, 'hera://'],
+  getPathFromState(state, options) {
+    const path = getPathFromState(state, options);
+    // Browser history compares pathname + search, without the fragment. Keep
+    // the in-page selection in state so Back/Forward can restore the same view.
+    if (Platform.OS === 'web' && /\?vista=[^&]+$/.test(path)) {
+      const pathname = path.split('?')[0];
+      if (professionalHeaderLinks.some(link => link.href === pathname)) return pathname;
+    }
+    return path;
+  },
   getInitialURL: async () => captureCalendarUrl(captureReferralUrl(captureClinicalPinResetUrl(await Linking.getInitialURL()))),
   subscribe: (listener) => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
@@ -196,6 +207,10 @@ export const linking: LinkingOptions<RootStackParamList> = {
       PsychologyTopic: 'psicologos/:topic',
       Specialists: { path: 'paciente/especialistas', alias: ['Specialists'] },
       SpecialistsDirectory: 'paciente/especialistas/directorio',
+      ProfessionalFeatures: 'funcionalidades',
+      ProfessionalReviews: 'resenas-para-psicologos',
+      ProfessionalAssistantInfo: 'ia-para-psicologos',
+      ProfessionalReferralsInfo: 'derivaciones-entre-psicologos',
       ProfessionalShowcase: 'profesionales/recorrido',
       ProfessionalSoftware: 'software-para-psicologos',
       ProfessionalDirectory: 'perfil-en-el-directorio-para-psicologos',

@@ -1,18 +1,24 @@
-export type ProfessionalPageId = "software" | "directory" | "agenda" | "patients" | "billing";
-export type MarketingCapture =
-  | "home"
-  | "agenda"
-  | "patients"
-  | "record"
-  | "documents"
-  | "billing"
-  | "availability"
-  | "statistics";
+import type { ProfessionalShowcaseStepId } from "../constants/professionalShowcase";
+
+export const professionalRoutePages = {
+  ProfessionalSoftware: "software",
+  ProfessionalDirectory: "directory",
+  ProfessionalAgenda: "agenda",
+  ProfessionalPatients: "patients",
+  ProfessionalBillingInfo: "billing",
+  ProfessionalFeatures: "features",
+  ProfessionalReviews: "reviews",
+  ProfessionalAssistantInfo: "assistant",
+  ProfessionalReferralsInfo: "network",
+} as const;
+export type ProfessionalPageId = (typeof professionalRoutePages)[keyof typeof professionalRoutePages];
+export type MarketingCapture = ProfessionalShowcaseStepId;
 export interface ProfessionalSection {
   eyebrow: string;
   title: string;
   text: string;
   points: readonly string[];
+  anchor?: string;
   image?: MarketingCapture;
   link?: { href: string; label: string };
 }
@@ -23,7 +29,7 @@ export interface ProfessionalPage {
   heading: string;
   eyebrow: string;
   intro: string;
-  image: MarketingCapture | "directory";
+  image?: MarketingCapture | "directory";
   sections: readonly ProfessionalSection[];
   faqs: readonly { question: string; answer: string }[];
 }
@@ -32,11 +38,11 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
     path: "/software-para-psicologos",
     title: "Software para psicólogos: gestión de consultas · HERA",
     description:
-      "Crea gratis tu perfil profesional en HERA. Descubre el directorio y el software para psicólogos con agenda, historia clínica y facturación.",
+      "Explora el software para psicólogos de HERA sin registrarte. Descubre la agenda, la historia clínica, la facturación, las reseñas y las derivaciones.",
     heading: "Publica tu perfil y gestiona tu consulta desde HERA.",
     eyebrow: "Software para psicólogos",
     intro:
-      "Recibe reservas del directorio y lleva al día tu agenda, tus historias clínicas y tus facturas.",
+      "Recibe reservas, organiza tus sesiones y colabora con otros profesionales. Explora HERA sin registrarte.",
     image: "home",
     sections: [
       {
@@ -84,6 +90,30 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
           label: "Explorar la facturación",
         },
       },
+      {
+        eyebrow: "Reseñas",
+        title: "Reúne tus valoraciones en un solo perfil",
+        text: "Muestra las opiniones recibidas en HERA junto a la puntuación y el número de valoraciones que declares de otras plataformas.",
+        points: [],
+        image: "reviews",
+        link: { href: "/resenas-para-psicologos", label: "Descubrir las reseñas" },
+      },
+      {
+        eyebrow: "Asistente HERA",
+        title: "Resuelve dudas sin salir de tu consulta",
+        text: "Con el asistente activado, consulta las guías desde el panel. La ayuda para redactar notas se habilita por separado en las fichas individuales.",
+        points: [],
+        image: "assistant",
+        link: { href: "/ia-para-psicologos", label: "Ver cómo funciona la IA" },
+      },
+      {
+        eyebrow: "Colaboraciones",
+        title: "Trabaja con tu red de profesionales",
+        text: "Revisa las condiciones que has acordado con cada colaborador. Sigue las propuestas de derivación y consulta el reparto de las sesiones de cada periodo.",
+        points: [],
+        image: "network",
+        link: { href: "/derivaciones-entre-psicologos", label: "Explorar las derivaciones" },
+      },
     ],
     faqs: [
       {
@@ -108,6 +138,100 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
       },
     ],
   },
+  features: {
+    path: "/funcionalidades",
+    title: "Funcionalidades de HERA para psicólogos",
+    description: "Explora el directorio, las reseñas, la agenda, las notas con IA, la facturación y las derivaciones de HERA. Consulta los requisitos de cada herramienta.",
+    eyebrow: "Funcionalidades",
+    heading: "Todo lo que puedes hacer con HERA",
+    intro: "Elige una herramienta para ver cómo funciona, con ejemplos de una consulta ficticia y sin registrarte.",
+    sections: [],
+    faqs: [
+      { question: "¿Qué significa «Con requisitos»?", answer: "El acceso puede depender de la configuración de tu cuenta, de los permisos clínicos o de una conexión externa. En cada página te explicamos qué necesitas." },
+      { question: "¿Necesito un acuerdo para colaborar?", answer: "Puedes proponer condiciones a otro profesional. Para derivar o revisar liquidaciones hace falta un acuerdo entre ambos y cumplir los requisitos de la colaboración." },
+      { question: "¿Cómo compruebo qué incluye cada plan?", answer: "En Planes y precios puedes consultar las prestaciones, la cuota y las condiciones vigentes del directorio y de cada suscripción." },
+    ],
+  },
+  reviews: {
+    path: "/resenas-para-psicologos",
+    title: "Reseñas y valoraciones para psicólogos · HERA",
+    description: "Reúne las reseñas de HERA y las valoraciones de Google, Doctoralia y otras plataformas en tu perfil profesional. Descubre cómo se muestra cada fuente.",
+    eyebrow: "Reseñas para psicólogos",
+    heading: "Tus valoraciones, en un mismo perfil.",
+    intro: "Lee las opiniones que recibes en HERA y enlaza tus perfiles de otras plataformas. Prueba a añadir Google al ejemplo de Elena y observa cómo cambia la media.",
+    image: "reviews",
+    sections: [
+      {
+        eyebrow: "Opiniones recibidas",
+        title: "Lee lo que comparten tus pacientes",
+        text: "Después de una sesión, el paciente puede compartir su experiencia en HERA. Encontrarás esas opiniones en la sección Reseñas de tu perfil.",
+        points: ["Consulta la puntuación y el comentario.", "Elige si quieres mostrar tus valoraciones en la ficha pública."],
+        image: "reviews",
+        link: { href: "/perfil-en-el-directorio-para-psicologos", label: "Así se ve tu perfil" },
+      },
+    ],
+    faqs: [
+      { question: "¿Se actualizan automáticamente las reseñas de Google?", answer: "Tú pegas el enlace público e indicas la puntuación y el número de valoraciones. Puedes actualizar esas cifras desde tu perfil. Los comentarios externos se consultan en la plataforma de origen." },
+      { question: "¿Qué otras plataformas puedo añadir?", answer: "Además de Google, puedes enlazar Doctoralia, MundoPsicologos y hasta tres plataformas personalizadas." },
+      { question: "¿Cómo se calcula la valoración conjunta?", answer: "Cada fuente pesa según su número de valoraciones. En el ejemplo, tres opiniones de 5 estrellas y doce valoraciones con una media de 4,8 dan una media de 4,84. El perfil la muestra con un decimal, 4,8 sobre 5." },
+      { question: "¿Qué pasa si quito una plataforma?", answer: "Su enlace y sus valoraciones dejan de formar parte de tu perfil. Conservas las opiniones que has recibido en HERA." },
+    ],
+  },
+  assistant: {
+    path: "/ia-para-psicologos",
+    title: "IA para psicólogos y notas clínicas · Asistente HERA",
+    description: "Descubre cómo organizar tus apuntes, mejorar su redacción y revisar borradores de notas clínicas con IA. El Asistente HERA también te orienta en el panel.",
+    eyebrow: "IA para psicólogos",
+    heading: "De tus apuntes a un borrador que tú revisas.",
+    intro: "En las fichas individuales con IA habilitada, el Asistente HERA puede organizar tus apuntes, mejorar la redacción o corregir la ortografía. Tú decides qué aplicar y cuándo guardar.",
+    image: "assistant",
+    sections: [
+      {
+        eyebrow: "Ayuda en el panel",
+        title: "¿Cómo bloqueo unos días de vacaciones?",
+        text: "Pregunta al Asistente HERA por una tarea del panel. Para cambiar el horario de una semana, por ejemplo, te orienta hasta las excepciones de disponibilidad.",
+        points: ["La ayuda se basa en las guías de HERA.", "Tú haces los cambios. Evita incluir datos de pacientes en el chat."],
+        image: "assistant",
+        link: { href: "/profesionales/recorrido#tour-availability", label: "Explorar la disponibilidad" },
+      },
+    ],
+    faqs: [
+      { question: "¿En qué fichas puedo usar la IA?", answer: "La ayuda del panel y la edición de notas son opcionales y se habilitan por separado. Los borradores requieren una ficha individual habilitada, con el área clínica desbloqueada y permiso para editar la nota." },
+      { question: "¿Qué se envía al pedir un borrador?", answer: "Al solicitarlo, HERA envía a OpenAI el texto de esa nota y las instrucciones de edición. Evita datos que identifiquen al paciente. Puedes seguir escribiendo y guardar manualmente." },
+      { question: "¿La IA guarda la nota o toma decisiones clínicas?", answer: "El borrador puede contener errores. Puedes modificarlo o descartarlo, y la nota solo cambia cuando tú la guardas. El asistente no diagnostica ni decide el tratamiento." },
+    ],
+  },
+  network: {
+    path: "/derivaciones-entre-psicologos",
+    title: "Derivaciones y colaboraciones entre psicólogos · HERA",
+    description: "Organiza tu red profesional en HERA. Revisa acuerdos de colaboración, sigue las derivaciones y consulta el reparto de sesiones entre profesionales.",
+    eyebrow: "Derivaciones entre psicólogos",
+    heading: "Sigue cada derivación junto a tu red.",
+    image: "network",
+    intro: "Acuerda cómo trabajar con otro profesional y consulta quién tiene que responder a cada propuesta. Compara los pasos según la procedencia del paciente.",
+    sections: [
+      {
+        eyebrow: "Colaboraciones",
+        title: "Acordad las condiciones antes de empezar",
+        text: "Invita a un profesional por correo. Ambos podéis revisar la vigencia, las modalidades y el reparto antes de confirmar la misma versión del acuerdo.",
+        points: ["La colaboración privada depende de la profesión y el territorio.", "Para una nueva derivación necesitas un acuerdo vigente con el destinatario."],
+        image: "network",
+      },
+      {
+        anchor: "liquidaciones",
+        eyebrow: "Liquidaciones",
+        title: "Revisa las sesiones de cada periodo",
+        text: "En la ficha del colaborador puedes consultar el desglose y revisar el reparto acordado. La comisión del directorio se consulta por separado.",
+        points: ["Acepta el periodo o indica qué debe corregirse según tu papel en el acuerdo.", "Registrar una transferencia y confirmar que se ha recibido son pasos distintos."],
+        link: { href: "/facturacion-para-psicologos", label: "Ver la facturación de tu consulta" },
+      },
+    ],
+    faqs: [
+      { question: "¿Qué autorización hace falta?", answer: "En una derivación del directorio el paciente revisa la propuesta y decide si la autoriza. Con un paciente propio debes confirmar la mayoría de edad y que ya tienes registrada la autorización para compartir la información." },
+      { question: "¿Se transfiere automáticamente la historia clínica?", answer: "La aceptación no copia la historia clínica, no crea una cita y no sustituye al consentimiento para el tratamiento. Revisa siempre qué información incluye tu propuesta." },
+      { question: "¿A quién se dirige la colaboración económica?", answer: "Pueden participar profesionales independientes que cumplan los requisitos de actividad privada en España y atiendan a personas adultas. Queda excluida la intervención como médico o psiquiatra." },
+    ],
+  },
   directory: {
     path: "/perfil-en-el-directorio-para-psicologos",
     title: "Publica tu perfil en el directorio de psicólogos · HERA",
@@ -116,7 +240,14 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
     eyebrow: "Directorio para psicólogos",
     intro: "Muestra a quién acompañas, cómo trabajas y cuánto cuesta una sesión. Crear tu perfil profesional es gratis.",
     image: "directory",
-    sections: [],
+    sections: [{
+      eyebrow: "Reseñas",
+      title: "Muestra de dónde vienen tus valoraciones",
+      text: "Añade las cifras de Google y otras plataformas junto a tus opiniones de HERA. Desde tu perfil puedes ver el total y actualizar las cifras de cada plataforma.",
+      points: [],
+      image: "reviews",
+      link: { href: "/resenas-para-psicologos", label: "Ver cómo añadir valoraciones" },
+    }],
     faqs: [
       { question: "¿Cuándo se publica mi perfil?", answer: "Para aparecer en el directorio, HERA verifica tu acreditación profesional y tú aceptas las condiciones de publicación." },
       { question: "¿Necesito una suscripción?", answer: "Puedes crear tu perfil sin contratar una suscripción. Consulta en Planes y condiciones cómo funciona el directorio cuando atiendes a un paciente que llega por HERA." },
@@ -134,13 +265,14 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
     image: "agenda",
     sections: [
       {
+        anchor: "reservas",
         eyebrow: "Disponibilidad",
         title: "Decide qué horas ofreces para reservar",
         text: "Define tus horarios y organiza los servicios que ofreces. Mantén separados los huecos disponibles y las citas que ya forman parte de tu agenda.",
         points: [
-          "Horarios de atención y disponibilidad.",
-          "Servicios con modalidad y duración.",
-          "Organización de sesiones desde el calendario.",
+          "Comparte tu perfil para que el paciente elija servicio y horario.",
+          "Consulta si la reserva está confirmada o necesita tu aceptación.",
+          "Configura recordatorios por correo y, si está habilitado, conecta Google Calendar para usar Google Meet.",
         ],
         image: "availability",
       },
@@ -195,6 +327,14 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
         image: "record",
       },
       {
+        eyebrow: "Asistente HERA",
+        title: "Consulta las guías y revisa tus notas",
+        text: "Con la ayuda del panel activada, puedes consultar las guías desde la barra superior. Para trabajar con tus apuntes, abre el editor de notas de una ficha habilitada y revisa el borrador antes de guardar.",
+        points: [],
+        image: "assistant",
+        link: { href: "/ia-para-psicologos", label: "Conocer el Asistente HERA" },
+      },
+      {
         eyebrow: "Documentos con contexto",
         title: "Lo que acompaña al proceso, donde lo necesitas",
         text: "Mantén los documentos junto a la relación de atención. Consulta su clasificación y el estado de autorización para trabajar con la información clínica.",
@@ -246,16 +386,17 @@ export const professionalPages: Record<ProfessionalPageId, ProfessionalPage> = {
         image: "billing",
       },
       {
-        eyebrow: "Una consulta conectada",
-        title: "Menos saltos entre tareas",
-        text: "Agenda, pacientes y facturación comparten el contexto de tu trabajo. Empieza en una sesión y continúa con su gestión desde el mismo espacio.",
+        anchor: "bonos",
+        eyebrow: "Servicios y bonos",
+        title: "De la tarifa de una sesión a su factura",
+        text: "Define el precio de cada servicio, comprueba los bonos de un paciente desde su ficha y revisa los conceptos de la factura antes de emitirla.",
         points: [
-          "Servicios y sesiones organizados.",
-          "Datos del paciente disponibles para la gestión.",
+          "Distingue los borradores de las facturas emitidas.",
+          "Compara sesiones y cobros por periodo en Estadísticas.",
         ],
         link: {
-          href: "/software-para-psicologos",
-          label: "Ver todo lo que incluye HERA",
+          href: "/profesionales/recorrido#tour-statistics",
+          label: "Explorar las estadísticas",
         },
       },
     ],
@@ -350,5 +491,29 @@ export const marketingCaptures: readonly {
     detail: "Revisa las sesiones completadas y los cobros registrados en el periodo que elijas. Así puedes comparar la actividad clínica con los ingresos de ese mismo periodo.",
     relatedPage: "billing",
     text: "Consulta cuántas sesiones has atendido y cómo evoluciona tu actividad.",
+  },
+  {
+    id: "reviews",
+    label: "Reseñas",
+    heading: "Consulta tus valoraciones y su origen",
+    detail: "En Editar perfil puedes leer las opiniones de tus pacientes y ver la puntuación conjunta. Añade el enlace, la nota y el número de valoraciones de cada plataforma externa.",
+    relatedPage: "reviews",
+    text: "Revisa las opiniones de HERA y las cifras que has añadido de otras plataformas.",
+  },
+  {
+    id: "assistant",
+    label: "Asistente HERA",
+    heading: "Pregunta cómo bloquear unos días de vacaciones",
+    detail: "Si tienes activada la ayuda del panel, abre el asistente desde la barra superior. Te indica dónde añadir una excepción y te ofrece un enlace directo a Disponibilidad.",
+    relatedPage: "assistant",
+    text: "Pregunta al asistente cómo configurar tu consulta.",
+  },
+  {
+    id: "network",
+    label: "Colaboraciones",
+    heading: "Consulta tu red de colaboradores",
+    detail: "En Colaboradores puedes ver con quién trabajas y en qué sentido podéis derivar. Abre la ficha de cada profesional para revisar las condiciones del acuerdo.",
+    relatedPage: "network",
+    text: "Consulta tu red y los acuerdos entre profesionales.",
   },
 ];

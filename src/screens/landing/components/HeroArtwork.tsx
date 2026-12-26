@@ -167,14 +167,15 @@ export function HeroArtwork({
             </View>
             <AnimatedPressable
               onPress={onExploreProfessionals}
-              accessibilityRole="button"
+              href={Platform.OS === 'web' ? '/software-para-psicologos' : undefined}
+              accessibilityRole="link"
               accessibilityLabel="Conocer las herramientas"
               hoverLift={false}
               pressScale={1}
               style={[styles.toolsLink, { borderTopColor: theme.borderLight }]}
             >
               <Text style={[styles.toolsLinkText, { color: theme.link, fontFamily: theme.fontSansBold }]}>Conocer las herramientas</Text>
-              <Ionicons name="arrow-down" size={14} color={theme.link} />
+              <Ionicons name="arrow-forward" size={14} color={theme.link} />
             </AnimatedPressable>
           </View>
         </View>

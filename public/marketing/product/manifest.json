@@ -13,6 +13,9 @@
     "billing",
     "availability",
     "statistics",
+    "reviews",
+    "assistant",
+    "network",
     "clinic-agenda",
     "clinic-team",
     "clinic-services",
@@ -38,6 +41,26 @@
       "file": "agenda-light-960.webp",
       "bytes": 29356,
       "sha256": "01faccdd689bca836ddc56b1fce0720589f9ac693d6459deaf5ec5d52e1ca408"
+    },
+    {
+      "file": "assistant-dark-1600.webp",
+      "bytes": 61280,
+      "sha256": "ddff88c1d53014713b72330bc6629cc5419978607eed27e2f799fc5b6e070c81"
+    },
+    {
+      "file": "assistant-dark-960.webp",
+      "bytes": 30328,
+      "sha256": "e039912c8aa4f9860744334841ac6ea12abdf5b6248a1bc3176e2a6c46e5f12d"
+    },
+    {
+      "file": "assistant-light-1600.webp",
+      "bytes": 63828,
+      "sha256": "6ef2d13e32a5ec5ca8f694c24880c77dfd1361464bee4ae705a73e241571b8a3"
+    },
+    {
+      "file": "assistant-light-960.webp",
+      "bytes": 30058,
+      "sha256": "61dc32b8b9edd4af0631d02673e74704cb90823daf54681a269d5a791f9446ea"
     },
     {
       "file": "availability-dark-1600.webp",
@@ -240,6 +263,26 @@
       "sha256": "12a26469726701f9a37280281c446577443f8ba18a14dab85537fa79fcc02ebb"
     },
     {
+      "file": "network-dark-1600.webp",
+      "bytes": 91854,
+      "sha256": "8a5e0a2e362c302e2d34a60b3457cf8e4ee3953d1f274e6e516c97873a9e2ee9"
+    },
+    {
+      "file": "network-dark-960.webp",
+      "bytes": 45662,
+      "sha256": "69796b93ed2060fedcb3f97575a4180d9b45f58759926a09f78567354f0cad09"
+    },
+    {
+      "file": "network-light-1600.webp",
+      "bytes": 90372,
+      "sha256": "26516efe17fcf5a41c1fa9a9124efed6db9465af2e151c023c59115ce6ddb546"
+    },
+    {
+      "file": "network-light-960.webp",
+      "bytes": 43338,
+      "sha256": "d34842153ab2139c6d59852cd8b2a2fd76832d3ee1b0270fe1cd4a1332ee2929"
+    },
+    {
       "file": "next-appointment-dark.webp",
       "bytes": 8422,
       "sha256": "6ed5d84945633be848d78566711b7f2babf16f38a03592fb85141eba75968a6a"
@@ -308,6 +351,26 @@
       "file": "record-light-960.webp",
       "bytes": 54014,
       "sha256": "9a9aa1429ee7507f6f1693622bb8f603bc8ba99ae99016d19a24d21f2226f083"
+    },
+    {
+      "file": "reviews-dark-1600.webp",
+      "bytes": 72216,
+      "sha256": "c91077ef252db7f82e814b1669885b6b2ac48100c9fa6d6139d4ef7f90941738"
+    },
+    {
+      "file": "reviews-dark-960.webp",
+      "bytes": 36398,
+      "sha256": "3a1a19a3f384e9b0abb402dd8f5d223ce6b856a3249a03ea8dc5c50780329560"
+    },
+    {
+      "file": "reviews-light-1600.webp",
+      "bytes": 70644,
+      "sha256": "0f3a28b691a8713ff8d1dc87704315d591ed552a3471eb10f2080e641fed9522"
+    },
+    {
+      "file": "reviews-light-960.webp",
+      "bytes": 35070,
+      "sha256": "51858db099029c5fc7d88f87d9c416250d44e501782f986e2939430eb33cf417"
     },
     {
       "file": "statistics-dark-1600.webp",

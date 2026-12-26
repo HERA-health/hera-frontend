@@ -1,7 +1,7 @@
-import { professionalHeaderLinks } from '../constants/professionalNavigation';
+import { patientProfessionalLinks } from '../constants/professionalNavigation';
 
 export const professionalMenuLabel = 'Para profesionales';
-export const professionalMenuLinks = professionalHeaderLinks.map(item => ({
+export const professionalMenuLinks = patientProfessionalLinks.map(item => ({
   ...item, label: item.route === 'ProfessionalSoftware' ? 'Software para psicólogos' : item.label,
 }));
 

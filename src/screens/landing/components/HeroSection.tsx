@@ -115,6 +115,12 @@ export function HeroSection({
                   <Text accessibilityRole="header" aria-level={2} style={[styles.doorTitle, shortDesktop && styles.doorTitleShort, { color: theme.textPrimary, fontFamily: theme.fontDisplay }]}>{door.title}</Text>
                 </View>
                 <Text style={[styles.doorDescription, shortDesktop && styles.doorDescriptionShort, isDesktop && width < 1200 && styles.doorDescriptionNarrow, { color: theme.textPrimary, fontFamily: theme.fontSans }]}>{door.description}</Text>
+                {index === 1 && !isDesktop && (
+                  <AnimatedPressable onPress={onExploreProfessionals} href={Platform.OS === 'web' ? '/software-para-psicologos' : undefined} accessibilityRole="link" accessibilityLabel="Conocer las herramientas" hoverLift={false} pressScale={1} style={styles.learnMore}>
+                    <Text style={[styles.learnMoreText, { color: theme.link, fontFamily: theme.fontSansBold }]}>Conocer las herramientas</Text>
+                    <Ionicons name="arrow-forward" size={16} color={theme.link} />
+                  </AnimatedPressable>
+                )}
                 <AnimatedPressable onPress={door.onPress} href={Platform.OS === 'web' && index === 0 ? '/especialistas' : undefined} accessibilityRole={index === 0 ? 'link' : 'button'} accessibilityLabel={door.label} hoverLift={false} pressScale={1} style={[styles.action, compactDesktop && styles.actionCompactDesktop, shortDesktop && styles.actionShort, { backgroundColor: index === 0 ? door.accent : theme.bgCard, borderColor: theme.borderStrong, borderWidth: index === 0 ? 0 : 1 }]}>
                   <Text style={[styles.actionText, shortDesktop && styles.actionTextShort, { color: index === 0 ? theme.actionPrimaryText : theme.primary, fontFamily: theme.fontSansBold }]}>{door.label}</Text>
                   <Ionicons name="arrow-forward" size={18} color={index === 0 ? theme.actionPrimaryText : theme.primary} />
@@ -142,12 +148,6 @@ export function HeroSection({
                       </View>
                     ))}
                   </View>
-                )}
-                {index === 1 && !isDesktop && (
-                  <AnimatedPressable onPress={onExploreProfessionals} accessibilityRole="button" accessibilityLabel="Conocer las herramientas" hoverLift={false} pressScale={1} style={[styles.learnMore, shortDesktop && styles.learnMoreShort]}>
-                    <Text style={[styles.learnMoreText, { color: theme.link, fontFamily: theme.fontSansBold }]}>Conocer las herramientas</Text>
-                    <Ionicons name="arrow-down" size={14} color={theme.link} />
-                  </AnimatedPressable>
                 )}
               </View>
             ))}
@@ -249,9 +249,8 @@ const styles = StyleSheet.create({
   benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   benefitText: { fontSize: 13, lineHeight: 19, flexShrink: 1 },
   compactBenefits: { fontSize: 13, lineHeight: 19, marginTop: 12 },
-  learnMore: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: -10, marginTop: 4 },
-  learnMoreShort: { marginTop: 2, marginBottom: -6 },
-  learnMoreText: { fontSize: 13, lineHeight: 18, flexShrink: 1, textAlign: 'center' },
+  learnMore: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4 },
+  learnMoreText: { fontSize: 15, lineHeight: 18, flexShrink: 1, textAlign: 'center' },
   proofs: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 22 },
   proofsShort: { marginTop: 16 },
   proofsMobile: { marginTop: 0, gap: 14, justifyContent: 'center' },

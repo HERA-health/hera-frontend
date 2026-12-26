@@ -33,8 +33,8 @@ export const professionalContactCss = `
 .pro-contact-action:disabled { opacity:.65; cursor:wait }
 .pro-contact-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 @media(max-width:600px) {
-  .pro-contact-trigger { right:max(10px,env(safe-area-inset-right)); bottom:calc(10px + env(safe-area-inset-bottom)); padding:4px 12px 4px 4px; gap:7px }
-  .pro-contact-trigger small { display:none }
+  .pro-contact-trigger { right:max(10px,env(safe-area-inset-right)); bottom:calc(10px + env(safe-area-inset-bottom)); padding:4px }
+  .pro-contact-trigger span+span { display:none }
   .pro-contact-dialog { inset:auto max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); margin-inline:auto; width:auto; max-width:440px; max-height:calc(100dvh - 16px - env(safe-area-inset-bottom)) }
   .pro-contact-panel { padding:18px }
   .pro-contact .pro-contact-heading h2 { font-size:27px }

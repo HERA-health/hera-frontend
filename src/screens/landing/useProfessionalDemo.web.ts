@@ -34,7 +34,7 @@ export function useProfessionalDemo(
       });
       if (title)
         title.textContent =
-          view === "profile" ? "Perfil profesional" : "Agenda de consulta";
+          view === "profile" ? "Perfil profesional" : view === "reviews" ? "Valoraciones" : "Agenda de consulta";
     }
     function schedule() {
       window.clearInterval(timer);
@@ -47,7 +47,11 @@ export function useProfessionalDemo(
       );
       if (visible && !paused && !motion.matches && !document.hidden)
         timer = window.setInterval(
-          () => select(selected === "profile" ? "agenda" : "profile"),
+          () => {
+            const index = Array.from(views).findIndex(view => view.dataset.view === selected);
+            const next = views[(index + 1) % views.length]?.dataset.view;
+            if (next) select(next);
+          },
           6000,
         );
     }

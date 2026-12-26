@@ -1,3 +1,5 @@
+import { featureList } from "./publicBar";
+import { previewSwitch, professionalExample, referralExample, reviewExample } from "./professionalExamples";
 import { professionalSceneCss } from "./professionalSceneStyles";
 import type { PublicOffer } from "./subscriptionCatalog";
 import { landingIcons } from "./landingIcons";
@@ -239,6 +241,10 @@ export const professionalRegisterHref = "/register?userType=PROFESSIONAL";
 const primaryLink = (guest: boolean, className = "pub-button") =>
   `<a class="${className}" href="${guest ? professionalRegisterHref : "/planes"}">${guest ? "Crear mi cuenta profesional" : "Ver planes y precios"} <span aria-hidden="true">→</span></a>`;
 const tourLinks = {
+  features: { href: "/profesionales/recorrido", label: "Ver HERA por dentro" },
+  reviews: { href: "/profesionales/recorrido#tour-reviews", label: "Explorar las reseñas" },
+  assistant: { href: "/legal/hera-ia", label: "IA y privacidad" },
+  network: { href: "/profesionales/recorrido#tour-network", label: "Ver colaboradores" },
   directory: { href: "/especialistas", label: "Ver el directorio de HERA" },
   software: { href: "/profesionales/recorrido", label: "Ver HERA por dentro" },
   agenda: { href: "/profesionales/recorrido#tour-agenda", label: "Explorar la agenda" },
@@ -265,12 +271,10 @@ function calendarScene(): string {
     <span class="icon-tile">${landingIcons["calendar-outline"]}</span><span>${sampleWeek.map((slot,i) => `<span class="slot-detail" data-slot="${i}"><strong>${slot.name}</strong><small>${days[slot.day]} ${16+slot.day} · ${slot.hour}:00–${slot.hour}:50</small></span>`).join("")}</span><span class="zoom-hint">Ver agenda ↗</span></a></form>`;
 }
 
-function previewSwitch(name: string, label: string, first: string, second: string): string {
-  return `<form class="preview-switch" aria-label="${label}">${[first,second].map((option,i)=>
-    `<label><input type="radio" name="${name}" value="${i}"${i===0?" checked":""}>${option}</label>`).join("")}</form>`;
-}
-
 function heroPreview(id: ProfessionalPageId, photo: string): string {
+  if (id === "features") return "";
+  if (id === "reviews" || id === "assistant") return professionalExample(id);
+  if (id === "network") return referralExample();
   if (id === "software") return productDemo(photo);
   if (id === "directory") return directoryPreview(photo);
   const capture = id === "patients" ? "record" : id;
@@ -303,9 +307,9 @@ function sampleProfile(photo: string): string {
   </div>`;
 }
 function productDemo(photo: string): string {
-  return `<figure class="product-demo"><div class="demo-controls" role="group" aria-label="Vistas del producto"><button type="button" data-view="profile" aria-pressed="true">Tu perfil</button><button type="button" data-view="agenda" aria-pressed="false">Tu agenda</button><button class="demo-play" type="button" aria-label="Pausar demostración">Ⅱ</button></div>
+  return `<figure class="product-demo"><div class="demo-controls" role="group" aria-label="Vistas del producto"><button type="button" data-view="profile" aria-pressed="true">Tu perfil</button><button type="button" data-view="agenda" aria-pressed="false">Tu agenda</button><button type="button" data-view="reviews" aria-pressed="false">Reseñas</button><button class="demo-play" type="button" aria-label="Pausar demostración">Ⅱ</button></div>
     <div class="demo-window"><div class="demo-bar"><span>HERA · <span data-demo-title>Perfil profesional</span></span><span class="demo-example">Ejemplo</span></div>
-    <div class="demo-frame"><div data-panel="profile">${sampleProfile(photo)}</div><div data-panel="agenda" hidden>${calendarScene()}</div></div></div>
+    <div class="demo-frame"><div data-panel="profile">${sampleProfile(photo)}</div><div data-panel="agenda" hidden>${calendarScene()}</div><div class="pro-example" data-panel="reviews" hidden>${reviewExample()}</div></div></div>
     <figcaption>Datos de demostración</figcaption></figure>`;
 }
 function directoryPreview(photo: string): string {
@@ -329,26 +333,26 @@ const professionalPaths = `<div class="pro-choices">
   <a class="choice-card" href="${professionalPages.directory.path}"><div class="choice-art" aria-hidden="true"><div class="choice-directory"></div></div><div class="choice-copy"><h2>Tu perfil en el directorio</h2><p>Publica tus especialidades en el directorio. La comisión se aplica a las sesiones con pacientes que llegan desde HERA.</p><span>Así verán tu perfil <b aria-hidden="true">→</b></span></div></a>
   <a class="choice-card" href="/profesionales/recorrido#tour-agenda"><div class="choice-art" aria-hidden="true"><div class="choice-calendar"></div></div><div class="choice-copy"><h2>Las herramientas de tu consulta</h2><p>Prepara tus sesiones, retoma las notas y lleva el seguimiento de tus facturas.</p><span>Explorar la consulta <b aria-hidden="true">→</b></span></div></a></div>`;
 function sectionCopy(section: ProfessionalSection): string {
-  return `<p>${escape(section.text)}</p><ul class="check-list">${section.points.map(point => `<li>${escape(point)}</li>`).join("")}</ul>${section.link ? `<a class="pro-text-link" href="${section.link.href}">${escape(section.link.label)} →</a>` : ""}`;
+  return `<p>${escape(section.text)}</p>${section.points.length ? `<ul class="check-list">${section.points.map(point => `<li>${escape(point)}</li>`).join("")}</ul>` : ""}${section.link ? `<a class="pro-text-link" href="${section.link.href}">${escape(section.link.label)} →</a>` : ""}`;
 }
 
 function practiceTasks(sections: readonly ProfessionalSection[]): string {
-  const labels = ["Agenda", "Historia clínica", "Facturación"];
+  const labels = sections.map(section => section.eyebrow === "Pacientes e historia clínica" ? "Historia clínica" : section.eyebrow);
   return `<section class="practice-tasks">
-    <header><span class="pro-eyebrow">Software de gestión</span><h2>Una mirada a tu consulta</h2></header>
+    <header><div><span class="pro-eyebrow">Software de gestión</span><h2>Una mirada a tu consulta</h2></div>${allFeatures}</header>
     <div class="feature-picker"><form class="feature-options" aria-label="Herramientas de consulta">${labels.map((label, index) =>
       `<label><input type="radio" name="feature" value="${index}"${index === 0 ? " checked" : ""}><span>${label}</span></label>`
     ).join("")}</form>
     ${sections.map((section, index) => `<div class="feature-panel" data-feature="${index}">
       <div><h3>${escape(section.title)}</h3>${sectionCopy(section)}</div>
-      ${section.image ? captureHtml(section.image, section.title) : ""}
+      ${sectionVisual(section)}
     </div>`).join("")}</div></section>`;
 }
 export function offerSummary(offer?: PublicOffer): string {
   if (!offer) return '<div><dt>Perfil en el directorio</dt><dd>Comisión por captación</dd></div><div><dt>Software de gestión</dt><dd>Consulta las tarifas y la prueba en planes.</dd></div>';
   return `
     <div><dt>Perfil en el directorio</dt><dd><strong>${escape(offer.directoryPrice)}</strong> de cuota fija</dd><dd>Comisión por pacientes de HERA</dd></div>
-    <div><dt>Software de gestión</dt><dd>Desde <strong>${escape(offer.softwarePrice)}</strong><span>/mes + IVA</span></dd><dd>${escape(offer.trial)} de prueba gratuita</dd></div>`;
+    <div><dt>${offer.enforced ? "Software de gestión" : "Suscripción opcional"}</dt><dd>Desde <strong>${escape(offer.softwarePrice)}</strong><span>/mes + IVA</span></dd><dd>${escape(offer.trial)} de prueba gratuita</dd></div>`;
 }
 
 function trustStrip(): string {
@@ -378,11 +382,29 @@ export const faqHtml = (
   faqs: readonly { question: string; answer: string }[],
 ) =>
   `<section class="pro-faq"><span class="pro-eyebrow">Antes de empezar</span><h2>Resolvemos tus dudas</h2>${faqs.map((faq) => `<details><summary>${escape(faq.question)}</summary><p>${escape(faq.answer)}</p></details>`).join("")}</section>`;
+function sectionVisual(section: ProfessionalSection) {
+  return section.image ? captureHtml(section.image, section.title) : "";
+}
+
+function sectionHtml(section: ProfessionalSection) {
+  const visual = sectionVisual(section);
+  return `<section class="pro-section${visual ? "" : " no-image"}"${section.anchor ? ` id="${section.anchor}"` : ""}>
+    <div class="pro-section-copy"><span class="pro-eyebrow">${escape(section.eyebrow)}</span>
+      <h2>${escape(section.title)}</h2>${sectionCopy(section)}</div>${visual}</section>`;
+}
+
+const allFeatures = '<a class="pro-text-link features-link" href="/funcionalidades">Ver todas las funcionalidades →</a>';
+
 export function professionalHtml(id: ProfessionalPageId, photo: string, guest = true, offer?: PublicOffer): string {
   const page = professionalPages[id];
-  const body = `<section class="pro-hero"><div class="pro-hero-copy"><span class="pro-eyebrow">${escape(page.eyebrow)}</span><h1>${escape(page.heading)}</h1><p>${escape(page.intro)}</p>${id === "software" ? `<dl class="pro-offer">${offerSummary(offer)}</dl>` : ""}${cta(id, guest)}<a class="pro-terms" href="/planes">Ver planes y condiciones</a></div>${heroPreview(id, photo)}${id === "software" ? trustStrip() : ""}</section>
+  const catalog = id === "features";
+  const hero = catalog ? `<header class="catalog-heading"><a href="/software-para-psicologos">Software para psicólogos</a>
+      <h1>${escape(page.heading)}</h1><p>${escape(page.intro)}</p></header>
+    <div class="feature-grid">${featureList("catalog")}</div>` : `<section class="pro-hero"><div class="pro-hero-copy"><span class="pro-eyebrow">${escape(page.eyebrow)}</span><h1>${escape(page.heading)}</h1><p>${escape(page.intro)}</p>${id === "software" ? `<dl class="pro-offer">${offerSummary(offer)}</dl>` : ""}${cta(id, guest)}<a class="pro-terms" href="/planes">Ver planes y condiciones</a></div>${heroPreview(id, photo)}${id === "software" ? trustStrip() : ""}</section>`;
+  const body = `${hero}
   ${id === "software" ? `${professionalPaths}${practiceTasks(page.sections)}` : id === "directory" ? directoryExplanation() : ""}
-  ${id !== "software" ? page.sections.map((section) => `<section class="pro-section${section.image ? "" : " no-image"}"><div class="pro-section-copy"><span class="pro-eyebrow">${escape(section.eyebrow)}</span><h2>${escape(section.title)}</h2><p>${escape(section.text)}</p><ul>${section.points.map((p) => `<li>${escape(p)}</li>`).join("")}</ul>${section.link ? `<a class="pro-text-link" href="${section.link.href}">${escape(section.link.label)} →</a>` : ""}</div>${section.image ? captureHtml(section.image, section.title) : ""}</section>`).join("") : ""}
+  ${id !== "software" ? page.sections.map(sectionHtml).join("") : ""}
+  ${catalog || id === "software" ? "" : allFeatures}
   ${id === "software" || id === "patients" ? clinicalTrust() : ""}
   ${faqHtml(page.faqs)}
 <section class="pro-closing"><h2>${guest ? "Crea tu perfil profesional en HERA" : "Elige cómo gestionar tu consulta"}</h2>${cta(id, guest)}</section>`;
@@ -391,7 +413,7 @@ export function professionalHtml(id: ProfessionalPageId, photo: string, guest = 
 export const tourMetadata = {
   title: "HERA por dentro · Demo del software para psicólogos",
   description:
-    "Explora el software para psicólogos de HERA sin crear una cuenta. Recorre la agenda, la historia clínica y la facturación con pantallas reales de la aplicación.",
+    "Explora el software para psicólogos de HERA sin crear una cuenta. Descubre la agenda, la historia clínica, las reseñas, el asistente y tu red profesional.",
   canonicalPath: "/profesionales/recorrido",
 };
 function tourStep(shot: (typeof marketingCaptures)[number], index: number): string {
@@ -410,9 +432,9 @@ function tourStep(shot: (typeof marketingCaptures)[number], index: number): stri
 }
 export function professionalTourHtml(guest = true): string {
   return professionalFrame(
-    `<div class="pro-tour-intro"><div><span class="pro-eyebrow">HERA por dentro</span><h1>Así se trabaja con HERA</h1></div><p>Explora la agenda, la historia clínica y la facturación de una consulta de psicología con datos de ejemplo y sin crear una cuenta.</p></div>
+    `<div class="pro-tour-intro"><div><span class="pro-eyebrow">HERA por dentro</span><h1>Así se trabaja con HERA</h1></div><p>Explora una consulta de psicología sin crear una cuenta. Puedes ampliar cada pantalla de la aplicación. Todos los datos son ficticios.</p></div>
     <div class="pro-tour-workspace"><aside class="pro-tour-rail"><span class="pro-eyebrow">Explora tu consulta</span><nav class="pro-tour-nav" aria-label="Pantallas del recorrido">${marketingCaptures.map((shot, i) => `<a href="#tour-${shot.id}" aria-controls="tour-${shot.id}"><span class="pro-tour-number" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span><span>${shot.label}</span></a>`).join("")}</nav></aside><div class="pro-tour-panels">${marketingCaptures.map(tourStep).join("")}</div></div>
-    <section class="pro-closing"><h2>${guest ? "Empieza con tu perfil profesional" : "Tu consulta en HERA"}</h2><div class="pro-actions">${primaryLink(guest)}<a class="pub-button secondary" href="/software-para-psicologos">Conocer las funcionalidades</a></div></section>`,
+    <section class="pro-closing"><h2>${guest ? "Empieza con tu perfil profesional" : "Tu consulta en HERA"}</h2><div class="pro-actions">${primaryLink(guest)}<a class="pub-button secondary" href="/funcionalidades">Conocer las funcionalidades</a></div></section>`,
     "pro-tour",
   );
 }

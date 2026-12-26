@@ -126,9 +126,13 @@ export type RootStackParamList = {
   Landing: { section?: LandingSectionAnchor } | undefined;
   ProfessionalSoftware: undefined;
   ProfessionalDirectory: undefined;
-  ProfessionalAgenda: undefined;
+  ProfessionalAgenda: { vista: 'reservas' } | undefined;
   ProfessionalPatients: undefined;
-  ProfessionalBillingInfo: undefined;
+  ProfessionalBillingInfo: { vista: 'bonos' } | undefined;
+  ProfessionalFeatures: undefined;
+  ProfessionalReviews: undefined;
+  ProfessionalAssistantInfo: undefined;
+  ProfessionalReferralsInfo: { vista: 'liquidaciones' } | undefined;
   ProfessionalShowcase: { vista?: MarketingCapture } | undefined;
   PsychologyOnline: undefined;
   PsychologyTopic: { topic: Exclude<PsychologyTopic, 'online'> };

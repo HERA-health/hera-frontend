@@ -115,6 +115,20 @@ const ProfessionalBillingInfoRoute = createDeferredRoute<'ProfessionalBillingInf
   { displayName: 'ProfessionalBillingInfoRoute', exportName: 'ProfessionalMarketingScreen' },
 );
 
+// The feature pages use the same marketing document and read their own route.
+const ProfessionalFeatureRoute = createDeferredRouteComponent(
+  () => Platform.OS === 'web' ? import('../screens/landing/ProfessionalMarketingScreen') : require('../screens/landing/ProfessionalMarketingScreen'),
+  { displayName: 'ProfessionalFeatureRoute', exportName: 'ProfessionalMarketingScreen' },
+);
+const professionalFeatureScreens = (
+  <>
+    <Stack.Screen name="ProfessionalFeatures" component={ProfessionalFeatureRoute} />
+    <Stack.Screen name="ProfessionalReviews" component={ProfessionalFeatureRoute} />
+    <Stack.Screen name="ProfessionalAssistantInfo" component={ProfessionalFeatureRoute} />
+    <Stack.Screen name="ProfessionalReferralsInfo" component={ProfessionalFeatureRoute} />
+  </>
+);
+
 const PricingRoute = createDeferredRoute<'Pricing'>(
   () => Platform.OS === 'web' ? import('../screens/landing/PricingScreen') : require('../screens/landing/PricingScreen'),
   { displayName: 'PricingRoute', exportName: 'PricingScreen' },
@@ -728,6 +742,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
           <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />
@@ -829,6 +844,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
           <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />
@@ -874,6 +890,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
           <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />
@@ -999,6 +1016,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
           <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />
@@ -1072,6 +1090,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
           <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />
@@ -1380,6 +1399,7 @@ export function RootNavigator() {
           <Stack.Screen name="ProfessionalAgenda" component={ProfessionalAgendaRoute} />
           <Stack.Screen name="ProfessionalPatients" component={ProfessionalPatientsRoute} />
           <Stack.Screen name="ProfessionalBillingInfo" component={ProfessionalBillingInfoRoute} />
+          {professionalFeatureScreens}
           <Stack.Screen name="ProfessionalShowcase" component={ProfessionalShowcaseRoute} />
           <Stack.Screen name="Pricing" component={PricingRoute} />
         <Stack.Screen name="PsychologyOnline" component={PsychologyPageRoute} />

@@ -81,6 +81,18 @@ const details: Record<
       "Evolución de cobros",
     ],
   },
+  reviews: {
+    icon: "star-outline",
+    highlights: ["Opiniones de HERA", "Plataformas externas", "Valoración conjunta"],
+  },
+  assistant: {
+    icon: "sparkles-outline",
+    highlights: ["Ayuda en el panel", "Guías de uso", "Acceso a la herramienta"],
+  },
+  network: {
+    icon: "people-outline",
+    highlights: ["Colaboradores", "Acuerdos activos", "Reparto por sesión"],
+  },
 };
 export const PROFESSIONAL_SHOWCASE_STEPS: readonly ProfessionalShowcaseStep[] =
   PROFESSIONAL_SHOWCASE_STEP_IDS.map((id) => {

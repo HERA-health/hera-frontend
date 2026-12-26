@@ -42,8 +42,23 @@ async (page) => {
       await current.getByRole("dialog").waitFor();
       const original = await current.getByRole("link", { name: "Abrir imagen a tamaño completo" }).getAttribute("href");
       if (!original.endsWith("/billing-light-1600.webp")) throw new Error("Wrong full-size capture.");
+      if (width === 320 && !await current.locator(".pro-zoom").evaluate(el => el.scrollWidth > el.clientWidth))
+        throw new Error("The mobile capture must be large enough to pan.");
       await current.keyboard.press("Escape");
       await current.getByRole("dialog").waitFor({ state: "hidden" });
+      for (const step of ["reviews", "assistant", "network"]) {
+        await nav.locator('a[href="#tour-' + step + '"]').click();
+        const panel = current.locator("#tour-" + step);
+        await panel.locator("a[data-capture]").click();
+        const enlarged = current.locator(".pro-dialog[open] img");
+        await enlarged.evaluate(image => image.decode());
+        const valid = await enlarged.evaluate((image, id) =>
+          image.src.endsWith("/" + id + "-light-1600.webp") &&
+          image.naturalWidth === 1600 && image.naturalHeight === 1000, step);
+        if (!valid) throw new Error("Missing full application capture for " + step);
+        await current.keyboard.press("Escape");
+        await current.locator(".pro-dialog").waitFor({ state: "hidden" });
+      }
       results.push({ width, directLink: true, reload: true, history: true, imageDialog: true });
     } finally {
       await context.close();
@@ -67,7 +82,7 @@ async (page) => {
     if (!publicOffer.includes("€") || !publicOffer.includes("de prueba gratuita"))
       throw new Error("Missing catalog offer in the initial document");
     await current.evaluate(() => document.fonts.ready);
-    await current.locator('#hera-public-html .feature-options label').nth(1).click();
+    await current.locator('#hera-public-html .feature-options label').nth(3).click();
     await question.click();
     const before = await question.evaluate((element) => element.getBoundingClientRect().y);
     release();
@@ -79,7 +94,9 @@ async (page) => {
     if (publicOffer !== mountedOffer || catalogRequests !== 0)
       throw new Error("The app must reuse the exact offer delivered in the HTML");
     const taskState = await current.locator('.pro-mounted .feature-options input:checked').inputValue();
-    if (taskState !== "1" || !await current.locator('.feature-panel[data-feature="1"]').isVisible()) throw new Error("Initial feature selection was lost");
+    if (taskState !== "3" || !await current.locator('.feature-panel[data-feature="3"]').isVisible()) throw new Error("Initial feature selection was lost");
+    if (!await current.locator('.feature-panel:visible a[data-capture="reviews"]').isVisible())
+      throw new Error("The selected review screenshot was lost");
     results.push({ taskState, catalogRequests, delayedJavaScript: true, scrollPreserved: true, faqPreserved: true });
   } finally {
     await context.close();

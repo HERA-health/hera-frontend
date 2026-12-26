@@ -70,6 +70,7 @@ export function directoryFee(cents: number): string {
 }
 
 export const publicOfferSchema = z.object({
+  enforced: z.boolean(),
   directoryPrice: z.string(),
   softwarePrice: z.string(),
   trial: z.string(),
@@ -81,6 +82,7 @@ export function catalogOffer(catalog: SubscriptionCatalog): PublicOffer {
   const softwarePrice = startingMonthlyPrice(catalog.plans);
   if (!directory || !softwarePrice) throw new Error("El catálogo no contiene la oferta profesional.");
   return {
+    enforced: catalog.enforced,
     directoryPrice: directoryFee(directory.monthlyCents),
     softwarePrice,
     trial: trialLabel(catalog.trial),

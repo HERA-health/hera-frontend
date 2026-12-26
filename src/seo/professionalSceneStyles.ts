@@ -53,12 +53,64 @@ export const professionalSceneCss = `
 .pro-choices .choice-card:hover .choice-directory,.pro-choices .choice-card:hover .choice-calendar { transform:translateY(-3px) }
 .choice-directory,.choice-calendar { transition:transform .2s ease-out }
 .practice-tasks { padding:clamp(25px,4vw,60px) 0; border-top:1px solid var(--pub-border) }
+.practice-tasks>header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:18px }
 .practice-tasks h2 { margin:6px 0 16px }
 .feature-options { border-bottom:1px solid var(--pub-border); margin:0 0 24px; column-gap:26px }
 .feature-options label { font-size:16px }
 .feature-panel { display:none; grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr); align-items:center; gap:clamp(30px,5vw,85px) }
 .feature-panel h3 { font:clamp(26px,2.5vw,38px)/1.14 HeraDisplay,Georgia,serif; margin:8px 0 15px }
 .feature-panel p { margin-bottom:12px; max-width:54ch }
+.catalog-heading { padding:clamp(24px,4vw,48px) 0 16px; max-width:760px }
+.catalog-heading>a { color:var(--pub-link); text-underline-offset:4px; font-size:14px }
+.pro-features main .feature-group h2 { font-size:clamp(24px,2.2vw,32px); margin:0 0 12px; padding:0 10px 12px; border-bottom:1px solid var(--pub-border) }
+.pro-features main .feature-grid { gap:28px 20px; margin-bottom:40px }
+.pro-features main .pro-feature:hover,.pro-features main .pro-feature:focus-visible { background:var(--pub-surface); box-shadow:0 2px 10px #142c2012 }
+.pro-page .features-link { margin:18px 0; text-decoration:underline; text-underline-offset:4px }
+.practice-tasks .features-link { margin:0 0 12px }
+.pro-section[id] { scroll-margin-top:96px }
+@media(max-width:1039px) { .pro-tour-step { scroll-margin-top:148px } }
+:is(.feature-options,.preview-switch) label:has(:focus-visible) { outline:2px solid var(--pub-link); outline-offset:2px }
+.pro-example { --inset:clamp(16px,2vw,28px); font:16px/1.45 HeraSans,sans-serif }
+.pro-example .pro-window-title { padding-inline:var(--inset); background:var(--pub-sage) }
+.pro-example .preview-switch { margin:6px var(--inset) 0; gap:0 18px }
+.pro-example .preview-switch label { font-size:15px; flex-shrink:1 }
+.pro-example .example-body { padding:18px var(--inset) var(--inset); margin:0 }
+.example-body b,.example-body strong { font-family:HeraSans-Bold,sans-serif; font-weight:400 }
+.pro-page .example-body p { max-width:none; font-size:15px; margin:4px 0 14px }
+.example-score { display:flex; gap:18px; align-items:center; margin-bottom:14px }
+.example-score strong { font:46px/1.1 HeraDisplay,Georgia,serif; color:var(--pub-link) }
+.example-score .rating-star { width:30px; height:30px; fill:var(--pub-link); margin-right:-8px }
+.example-score span { font-size:14px; color:var(--pub-muted) }
+.example-score b { display:block; font-size:16px; color:var(--pub-text) }
+.source-row { display:flex; justify-content:space-between; gap:8px; border-top:1px solid var(--pub-border); padding:10px 0; font-size:15px }
+.pro-page .example-body .example-result { background:var(--pub-sage); border-radius:10px; margin:12px 0 0; padding:12px 15px; font-size:14px; color:var(--pub-text) }
+.referral-steps { list-style:none; counter-reset:step }
+.referral-steps li { position:relative; padding:6px 0 6px 46px; counter-increment:step }
+.referral-steps li+li { margin-top:10px }
+.referral-steps li::before { content:counter(step); display:grid; place-items:center; position:absolute; left:0; top:6px; width:32px; height:32px; border-radius:50%; background:var(--pub-sage); color:var(--pub-link); font-family:HeraSans-Bold,sans-serif }
+.referral-steps span { display:block; color:var(--pub-muted); font-size:15px }
+@media(max-width:1050px) {
+  .pro-features main .feature-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:760px) {
+  .pro-dialog .pro-zoom { overflow:auto; max-height:65dvh; overscroll-behavior:contain }
+  .pro-zoom img:not([src*="/directory-mobile-"]) { min-width:1000px; max-height:none }
+  .pro-dialog .pro-zoom img[src*="/assistant-"] { min-width:min(1000px,235vw) }
+  .pro-dialog .pro-pan-hint { display:block; margin-bottom:8px; font-size:14px }
+}
+@media(min-width:761px) { .pro-dialog .pro-pan-hint { display:none } }
+@media(max-width:600px) {
+  .pro-features main .feature-grid { grid-template-columns:1fr }
+  .pro-features main .feature-group h2 { margin-bottom:6px }
+  .pro-example .preview-switch { gap:0 10px; flex-wrap:nowrap }
+  .pro-example .preview-switch label { font-size:14px; padding-block:8px }
+  .demo-controls button[data-view] { font-size:13px; padding-inline:clamp(5px,2vw,12px) }
+}
+@media(max-width:365px) {
+  .pro-hero-copy .pro-actions .secondary,.pro-hero-copy .pro-terms { font-size:13px }
+  .demo-controls { gap:4px }
+  .demo-controls button[data-view] { padding-inline:5px }
+}
 /* Keep prices and safeguards readable before any interaction or hydration. */
 .pro-page .pro-offer { grid-column:1/-1; display:grid; grid-template-columns:auto auto; justify-content:start; margin:18px 0 0; border-block:1px solid var(--pub-border); padding:12px 0; gap:clamp(12px,2vw,32px) }
 .pro-offer div+div { border-left:1px solid var(--pub-border); padding-left:clamp(12px,2vw,32px) }
@@ -91,7 +143,6 @@ export const professionalSceneCss = `
   .pro-offer dt,.pro-offer dd { font-size:13px }
   .pro-offer dd:last-child { font-size:12px }
   .pro-software .pro-hero { row-gap:14px }
-  .pro-software .pro-hero>.product-demo { order:2 }
   .trust-strip { order:1; padding:10px 12px; gap:6px 14px; font-size:14px }
   .trust-strip span { gap:5px; font-size:12px }
   .trust-strip svg { width:16px; height:16px }
@@ -109,7 +160,7 @@ export const professionalSceneCss = `
 .pro-dialog img[src*="/directory-desktop-"] { aspect-ratio:auto 1440/526 }
 .pro-dialog img[src*="/directory-mobile-"] { aspect-ratio:auto 340/874 }
 @media(max-width:760px) {
-  .pro-page .pro-hero h1 { font-size:clamp(34px,8.5vw,44px); line-height:1.07 }
+  .pro-page .pro-hero h1 { font-size:clamp(31px,9vw,44px); line-height:1.07 }
   .professional-portrait { grid-template-columns:minmax(86px,.76fr) minmax(0,1.24fr); gap:14px; padding:15px }
   .professional-portrait>img { height:150px; border-top-right-radius:34px }
   .professional-portrait strong { font-size:26px; margin-top:6px }
@@ -121,7 +172,7 @@ export const professionalSceneCss = `
   .week-slot b { font-size:11px }
   .feature-panel { grid-template-columns:minmax(0,1fr) }
   .feature-panel { gap:15px }
-  .feature-options { gap:12px; margin-bottom:12px }
+  .feature-options { gap:2px 16px; margin-bottom:12px }
   .feature-options label { font-size:14px }
 }
 

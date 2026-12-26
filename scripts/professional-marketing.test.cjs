@@ -15,8 +15,8 @@ const {
   publicThemeBoot,
   publicHeaderHtml,
 } = require("../.seo-build/seo/publicNavigation");
-test("five distinct professional intents with crawlable actions and a single main heading", () => {
-  assert.equal(Object.keys(professionalPages).length, 5);
+test("nine distinct professional intents with crawlable actions and a single main heading", () => {
+  assert.equal(Object.keys(professionalPages).length, 9);
   const titles = new Set();
   for (const [id, page] of Object.entries(professionalPages)) {
     const html = professionalHtml(id, "/profile-example.webp");
@@ -30,6 +30,8 @@ test("five distinct professional intents with crawlable actions and a single mai
         for (const mode of ["light", "dark"])
           assert.ok(fs.existsSync("public" + directoryCapturePath(layout, mode)));
     }
+    else if (id === "features") assert.match(html, /class="feature-grid"/);
+    else if (id === "assistant") assert.match(html, /href="\/legal\/hera-ia"/);
     else if (id !== "software") assert.ok(html.includes(`href="/profesionales/recorrido#tour-${id === "patients" ? "record" : id}"`));
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes(page.heading));
@@ -41,14 +43,43 @@ test("five distinct professional intents with crawlable actions and a single mai
     }
     assert.doesNotMatch(html, /mailto:/);
     titles.add(page.title);
-    assert.match(html, /Datos de demostración/);
-    if (id !== "directory") assert.match(html, /width="1600" height="1000"/);
+    if (id !== "features") assert.match(html, /Datos de demostración/);
+    if (["agenda", "patients", "billing", "software"].includes(id)) assert.match(html, /width="1600" height="1000"/);
     assert.match(html, /href="\/planes"/);
     assert.doesNotMatch(html, /software-clinicas-psicologia/);
     for (const href of [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]))
       assert.ok(href.startsWith("/") || href.startsWith("#") || href === "mailto:herahealthtech@gmail.com");
   }
-  assert.equal(titles.size, 5);
+  assert.equal(titles.size, 9);
+});
+test("professional features point to published pages and existing examples", () => {
+  const { featureGroups } = require("../.seo-build/constants/professionalNavigation");
+  const { publicBarHtml } = require("../.seo-build/seo/publicBar");
+  const header = publicBarHtml("professional", false);
+  const catalog = professionalHtml("features", "");
+  assert.doesNotMatch(header + catalog, /en desarrollo|en construcción|previsto|próximamente|undefined/i);
+  assert.match(header, /href="\/funcionalidades"/);
+  const pages = new Map(Object.entries(professionalPages).map(([id,p]) => [p.path, professionalHtml(id,"")]));
+  pages.set("/profesionales/recorrido", professionalTourHtml());
+  for (const { items } of featureGroups) {
+    for (const { href, catalogOnly } of items) {
+      assert.ok(catalog.includes('href="' + href + '"'), href);
+      if (!catalogOnly) assert.ok(header.includes('href="' + href + '"'), href);
+      const [path,id] = href.split("#");
+      assert.ok(pages.has(path), path);
+      if (id) assert.ok(pages.get(path).includes('id="' + id + '"'), href);
+    }
+  }
+  const main = pages.get("/software-para-psicologos");
+  assert.equal((main.match(/class="feature-panel"/g) || []).length, 6);
+  for (const id of ["reviews", "assistant", "network"]) {
+    assert.ok(main.includes('href="' + professionalPages[id].path + '"'));
+    for (const html of [main, pages.get(professionalPages[id].path)]) {
+      assert.ok(html.includes('data-capture="' + id + '"'));
+      assert.doesNotMatch(html, /\/novedades\/(asistente|resenas)\.png/);
+    }
+    assert.ok(pages.get("/profesionales/recorrido").includes('id="tour-' + id + '"'));
+  }
 });
 test("patient navigation respects the destinations available in the active stack", () => {
   const { publicBarHtml } = require("../.seo-build/seo/publicBar");
@@ -72,7 +103,7 @@ test("all published product captures are accounted for after either export", () 
   }
 });
 
-test("tour covers the eight actual product areas and uses dedicated marketing assets", () => {
+test("tour covers the eleven actual product areas and uses dedicated marketing assets", () => {
   assert.deepEqual(
     marketingCaptures.map((x) => x.id),
     [
@@ -84,6 +115,9 @@ test("tour covers the eight actual product areas and uses dedicated marketing as
       "billing",
       "availability",
       "statistics",
+      "reviews",
+      "assistant",
+      "network",
     ],
   );
   const html = professionalTourHtml();
@@ -95,6 +129,15 @@ test("tour covers the eight actual product areas and uses dedicated marketing as
     const start = html.indexOf(`<section class="pro-tour-step" id="tour-${shot.id}"`);
     assert.notEqual(start, -1);
     const panel = html.slice(start, html.indexOf("</section>", start));
+    assert.ok(panel.includes('data-capture="' + shot.id + '"'));
+    assert.match(panel, /width="1600" height="1000"/);
+    assert.doesNotMatch(panel, /pro-example|preview-switch/);
+    for (const theme of ["light", "dark"]) {
+      for (const size of [960, 1600]) {
+        const image = `/marketing/product/${shot.id}-${theme}-${size}.webp`;
+        assert.ok(panel.includes(image) && fs.existsSync("public" + image), image);
+      }
+    }
     assert.ok(panel.includes(shot.heading) && panel.includes(shot.detail));
     assert.ok(panel.includes(`href="${professionalPages[shot.relatedPage].path}"`));
   }

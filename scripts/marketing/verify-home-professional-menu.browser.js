@@ -1,5 +1,5 @@
 async page => {
-  const destinations = ['/software-para-psicologos', '/agenda-para-psicologos', '/gestion-pacientes-psicologos', '/facturacion-para-psicologos', '/perfil-en-el-directorio-para-psicologos', '/profesionales/recorrido', '/planes'];
+  const destinations = ['/software-para-psicologos', '/agenda-para-psicologos', '/gestion-pacientes-psicologos', '/facturacion-para-psicologos', '/perfil-en-el-directorio-para-psicologos', '/funcionalidades', '/profesionales/recorrido', '/planes'];
   const results = [];
   for (const [width, colorScheme] of [[390,'dark'], [1100,'light'], [1440,'light']]) {
     const ctx = await page.context().browser().newContext({ viewport: {width, height: 880}, colorScheme });
@@ -12,6 +12,7 @@ async page => {
       await tab.route('**/_expo/static/js/web/**', async route => { await gate; await route.continue(); });
       await tab.goto('http://localhost:8088/', { waitUntil: 'commit' });
       const bar = tab.locator('.sitebar:visible');
+      await bar.waitFor();
       const summary = bar.locator('.sitebar-group > summary:visible');
       async function openOuter() {
         if (!await summary.isVisible()) await bar.locator('.sitebar-mobile > summary').click();
