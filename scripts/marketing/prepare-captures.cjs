@@ -10,6 +10,15 @@ const secrets = JSON.parse(
 );
 for (const role of ["professional", "clinic"]) {
   const login = `async page => {
+  const health = await page.request.get('http://127.0.0.1:3046/health');
+  if (!health.ok() || (await health.json()).environment !== 'isolated-marketing')
+    throw new Error('Las capturas requieren el entorno local de demostración.');
+  // Never send the demonstration credentials to a build using a different API.
+  await page.route('**/api/**', route => {
+    const origin = new URL(route.request().url()).origin;
+    return ['http://localhost:3046', 'http://127.0.0.1:3046'].includes(origin)
+      ? route.continue() : route.abort('blockedbyclient');
+  });
   await page.setViewportSize({width:1600,height:1000});
   await page.goto('http://localhost:8088/login?userType=${role === "clinic" ? "CLINIC" : "PROFESSIONAL"}');
   await page.getByRole('textbox',{name:'tu@email.com'}).waitFor();
@@ -25,7 +34,7 @@ for (const role of ["professional", "clinic"]) {
 }
 const updates = path.join(output, "novedades");
 fs.mkdirSync(updates, { recursive: true });
-for (const area of ["professional", "clinical", "clinic", "updates"]) {
+for (const area of ["professional", "clinical", "clinic", "updates", "features"]) {
   const script = fs
     .readFileSync(path.join(__dirname, `capture-${area}.template.js`), "utf8")
     .trimEnd()

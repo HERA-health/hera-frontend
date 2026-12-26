@@ -10,10 +10,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--source', type=Path, default=Path('../output/playwright/product'))
 parser.add_argument('--destination', type=Path, default=Path('public/marketing/product'))
 parser.add_argument('--directory-only', action='store_true', help='Encode the public directory screenshots')
+parser.add_argument('--features-only', action='store_true', help='Encode reviews, assistant and collaborations only')
 args = parser.parse_args()
 args.destination.mkdir(parents=True, exist_ok=True)
 themes = ('light', 'dark')
-scenes = ['home','agenda','patients','record','documents','billing','availability','statistics','clinic-agenda','clinic-team','clinic-services','clinic-billing']
+features = ['reviews', 'assistant', 'network']
+scenes = ['home','agenda','patients','record','documents','billing','availability','statistics',*features,'clinic-agenda','clinic-team','clinic-services','clinic-billing']
 # Editorial details in source pixels (1600 × 1000). Keep the original for zoom.
 details = {
     'home': {'next-appointment': (250, 188, 898, 408)},
@@ -29,7 +31,7 @@ if args.directory_only:
             with Image.open(args.source / f'{name}.png') as shot:
                 shot.convert('RGB').save(args.destination / f'{name}.webp', 'WEBP', quality=90, method=6)
 else:
-    for scene in scenes:
+    for scene in (features if args.features_only else scenes):
         for theme in themes:
             source = args.source / f'{scene}-{theme}.png'
             with Image.open(source) as original:
