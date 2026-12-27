@@ -12,9 +12,9 @@ import { assistantDestination } from './AssistantDestinations';
 interface Turn { question: string; answer?: AssistantAnswer; error?: string }
 const suggestions = ['¿Cómo creo un nuevo paciente?', '¿Cómo bloqueo vacaciones?', '¿Cómo cambio el precio de una sesión?'];
 const canSend = (value: string) => value.trim().length >= 2 || /^[123]$/.test(value.trim());
-const labels: Record<AssistantAnswer['kind'], string> = {
-  guides: 'Ayuda de HERA', generated: 'Respuesta generada', unavailable: 'La IA no está disponible. Te dejo los pasos de HERA.',
-  clarify: '', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
+const labels: Partial<Record<AssistantAnswer['kind'], string>> = {
+  unavailable: 'La IA no está disponible. Te dejo los pasos de HERA.',
+  privacy: 'Privacidad',
 };
 
 function AnswerText({ text, alert = false }: { text: string; alert?: boolean }) {
@@ -37,7 +37,7 @@ function ReviewedSteps({ sources }: { sources: AssistantAnswer['sources'] }) {
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
       style={[s.link, { backgroundColor: theme.bgMuted }]}>
       <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>
-        {expanded ? 'Ocultar los pasos de HERA' : 'Ver los pasos de HERA'}
+        {expanded ? 'Ocultar guía completa' : 'Ver guía completa'}
       </Text>
     </Pressable>
     {expanded && <AnswerText text={originals.join('\n\n')} />}
@@ -144,7 +144,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
             {turn.answer && <View accessibilityLiveRegion="polite" style={s.answer}>
               {!!labels[turn.answer.kind] && <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 13 }}>{labels[turn.answer.kind]}</Text>}
               <AnswerText text={personalText(turn.answer, i === 0 || !turn.answer.sources.length ? name : '')} />
-              {turn.answer.sources.some(g => g.answer) && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
+              {turn.answer.kind === 'guides' && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
               {(turn.answer.topicId ? [turn.answer.topicId] : turn.answer.sources.map(g => g.id))
                 .map(id => assistantDestination(id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))
                 .filter((d, index, list) => d && list.findIndex(other => other?.label === d.label) === index)
@@ -159,7 +159,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
           {busy && <ActivityIndicator accessibilityLabel="Preparando tu respuesta" color={theme.primary}/>}
         </ScrollView>
         <View style={[s.footer, { borderTopColor: theme.border }]}>
-          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Escribe tu duda sin incluir datos de pacientes.</Text>
+          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>La IA puede equivocarse. No incluyas datos de pacientes.</Text>
           <View style={[s.compose, { borderColor: inputFocused ? theme.focus : theme.border, backgroundColor: theme.bgMuted }]}>
             <TextInput ref={inputRef} value={draft} onChangeText={setDraft} maxLength={600} accessibilityLabel="Pregunta para el Asistente HERA"
               onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}

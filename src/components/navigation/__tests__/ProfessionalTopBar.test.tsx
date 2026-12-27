@@ -165,7 +165,8 @@ test.each([
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.getByRole('header', { name: 'Asistente HERA' })).toBeTruthy();
   fireEvent.press(view.getByText(question));
-  expect(await view.findByText('Ayuda de HERA')).toBeTruthy();
+  expect(await view.findByText('Instrucciones del catálogo.')).toBeTruthy();
+  expect(view.queryByText('Ayuda de HERA')).toBeNull();
   expect(askAssistant).toHaveBeenCalledWith(question, [], 'ProfessionalHome', expect.anything(), false, undefined);
   fireEvent.press(view.getByText(label));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name, params, pop:true}});
@@ -203,7 +204,7 @@ test.each(['header', 'updates'])('personalises the chat locally from %s and keep
   send('Cómo consigo nuevos pacientes');
   await view.findByText('Hera, puedes empezar por el directorio.');
   send('¿Y ahora?');
-  fireEvent.press(await view.findByText('Ver los pasos de HERA'));
+  fireEvent.press(await view.findByText('Ver guía completa'));
   expect(view.getByText('Todos los pasos del enlace.')).toBeTruthy();
   send('prueba@example.invalid');
   await view.findByText('Omite los datos privados.');
@@ -288,10 +289,10 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Mi siguiente pregunta');
   fireEvent.press(retry);
   fireEvent.press(await view.findByText(option.question));
-  expect(await view.findByText('Respuesta generada')).toBeTruthy();
-  fireEvent.press(view.getByText('Ver los pasos de HERA'));
-  expect(view.getByText('Texto original para cotejar.')).toBeTruthy();
-  fireEvent.press(view.getByText('Ocultar los pasos de HERA'));
+  expect(await view.findByText('Revisa los movimientos del bono.')).toBeTruthy();
+  expect(view.queryByText('Respuesta generada')).toBeNull();
+  expect(view.queryByText('Ver los pasos de HERA')).toBeNull();
+  expect(view.queryByText('Ver guía completa')).toBeNull();
   expect(view.queryByText('Texto original para cotejar.')).toBeNull();
   expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true, undefined);
   expect(view.getByDisplayValue('Mi siguiente pregunta')).toBeTruthy();
@@ -300,11 +301,35 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   expect(view.queryByText(question)).toBeNull();
 });
 
+test('keeps the session price topic without repeating the generated instructions', async () => {
+  const price = '¿Cómo cambio el precio de una sesión?';
+  const followUp = 'Y como la hago gratuita?';
+  jest.mocked(askAssistant)
+    .mockResolvedValueOnce({kind:'generated', text:'Pulsa **Editar** en el servicio.', choices:[],
+      sources:[{id:'SER-01',question:price,answer:'En el servicio, pulsa **Editar**.'}]})
+    .mockResolvedValueOnce({kind:'guides', text:'Elige **Tarifa privada** e indica 0 €.', choices:[],
+      sources:[{id:'SER-17',question:'¿Cómo hago una sesión gratuita?'}]});
+  const view = render(workspaceBar());
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.press(view.getByText(price));
+  await view.findByText('Pulsa Editar en el servicio.');
+  expect(view.queryByText('Respuesta generada')).toBeNull();
+  expect(view.queryByText(/Ver (?:los pasos de HERA|guía completa)/)).toBeNull();
+  expect(view.getByText('La IA puede equivocarse. No incluyas datos de pacientes.')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), followUp);
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  expect(await view.findByText('Tarifa privada')).toHaveStyle({fontFamily:'HeraSans-Bold'});
+  expect(askAssistant).toHaveBeenLastCalledWith(followUp, ['SER-01'], 'ProfessionalHome', expect.anything(), false, undefined);
+  expect(view.queryByText('Ver mi suscripción')).toBeNull();
+  fireEvent.press(view.getAllByText('Abrir Servicios y bonos')[1]);
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalTariffs', pop:true}});
+});
+
 test('renders inline bold in the answer and original steps, preserving the question and line breaks', async () => {
   const question = '¿Dónde está **Google**?';
   const answer = '1. Abre **Editar perfil → Google** y pulsa **Activar Google Meet**.\n2. Comprueba **Conectado**.\n* Nota: **pendiente';
   jest.mocked(askAssistant).mockResolvedValueOnce({
-    kind: 'generated', text: answer, choices: [],
+    kind: 'guides', text: answer, choices: [],
     sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'En **Google** pulsa **Guardar y activar**.' }],
   });
   const view = render(workspaceBar());
@@ -317,9 +342,11 @@ test('renders inline bold in the answer and original steps, preserving the quest
   const body = view.getByText('1. Abre Editar perfil → Google y pulsa Activar Google Meet.\n2. Comprueba Conectado.\n* Nota: **pendiente', { normalizer: value => value });
   expect(body.props.selectable).toBe(true);
   expect(view.getByText(question)).toBeTruthy();
-  fireEvent.press(view.getByText('Ver los pasos de HERA'));
+  fireEvent.press(view.getByText('Ver guía completa'));
   expect(view.getByText('Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
   expect(view.getByText('Guardar y activar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  fireEvent.press(view.getByText('Ocultar guía completa'));
+  expect(view.queryByText('Guardar y activar')).toBeNull();
 });
 
 test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referrals from %s', async id => {
@@ -367,7 +394,7 @@ test.each([['COB-01', 'Abrir Cobros'], ['SUS-08', 'Abrir recursos']])('respects 
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), '¿Está disponible?');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
-  await view.findByText('Ayuda de HERA');
+  await view.findByText('Consulta si está disponible en tu cuenta.');
   expect(view.queryByText(label)).toBeNull();
   fireEvent.press(view.getByText('Soporte'));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalHelp', params:{section:'help'}, pop:true}});
