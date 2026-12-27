@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Text, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { recordGeneralRateLimit, resetGeneralRateLimit } from '../../services/generalRateLimit';
@@ -104,6 +105,32 @@ describe('ProfessionalWorkspaceProvider', () => {
     mockGetCachedProfessionalHome.mockReturnValue(null);
     mockGetProfessionalHome.mockResolvedValue(homePayload);
     mockGetSpecialistContactSummary.mockResolvedValue({ unreadHelpRequests: 0 });
+  });
+
+  it('remembers the floating button preference for this specialist across screens and reloads', async () => {
+    function AssistantPreference() {
+      const { floatingAssistantVisible, setFloatingAssistantVisible } = useProfessionalWorkspace();
+      if (floatingAssistantVisible === null) return null;
+      return <Text onPress={() => setFloatingAssistantVisible(!floatingAssistantVisible)}>
+        {floatingAssistantVisible ? 'Ocultar' : 'Mostrar'}
+      </Text>;
+    }
+    const workspace = (route: string) => <ProfessionalWorkspaceProvider currentRoute={route}>
+      <AssistantPreference />
+    </ProfessionalWorkspaceProvider>;
+    const view = render(workspace('ProfessionalHome'));
+    fireEvent.press(await view.findByText('Ocultar'));
+    const key = 'hera_floating_assistant_professional-a';
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(key, 'hidden');
+    view.rerender(workspace('ProfessionalSessions'));
+    expect(view.getByText('Mostrar')).toBeTruthy();
+    view.unmount();
+    jest.mocked(AsyncStorage.getItem).mockImplementation(async name => name === key ? 'hidden' : null);
+    const reloaded = render(workspace('ProfessionalHome'));
+    fireEvent.press(await reloaded.findByText('Mostrar'));
+    expect(reloaded.getByText('Ocultar')).toBeTruthy();
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(key, 'visible');
+    jest.mocked(AsyncStorage.getItem).mockResolvedValue(null);
   });
 
   it('pauses periodic reads during a 429 and recovers once when the pause expires', async () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api } from './api';
 import { getWebAppUrl } from '../config/api';
+import { PROFESSIONAL_ASSISTANT_ENABLED } from '../config/professionalAssistant';
 import type { ProfessionalHomeData } from './dashboardService';
 
 const entry = z.object({
@@ -16,13 +17,10 @@ const entry = z.object({
 export type Update = z.infer<typeof entry>;
 export const destinations = {
   reviews: { path: 'Editar perfil → Reseñas', action: 'Ver mis reseñas' },
-  assistant: { path: 'Barra superior → Asistente HERA', action: 'Abrir el Asistente HERA' },
+  assistant: { path: 'Abre «Asistente HERA» desde el menú lateral. En pantallas pequeñas, pulsa el icono de destellos de la barra superior.', action: 'Abrir el Asistente HERA' },
 };
 const base = '/product-updates';
-const assistant =
-  process.env.EXPO_PUBLIC_HERA_AI_ENABLED === 'true' ||
-  (__DEV__ && process.env.EXPO_PUBLIC_HERA_AI_ENABLED === undefined);
-const query = assistant ? '?assistant=1' : '';
+const query = PROFESSIONAL_ASSISTANT_ENABLED ? '?assistant=1' : '';
 const preference = z.object({ subscribed: z.boolean(), canInvite: z.boolean().optional() });
 
 export const imageUrl = (item: Update) => getWebAppUrl() + '/novedades/' + item.image;

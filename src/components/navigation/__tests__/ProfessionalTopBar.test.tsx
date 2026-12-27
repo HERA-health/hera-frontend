@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { Modal } from 'react-native';
+import { AssistantButton, AssistantHost } from '../AssistantButton';
 import { ProfessionalTopBar } from '../ProfessionalTopBar';
 import { UpdateDialog } from '../../updates/UpdateDialog';
 import { askAssistant } from '../../../services/professionalAssistantService';
@@ -15,11 +16,14 @@ jest.mock('../../../services/professionalAssistantService', () => ({ askAssistan
 const mockDispatch = jest.fn();
 const mockRefreshAttention = jest.fn();
 const mockRefreshProfile = jest.fn();
+const mockSetFloatingAssistantVisible = jest.fn();
 const mockNetwork = {
   items: [] as import('../../../services/networkAttention').NetworkNotice[], seen:'', failed:false,
   markSeen:jest.fn(), refresh:jest.fn(),
 };
 let mockWorkspace = {
+  floatingAssistantVisible: true,
+  setFloatingAssistantVisible: mockSetFloatingAssistantVisible,
   network: mockNetwork,
   homeData: { pendingRequests: { total: 0 }, draftInvoices: 0, automation: null },
   homeStatus: 'ready', supportStatus: 'ready', unreadSupport: 0,
@@ -64,10 +68,66 @@ beforeEach(() => {
   mockNetwork.items = [];
   mockWorkspace = {
     ...mockWorkspace,
+    floatingAssistantVisible: true,
     legalNotices: { items: [], onDismissed: jest.fn() },
     homeData: { ...mockWorkspace.homeData, pendingRequests: { total: 0 } },
     unreadSupport: 0,
   };
+});
+
+function workspaceBar(currentRoute = 'ProfessionalHome', sidebar?: 'collapsed' | 'expanded') {
+  return (
+    <AssistantHost currentRoute={currentRoute}>
+      {sidebar && <AssistantButton placement="sidebar" iconOnly={sidebar === 'collapsed'} />}
+      <ProfessionalTopBar currentRoute={currentRoute} onOpenMobileSidebar={jest.fn()} />
+      {sidebar && <AssistantButton placement="floating" />}
+    </AssistantHost>
+  );
+}
+
+test('desktop has two assistant entries and the floating one can be hidden and restored in Appearance', () => {
+  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions')
+    .mockReturnValue({ width: 1366, height: 660, scale: 1, fontScale: 1 });
+  try {
+    const view = render(workspaceBar('ProfessionalHome', 'expanded'));
+    expect(view.queryByLabelText('Abrir el Asistente HERA')).toBeNull();
+    expect(view.getByText('Asistente HERA')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Abrir el Asistente HERA flotante'));
+    expect(view.getByLabelText('Pregunta para el Asistente HERA')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
+    fireEvent.press(view.getByLabelText('Ocultar botón flotante del Asistente HERA'));
+    expect(mockSetFloatingAssistantVisible).toHaveBeenCalledWith(false);
+    mockWorkspace.floatingAssistantVisible = false;
+    view.rerender(workspaceBar('ProfessionalHome', 'collapsed'));
+    expect(view.queryByLabelText('Abrir el Asistente HERA flotante')).toBeNull();
+    expect(view.queryByText('Asistente HERA')).toBeNull();
+    fireEvent.press(view.getByLabelText('Asistente HERA'));
+    expect(view.getByLabelText('Pregunta para el Asistente HERA')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
+    fireEvent.press(view.getByLabelText('Abrir menú de usuario'));
+    fireEvent.press(view.getByText('Mostrar botón flotante'));
+    expect(mockSetFloatingAssistantVisible).toHaveBeenCalledWith(true);
+    expect(askAssistant).not.toHaveBeenCalled();
+  } finally {
+    dimensions.mockRestore();
+  }
+});
+
+test('keeps the draft when the launcher changes on resize and clears it on navigation', () => {
+  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions')
+    .mockReturnValue({ width: 390, height: 844, scale: 1, fontScale: 1 });
+  try {
+    const view = render(workspaceBar());
+    fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+    fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Cómo configuro mi horario');
+    dimensions.mockReturnValue({ width: 1366, height: 660, scale: 1, fontScale: 1 });
+    view.rerender(workspaceBar('ProfessionalHome', 'expanded'));
+    expect(view.getByDisplayValue('Cómo configuro mi horario')).toBeTruthy();
+    view.rerender(workspaceBar('ProfessionalSessions', 'expanded'));
+    expect(view.queryByLabelText('Pregunta para el Asistente HERA')).toBeNull();
+  } finally {
+    dimensions.mockRestore();
+  }
 });
 
 test('links each network task to its own screen and displays one pending count', () => {
@@ -101,7 +161,7 @@ test.each([
   ['¿Cómo cambio el precio de una sesión?', 'SER-01', 'Abrir Servicios y bonos', 'ProfessionalTariffs', undefined],
 ] as const)('opens Asistente HERA from the header and follows the guide for %s', async (question, id, label, name, params) => {
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Instrucciones del catálogo.', sources:[{id,question}], choices:[]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.getByRole('header', { name: 'Asistente HERA' })).toBeTruthy();
   fireEvent.press(view.getByText(question));
@@ -114,7 +174,7 @@ test.each([
 
 test.each(['', 'Dra. Ejemplo', 'Clínica Ejemplo', 'ejemplo@example.invalid', 'Equipo HERA'])('uses a neutral greeting for %s', name => {
   mockDisplayName = name;
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.getByText('¡Hola! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
   expect(askAssistant).not.toHaveBeenCalled();
@@ -123,7 +183,7 @@ test.each(['', 'Dra. Ejemplo', 'Clínica Ejemplo', 'ejemplo@example.invalid', 'E
 test.each(['header', 'updates'])('personalises the chat locally from %s and keeps only public path IDs', async entry => {
   mockDisplayName = 'Hera';
   const view = render(entry === 'header'
-    ? <ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />
+    ? workspaceBar()
     : <UpdateDialog items={[{
       id:'chat', title:'Asistente', summary:'Conoce el asistente', alt:'Asistente', image:'chat.png',
       target:'assistant', publishedAt:'2026-01-01T00:00:00Z', unread:false,
@@ -162,7 +222,7 @@ test('greets locally, passes only topic IDs, groups links and resets after a pri
     .mockResolvedValueOnce({ kind:'guides', text:'**Cobro**\nPasos del acuerdo.', sources, choices:[] })
     .mockResolvedValueOnce({ kind:'privacy', text:'Omite los datos de contacto.', sources:[], choices:[] })
     .mockResolvedValueOnce({ kind:'guides', text:'Abre Colaboradores.', sources:[sources[0]], choices:[] });
-  const view = render(<ProfessionalTopBar currentRoute="Referrals" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar('Referrals'));
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.getByText('¡Hola, María-José! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
   const ask = (text: string) => {
@@ -191,7 +251,7 @@ test('keeps only the public topic across a fallback and opens the subscription s
     .mockResolvedValueOnce({ kind: 'unknown', text: 'Comprueba tus solicitudes.', topicId: plan.id, sources: [], choices: [] })
     .mockResolvedValueOnce({ kind: 'guides', text: 'Tu plan actual es **Calma**.', sources: [plan], choices: [] })
     .mockResolvedValueOnce({ kind: 'guides', text: 'Pulsa Cambiar plan.', sources: [{ id: 'SUS-02', question: '¿Cómo cambio de plan?' }], choices: [] });
-  const view = render(<ProfessionalTopBar currentRoute="Collaborations" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar('Collaborations'));
   const ask = (text: string) => {
     fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), text);
     fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -218,7 +278,7 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   jest.mocked(askAssistant).mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce({kind:'clarify', text:'Aclara el tipo de pago.', choices:[option], sources:[]})
     .mockResolvedValueOnce({kind:'generated', text:'Revisa los movimientos del bono.', choices:[], sources:[{...option,answer:"Texto original para cotejar."}]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -247,7 +307,7 @@ test('renders inline bold in the answer and original steps, preserving the quest
     kind: 'generated', text: answer, choices: [],
     sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'En **Google** pulsa **Guardar y activar**.' }],
   });
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -265,7 +325,7 @@ test('renders inline bold in the answer and original steps, preserving the quest
 test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referrals from %s', async id => {
   const question = 'Como consigo nuevos pacientes';
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa la visibilidad.', choices:[], sources:[{id,question}]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -276,7 +336,7 @@ test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referr
 test('opens the agenda to schedule a session bought with a pack', async () => {
   const question = '¿Ya me reserva el bono las sesiones?';
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Programa la cita.', choices:[], sources:[{id:'SER-11',question}]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -286,7 +346,7 @@ test('opens the agenda to schedule a session bought with a pack', async () => {
 
 test('cancels the request when closing and keeps clinic navigation restricted', async () => {
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Revisa tus asignaciones.', choices:[], sources:[{id:'CLI-01',question:'¿Qué veo en Mi clínica?'}]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Mi clínica');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -303,7 +363,7 @@ test('cancels the request when closing and keeps clinic navigation restricted', 
 test.each([['COB-01', 'Abrir Cobros'], ['SUS-08', 'Abrir recursos']])('respects disabled destinations for %s', async (id, label) => {
   mockOptionalFeatures = false;
   jest.mocked(askAssistant).mockResolvedValueOnce({kind:'guides', text:'Consulta si está disponible en tu cuenta.', choices:[], sources:[{id,question:'¿Está disponible?'}]});
-  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), '¿Está disponible?');
   fireEvent.press(view.getByLabelText('Enviar pregunta'));

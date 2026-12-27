@@ -11,6 +11,8 @@ import React, {
   useState,
 } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PROFESSIONAL_ASSISTANT_ENABLED } from '../config/professionalAssistant';
 import { useAuth } from './AuthContext';
 import type { LegalNotice } from '../services/legalService';
 import {
@@ -36,6 +38,8 @@ const RESUME_FRESHNESS_MS = 30_000;
 const ATTENTION_FRESHNESS_MS = 15_000;
 
 interface ProfessionalWorkspaceContextValue {
+  floatingAssistantVisible: boolean | null;
+  setFloatingAssistantVisible: (visible: boolean) => void;
   updateCheck?: React.MutableRefObject<{ checked: boolean; interrupted: boolean; deadline: number }>;
   network?: ReturnType<typeof useNetworkAttention>;
   legalNotices?: WorkspaceLegalNotices;
@@ -73,6 +77,24 @@ export function ProfessionalWorkspaceProvider({
   legalNotices,
 }: ProfessionalWorkspaceProviderProps): React.ReactElement {
   const { user } = useAuth();
+  const assistantKey = PROFESSIONAL_ASSISTANT_ENABLED && user?.type === 'professional'
+    ? 'hera_floating_assistant_' + user.id : null;
+  const [floatingAssistantVisible, setVisible] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!assistantKey) return;
+    let active = true;
+    void AsyncStorage.getItem(assistantKey)
+      .then(value => { if (active) setVisible(value !== 'hidden'); })
+      .catch(() => { if (active) setVisible(true); });
+    return () => { active = false; };
+  }, [assistantKey]);
+
+  const setFloatingAssistantVisible = (visible: boolean) => {
+    if (!assistantKey) return;
+    setVisible(visible);
+    void AsyncStorage.setItem(assistantKey, visible ? 'visible' : 'hidden')
+      .catch(() => { /* Keep the preference for this session if storage is unavailable. */ });
+  };
   const network = useNetworkAttention(user?.type === 'professional' ? user.id : undefined);
   const refreshNetwork = network.refresh;
   // Start at workspace entry, even when the dashboard is still loading.
@@ -291,6 +313,8 @@ export function ProfessionalWorkspaceProvider({
   return (
     <ProfessionalWorkspaceContext.Provider
       value={{
+        floatingAssistantVisible,
+        setFloatingAssistantVisible,
         legalNotices,
         updateCheck,
         network,

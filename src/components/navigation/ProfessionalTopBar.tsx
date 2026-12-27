@@ -19,12 +19,13 @@ import { useTheme } from '../../contexts/ThemeContext';
 import type { ProfessionalHomeData } from '../../services/dashboardService';
 import { useProfessionalWorkspace } from '../../contexts/ProfessionalWorkspaceContext';
 import { trackProfessionalWorkspaceEvent } from '../../services/professionalWorkspaceAnalytics';
-import { AnimatedPressable, type AnimatedPressableHandle } from '../common/AnimatedPressable';
-import { ProfessionalAssistant } from '../professional/ProfessionalAssistant';
+import { AnimatedPressable } from '../common/AnimatedPressable';
+import { AssistantButton } from './AssistantButton';
 import { useOptionalProfessionalTour } from '../onboarding/professionalTourContext';
 import { TourTarget } from '../onboarding/TourTarget';
 import { ProfessionalQuickSearch } from './ProfessionalQuickSearch';
 import { NavigationControl } from './NavigationControl';
+import { isLargeScreenForRole } from './mainLayoutBreakpoints';
 import { LegalNoticeItem } from '../legal/LegalNoticeItem';
 
 const ROUTE_TITLES: Record<string, { title: string; eyebrow?: string }> = {
@@ -64,7 +65,7 @@ export function ProfessionalTopBar({
   onOpenMobileSidebar,
 }: ProfessionalTopBarProps): React.ReactElement {
   const { width, height } = useWindowDimensions();
-  const isDesktop = width >= 1040;
+  const isDesktop = isLargeScreenForRole(width, true);
   const isCompact = !isDesktop;
   const isBilling = currentRoute === 'ProfessionalBilling';
   const isClients = currentRoute === 'ProfessionalClients';
@@ -81,6 +82,8 @@ export function ProfessionalTopBar({
   const { user, logout } = useAuth();
   const { snapshot, status: profileStatus, refresh: refreshProfile } = useProfileCompletion();
   const {
+    floatingAssistantVisible,
+    setFloatingAssistantVisible,
     homeData,
     homeStatus,
     unreadSupport,
@@ -91,14 +94,6 @@ export function ProfessionalTopBar({
   } = useProfessionalWorkspace();
   const tour = useOptionalProfessionalTour();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const assistantTrigger = useRef<AnimatedPressableHandle>(null);
-  const assistantEnabled = user?.type === 'professional' && (process.env.EXPO_PUBLIC_HERA_AI_ENABLED === 'true'
-    || (__DEV__ && process.env.EXPO_PUBLIC_HERA_AI_ENABLED === undefined));
-  const closeAssistant = () => {
-    setAssistantOpen(false);
-    if (Platform.OS === 'web') requestAnimationFrame(() => assistantTrigger.current?.focus());
-  };
   const [avatarFailed, setAvatarFailed] = useState(false);
   const actionsRef = useRef<View>(null);
   const routeTitle = ROUTE_TITLES[currentRoute] ?? { title: 'Espacio profesional' };
@@ -106,7 +101,7 @@ export function ProfessionalTopBar({
   const actionableProfileItems = profileItems.filter((item) => item.state === 'ACTION_REQUIRED');
 
   useEffect(() => setAvatarFailed(false), [user?.avatar]);
-  useEffect(() => { setOpenMenu(null); setAssistantOpen(false); }, [currentRoute, user?.id]);
+  useEffect(() => { setOpenMenu(null); }, [currentRoute, user?.id]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !openMenu) return undefined;
@@ -251,15 +246,7 @@ export function ProfessionalTopBar({
       ) : null}
 
       <View ref={actionsRef} style={styles.actions}>
-        {assistantEnabled && <AnimatedPressable
-          accessibilityRole="button" accessibilityLabel="Abrir el Asistente HERA" accessibilityState={{ expanded: assistantOpen }}
-          focusRef={assistantTrigger} onPress={() => { setOpenMenu(null); setAssistantOpen(true); }}
-          style={[styles.assistantButton, { borderColor: theme.border, backgroundColor: theme.primaryAlpha12, paddingHorizontal: isCompact ? 7 : 12 }]}
-        >
-          <Ionicons name="sparkles-outline" size={16} color={theme.textPrimary} />
-          {width >= 600 && <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>Asistente HERA</Text>}
-        </AnimatedPressable>}
-        {assistantEnabled && assistantOpen && <ProfessionalAssistant key={user.id} displayName={user.name} route={currentRoute} navigation={navigation} onClose={closeAssistant} />}
+        {isCompact && <AssistantButton placement="header" iconOnly={width < 600} onOpen={() => setOpenMenu(null)} />}
         <View style={styles.menuAnchor}>
           <View style={styles.createActions}>
             {hasPrimaryCreateAction ? (
@@ -408,23 +395,33 @@ export function ProfessionalTopBar({
           </NavigationControl>
           {openMenu === 'avatar' ? (
             <Popover align="right" width={286}>
-              <View style={styles.accountHeader}>
-                <Text style={[styles.accountName, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]} numberOfLines={1}>{user?.name}</Text>
-                <Text style={[styles.accountRole, { color: theme.textMuted, fontFamily: theme.fontSans }]}>Espacio profesional</Text>
-              </View>
-              <MenuRow icon="person-circle-outline" title="Perfil profesional" onPress={() => navigateSimple('ProfessionalProfile')} />
-              <MenuRow icon="layers-outline" title="Mi suscripción" onPress={() => navigateSimple('ProfessionalSubscription')} />
-              <View style={[styles.divider, { backgroundColor: theme.borderLight }]} />
-              <Text style={[styles.menuLabel, { color: theme.textMuted, fontFamily: theme.fontSansSemiBold }]}>Apariencia</Text>
-              <View style={styles.themeOptions}>
-                <ThemeOption label="Claro" icon="sunny-outline" selected={mode === 'light'} onPress={() => setMode('light')} />
-                <ThemeOption label="Oscuro" icon="moon-outline" selected={mode === 'dark'} onPress={() => setMode('dark')} />
-                <ThemeOption label="Sistema" icon="desktop-outline" selected={mode === 'system'} onPress={() => setMode('system')} />
-              </View>
-              <View style={[styles.divider, { backgroundColor: theme.borderLight }]} />
-              <MenuRow icon="compass-outline" title="Guía de esta pantalla" disabled={!tour?.hasTourForCurrentRoute} onPress={startGuide} />
-              <MenuRow icon="help-circle-outline" title="Ayuda y comentarios" onPress={() => navigateSimple('ProfessionalHelp')} />
-              <MenuRow icon="log-out-outline" title="Cerrar sesión" onPress={() => { setOpenMenu(null); void logout(); }} danger />
+              <ScrollView style={{ maxHeight: Math.max(0, height - 108) }} keyboardShouldPersistTaps="handled">
+                <View style={styles.accountHeader}>
+                  <Text style={[styles.accountName, { color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }]} numberOfLines={1}>{user?.name}</Text>
+                  <Text style={[styles.accountRole, { color: theme.textMuted, fontFamily: theme.fontSans }]}>Espacio profesional</Text>
+                </View>
+                <MenuRow icon="person-circle-outline" title="Perfil profesional" onPress={() => navigateSimple('ProfessionalProfile')} />
+                <MenuRow icon="layers-outline" title="Mi suscripción" onPress={() => navigateSimple('ProfessionalSubscription')} />
+                <View style={[styles.divider, { backgroundColor: theme.borderLight }]} />
+                <Text style={[styles.menuLabel, { color: theme.textMuted, fontFamily: theme.fontSansSemiBold }]}>Apariencia</Text>
+                <View style={styles.themeOptions}>
+                  <ThemeOption label="Claro" icon="sunny-outline" selected={mode === 'light'} onPress={() => setMode('light')} />
+                  <ThemeOption label="Oscuro" icon="moon-outline" selected={mode === 'dark'} onPress={() => setMode('dark')} />
+                  <ThemeOption label="Sistema" icon="desktop-outline" selected={mode === 'system'} onPress={() => setMode('system')} />
+                </View>
+                {isDesktop && floatingAssistantVisible !== null && (
+                  <MenuRow
+                    icon={floatingAssistantVisible ? 'eye-off-outline' : 'eye-outline'}
+                    title={floatingAssistantVisible ? 'Ocultar botón flotante' : 'Mostrar botón flotante'}
+                    subtitle="Asistente HERA"
+                    onPress={() => { setFloatingAssistantVisible(!floatingAssistantVisible); setOpenMenu(null); }}
+                  />
+                )}
+                <View style={[styles.divider, { backgroundColor: theme.borderLight }]} />
+                <MenuRow icon="compass-outline" title="Guía de esta pantalla" disabled={!tour?.hasTourForCurrentRoute} onPress={startGuide} />
+                <MenuRow icon="help-circle-outline" title="Ayuda y comentarios" onPress={() => navigateSimple('ProfessionalHelp')} />
+                <MenuRow icon="log-out-outline" title="Cerrar sesión" onPress={() => { setOpenMenu(null); void logout(); }} danger />
+              </ScrollView>
             </Popover>
           ) : null}
         </View>
@@ -551,7 +548,6 @@ const styles = StyleSheet.create({
   titleCompact: { fontSize: 18 },
   search: { flex: 1, alignItems: 'center', zIndex: 120 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 140 },
-  assistantButton: { minWidth: 40, height: 40, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   menuAnchor: { position: 'relative' },
   createActions: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   createPrimary: { borderTopRightRadius: 0, borderBottomRightRadius: 0 },

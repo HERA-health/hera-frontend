@@ -20,6 +20,7 @@ import { StyledLogo } from '../common/StyledLogo';
 import { ProfessionalTourProvider } from '../onboarding/ProfessionalTourProvider';
 import { TourTarget } from '../onboarding/TourTarget';
 import { CustomDrawerContent } from './CustomDrawerContent';
+import { AssistantButton, AssistantHost } from './AssistantButton';
 import { ProfessionalTopBar } from './ProfessionalTopBar';
 import { PatientTopBar } from './PatientTopBar';
 import { isLargeScreenForRole } from './mainLayoutBreakpoints';
@@ -266,6 +267,7 @@ export function MainLayout({ children }: MainLayoutProps): React.ReactElement {
           isCollapsed={isCollapsed}
           onToggleCollapse={handleToggleCollapse}
         />
+        {isProfessional && <AssistantButton placement="sidebar" iconOnly={isCollapsed} />}
       </Animated.View>
       <View key="workspace" style={[styles.content, { backgroundColor: hasWorkspaceShell ? theme.navigationBg : theme.bg }]}>
         {hasWorkspaceShell ? (
@@ -276,6 +278,7 @@ export function MainLayout({ children }: MainLayoutProps): React.ReactElement {
               <PatientTopBar currentRoute={currentRoute} onOpenMobileSidebar={openMobileSidebar} />
             )}
             <View style={[styles.professionalBody, styles.professionalBodyInset, { borderColor: theme.navigationBorder }]}>{children}</View>
+            {isProfessional && <AssistantButton placement="floating" />}
           </View>
         ) : children}
       </View>
@@ -288,7 +291,7 @@ export function MainLayout({ children }: MainLayoutProps): React.ReactElement {
 
   return (
     <ProfessionalTourProvider currentRouteName={currentRoute}>
-      {layoutContent}
+      <AssistantHost currentRoute={currentRoute}>{layoutContent}</AssistantHost>
     </ProfessionalTourProvider>
   );
 }
