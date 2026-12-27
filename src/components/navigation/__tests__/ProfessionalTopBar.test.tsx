@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { Modal } from 'react-native';
 import { ProfessionalTopBar } from '../ProfessionalTopBar';
+import { UpdateDialog } from '../../updates/UpdateDialog';
 import { askAssistant } from '../../../services/professionalAssistantService';
 import { ProfessionalWorkspaceProvider } from '../../../contexts/ProfessionalWorkspaceContext';
 import { acceptLegalDocuments, dismissLegalNotice, type LegalNotice } from '../../../services/legalService';
@@ -105,7 +106,7 @@ test.each([
   expect(view.getByRole('header', { name: 'Asistente HERA' })).toBeTruthy();
   fireEvent.press(view.getByText(question));
   expect(await view.findByText('Ayuda de HERA')).toBeTruthy();
-  expect(askAssistant).toHaveBeenCalledWith(question, [], 'ProfessionalHome', expect.anything(), false);
+  expect(askAssistant).toHaveBeenCalledWith(question, [], 'ProfessionalHome', expect.anything(), false, undefined);
   fireEvent.press(view.getByText(label));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name, params, pop:true}});
   expect(view.queryByLabelText('Pregunta para el Asistente HERA')).toBeNull();
@@ -117,6 +118,41 @@ test.each(['', 'Dra. Ejemplo', 'Clínica Ejemplo', 'ejemplo@example.invalid', 'E
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   expect(view.getByText('¡Hola! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
   expect(askAssistant).not.toHaveBeenCalled();
+});
+
+test.each(['header', 'updates'])('personalises the chat locally from %s and keeps only public path IDs', async entry => {
+  mockDisplayName = 'Hera';
+  const view = render(entry === 'header'
+    ? <ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />
+    : <UpdateDialog items={[{
+      id:'chat', title:'Asistente', summary:'Conoce el asistente', alt:'Asistente', image:'chat.png',
+      target:'assistant', publishedAt:'2026-01-01T00:00:00Z', unread:false,
+    }]} onClose={jest.fn()} />);
+  fireEvent.press(entry === 'header' ? view.getByLabelText('Abrir el Asistente HERA') : view.getByText('Abrir el Asistente HERA'));
+  expect(view.getByText('¡Hola, Hera! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
+  const memory = {goal:'PER-14', covered:['PER-08']};
+  jest.mocked(askAssistant)
+    .mockResolvedValueOnce({kind:'generated', text:'Puedes empezar por el directorio.', sources:[{id:'PER-14',question:'Visibilidad'}],choices:[]})
+    .mockResolvedValueOnce({kind:'guides', text:'Copia tu enlace.', sources:[{id:'PER-08',question:'Enlace',answer:'Todos los pasos del enlace.'}], choices:[], memory})
+    .mockResolvedValueOnce({kind:'privacy', text:'Omite los datos privados.', sources:[], choices:[]})
+    .mockResolvedValueOnce({kind:'guides', text:'¡De nada!', sources:[], choices:[]});
+  const send = (q: string) => {
+    fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), q);
+    fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  };
+  send('Cómo consigo nuevos pacientes');
+  await view.findByText('Hera, puedes empezar por el directorio.');
+  send('¿Y ahora?');
+  fireEvent.press(await view.findByText('Ver los pasos de HERA'));
+  expect(view.getByText('Todos los pasos del enlace.')).toBeTruthy();
+  send('prueba@example.invalid');
+  await view.findByText('Omite los datos privados.');
+  send('gracias');
+  await view.findByText('¡De nada, Hera!');
+  const calls = jest.mocked(askAssistant).mock.calls;
+  expect(calls.map(args => args[5])).toEqual([undefined, undefined, memory, undefined]);
+  expect(calls[3][1]).toEqual([]);
+  expect(JSON.stringify(calls)).not.toContain('Hera');
 });
 
 test('greets locally, passes only topic IDs, groups links and resets after a private question', async () => {
@@ -166,10 +202,10 @@ test('keeps only the public topic across a fallback and opens the subscription s
   expect(view.getByText('Ver mi suscripción')).toBeTruthy();
   ask('la que tengo yo');
   expect(await view.findByText('Calma')).toBeTruthy();
-  expect(askAssistant).toHaveBeenLastCalledWith('la que tengo yo', [plan.id], 'Collaborations', expect.anything(), false);
+  expect(askAssistant).toHaveBeenLastCalledWith('la que tengo yo', [plan.id], 'Collaborations', expect.anything(), false, undefined);
   ask('y cómo lo cambio');
   await view.findByText('Pulsa Cambiar plan.');
-  expect(askAssistant).toHaveBeenLastCalledWith('y cómo lo cambio', [plan.id], 'Collaborations', expect.anything(), false);
+  expect(askAssistant).toHaveBeenLastCalledWith('y cómo lo cambio', [plan.id], 'Collaborations', expect.anything(), false, undefined);
   fireEvent.press(view.getAllByText('Ver mi suscripción')[2]);
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSubscription', pop:true}});
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
@@ -187,15 +223,17 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   const retry = await view.findByText('Reintentar');
+  expect(view.getByRole('alert')).toHaveTextContent(/Puedes volver a intentarlo o pulsar «Solicitar ayuda»\.$/);
+  expect(within(view.getByRole('alert')).getByText('Solicitar ayuda')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'Mi siguiente pregunta');
   fireEvent.press(retry);
   fireEvent.press(await view.findByText(option.question));
-  expect(await view.findByText('Asistente HERA · Respuesta generada')).toBeTruthy();
+  expect(await view.findByText('Respuesta generada')).toBeTruthy();
   fireEvent.press(view.getByText('Ver los pasos de HERA'));
   expect(view.getByText('Texto original para cotejar.')).toBeTruthy();
   fireEvent.press(view.getByText('Ocultar los pasos de HERA'));
   expect(view.queryByText('Texto original para cotejar.')).toBeNull();
-  expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true);
+  expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true, undefined);
   expect(view.getByDisplayValue('Mi siguiente pregunta')).toBeTruthy();
   fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
@@ -204,22 +242,24 @@ test('preserves a failed question for retry, clarifies and clears the conversati
 
 test('renders inline bold in the answer and original steps, preserving the question and line breaks', async () => {
   const question = '¿Dónde está **Google**?';
-  const answer = '1. Abre **Editar perfil → Google**.\n2. Comprueba **Conectado**.\n* Nota: **pendiente';
+  const answer = '1. Abre **Editar perfil → Google** y pulsa **Activar Google Meet**.\n2. Comprueba **Conectado**.\n* Nota: **pendiente';
   jest.mocked(askAssistant).mockResolvedValueOnce({
     kind: 'generated', text: answer, choices: [],
-    sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'Selecciona **Guardar**.' }],
+    sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'En **Google** pulsa **Guardar y activar**.' }],
   });
   const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
   expect(await view.findByText('Editar perfil → Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  expect(view.getByText('Activar Google Meet')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
   expect(view.getByText('Conectado')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
-  const body = view.getByText('1. Abre Editar perfil → Google.\n2. Comprueba Conectado.\n* Nota: **pendiente', { normalizer: value => value });
+  const body = view.getByText('1. Abre Editar perfil → Google y pulsa Activar Google Meet.\n2. Comprueba Conectado.\n* Nota: **pendiente', { normalizer: value => value });
   expect(body.props.selectable).toBe(true);
   expect(view.getByText(question)).toBeTruthy();
   fireEvent.press(view.getByText('Ver los pasos de HERA'));
-  expect(view.getByText('Guardar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  expect(view.getByText('Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
+  expect(view.getByText('Guardar y activar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
 });
 
 test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referrals from %s', async id => {

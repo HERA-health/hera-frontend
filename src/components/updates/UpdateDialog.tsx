@@ -3,6 +3,7 @@ import { Image, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDim
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useAuth } from '../../contexts/AuthContext';
 import type { AppNavigationProp } from '../../constants/types';
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
 import { destinations, imageUrl, markOpened, type Update } from '../../services/productUpdates';
@@ -41,6 +42,7 @@ type Props = {
 };
 export function UpdateDialog({ items, fromHome, onClose, onOpened }: Props) {
   const { theme: t } = useTheme();
+  const { user } = useAuth();
   const navigation = useNavigation<AppNavigationProp>();
   const { width, height } = useWindowDimensions();
   const compact = width < 540;
@@ -78,6 +80,8 @@ export function UpdateDialog({ items, fromHome, onClose, onOpened }: Props) {
   if (assistant)
     return (
       <ProfessionalAssistant
+        key={user?.id}
+        displayName={user?.name}
         route={fromHome ? 'ProfessionalHome' : 'ProfessionalUpdates'}
         navigation={navigation}
         onClose={() => setAssistant(false)}

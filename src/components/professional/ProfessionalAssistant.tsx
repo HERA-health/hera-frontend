@@ -13,15 +13,16 @@ interface Turn { question: string; answer?: AssistantAnswer; error?: string }
 const suggestions = ['¿Cómo creo un nuevo paciente?', '¿Cómo bloqueo vacaciones?', '¿Cómo cambio el precio de una sesión?'];
 const canSend = (value: string) => value.trim().length >= 2 || /^[123]$/.test(value.trim());
 const labels: Record<AssistantAnswer['kind'], string> = {
-  guides: 'Ayuda de HERA', generated: 'Asistente HERA · Respuesta generada', unavailable: 'La IA no está disponible. Te dejo los pasos de HERA.',
-  clarify: 'Asistente HERA', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
+  guides: 'Ayuda de HERA', generated: 'Respuesta generada', unavailable: 'La IA no está disponible. Te dejo los pasos de HERA.',
+  clarify: '', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
 };
 
-function AnswerText({ text }: { text: string }) {
+function AnswerText({ text, alert = false }: { text: string; alert?: boolean }) {
   const { theme } = useTheme();
   // Only render paired, inline bold markers. All other content stays selectable plain text.
   const parts = text.split(/\*\*([^*\r\n]+)\*\*/g);
-  return <Text selectable style={[s.body, { color: theme.textPrimary, fontFamily: theme.fontSans }]}>
+  return <Text selectable accessibilityRole={alert ? 'alert' : undefined}
+    style={[!alert && s.body, { color: alert ? theme.error : theme.textPrimary, fontFamily: theme.fontSans }]}>
     {parts.map((part, index) => index % 2 === 0 ? part
       : <Text key={index} style={{ fontFamily: theme.fontSansBold }}>{part}</Text>)}
   </Text>;
@@ -43,21 +44,29 @@ function ReviewedSteps({ sources }: { sources: AssistantAnswer['sources'] }) {
   </View>;
 }
 
-// The name stays in the welcome screen, outside the messages and request.
-function greeting(displayName = '') {
+// Personalise only while rendering, never in the request or saved turns.
+function firstName(displayName = '') {
   const first = displayName.trim().split(/\s+/)[0];
   if (!/^[\p{L}][\p{L}’'-]{1,23}$/u.test(first) || displayName.includes('@')
-    || /^(?:dr[a]?|doctor[a]?|cl[ií]nica|centro|equipo|consulta|profesional|especialista|psic[oó]log[oa]|hera)$/i.test(first)) return '¡Hola!';
-  return '¡Hola, ' + first + '!';
+    || /^(?:dr[a]?|doctor[a]?|cl[ií]nica|centro|equipo|consulta|profesional|especialista|psic[oó]log[oa])$/i.test(first)) return '';
+  return first;
+}
+
+function personalText(answer: AssistantAnswer, name: string) {
+  if (!name) return answer.text;
+  if (answer.kind === 'guides' && !answer.sources.length) return answer.text.replace(/^¡De nada!/, '¡De nada, ' + name + '!');
+  if (answer.kind !== 'generated' || !['PER-14', 'INI-01', 'AYU-01'].includes(answer.sources[0]?.id)) return answer.text;
+  return answer.text.replace(/^(Puedes|Para|Tienes|Si|Te|Hay|Empieza|En|Una|Vamos)\b/, word => name + ', ' + word.toLowerCase());
 }
 
 export function ProfessionalAssistant({ route, navigation, onClose, displayName }: {
-  route: string; navigation: AppNavigationProp; onClose: () => void; displayName?: string;
+  route: string; navigation: AppNavigationProp; onClose: () => void; displayName: string | undefined;
 }) {
   const { theme } = useTheme();
   const clinic = useOptionalProfessionalClinicWorkspace();
   const { width, height } = useWindowDimensions();
   const compact = width < 600;
+  const name = firstName(displayName);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
@@ -91,14 +100,14 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
     update({ question });
     if (origin === 'composer') setDraft('');
     try {
-      const answer = await askAssistant(question, previous, route, controller.signal, latest?.kind === 'clarify');
+      const answer = await askAssistant(question, previous, route, controller.signal, latest?.kind === 'clarify', latest?.memory);
       if (!controller.signal.aborted) update({ question: answer.kind === 'privacy' ? 'Consulta con datos privados' : question, answer });
     } catch (error) {
       if (!controller.signal.aborted) {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         const message = status === 429 ? 'Has enviado varias preguntas seguidas. Espera un minuto y vuelve a intentarlo.'
-          : status === 404 ? 'Ahora mismo no puedes abrir el Asistente HERA desde esta cuenta. Si necesitas ayuda, contacta con Soporte.'
-          : 'Tu pregunta no ha recibido respuesta. Puedes volver a intentarlo o pulsar «Solicitar ayuda».';
+          : status === 404 ? 'Ahora mismo no puedes abrir el Asistente HERA desde esta cuenta. Si necesitas ayuda, contacta con **Soporte**.'
+          : 'Tu pregunta no ha recibido respuesta. Puedes volver a intentarlo o pulsar «**Solicitar ayuda**».';
         update({ question, error: message });
       }
     } finally {
@@ -127,15 +136,15 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
         </View>
         <ScrollView ref={scroll} style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => { if (turns.length) scroll.current?.scrollToEnd({ animated: false }); }}>
-          {!turns.length && <><Text style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>{greeting(displayName)} ¿En qué puedo ayudarte hoy?</Text>
+          {!turns.length && <><Text style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>{name ? '¡Hola, ' + name + '!' : '¡Hola!'} ¿En qué puedo ayudarte hoy?</Text>
             <Text style={{ color: theme.textSecondary }}>Cuéntame qué necesitas o elige una pregunta.</Text>
             {suggestions.map(q => button(q, () => { void send(q, 'choice'); }))}</>}
           {turns.map((turn, i) => <View key={i} style={s.turn}>
             <View style={[s.bubble, { backgroundColor: theme.primaryAlpha12 }]}><Text style={{ color: theme.textPrimary }}>{turn.question}</Text></View>
             {turn.answer && <View accessibilityLiveRegion="polite" style={s.answer}>
-              <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>{labels[turn.answer.kind]}</Text>
-              <AnswerText text={turn.answer.text} />
-              {turn.answer.kind === 'generated' && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
+              {!!labels[turn.answer.kind] && <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 13 }}>{labels[turn.answer.kind]}</Text>}
+              <AnswerText text={personalText(turn.answer, i === 0 || !turn.answer.sources.length ? name : '')} />
+              {turn.answer.sources.some(g => g.answer) && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
               {(turn.answer.topicId ? [turn.answer.topicId] : turn.answer.sources.map(g => g.id))
                 .map(id => assistantDestination(id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))
                 .filter((d, index, list) => d && list.findIndex(other => other?.label === d.label) === index)
@@ -143,7 +152,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
               {turn.answer.choices.map(g => button(g.question, () => { void send(g.question, 'choice'); }, busy))}
               {['unknown','unavailable'].includes(turn.answer.kind) && button('Solicitar ayuda', support)}
             </View>}
-            {turn.error && <View style={s.answer}><Text accessibilityRole="alert" style={{ color: theme.error }}>{turn.error}</Text>
+            {turn.error && <View style={s.answer}><AnswerText text={turn.error} alert />
               {i === turns.length - 1 && button('Reintentar', () => { void send(turn.question, 'retry'); }, busy)}
               {button('Solicitar ayuda', support)}</View>}
           </View>)}
