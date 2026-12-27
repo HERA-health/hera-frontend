@@ -259,7 +259,7 @@ export function ProfessionalTopBar({
           <Ionicons name="sparkles-outline" size={16} color={theme.textPrimary} />
           {width >= 600 && <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>Asistente HERA</Text>}
         </AnimatedPressable>}
-        {assistantEnabled && assistantOpen && <ProfessionalAssistant key={user.id} route={currentRoute} navigation={navigation} onClose={closeAssistant} />}
+        {assistantEnabled && assistantOpen && <ProfessionalAssistant key={user.id} displayName={user.name} route={currentRoute} navigation={navigation} onClose={closeAssistant} />}
         <View style={styles.menuAnchor}>
           <View style={styles.createActions}>
             {hasPrimaryCreateAction ? (

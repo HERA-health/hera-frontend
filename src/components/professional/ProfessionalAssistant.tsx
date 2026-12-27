@@ -13,7 +13,7 @@ interface Turn { question: string; answer?: AssistantAnswer; error?: string }
 const suggestions = ['¿Cómo creo un nuevo paciente?', '¿Cómo bloqueo vacaciones?', '¿Cómo cambio el precio de una sesión?'];
 const canSend = (value: string) => value.trim().length >= 2 || /^[123]$/.test(value.trim());
 const labels: Record<AssistantAnswer['kind'], string> = {
-  guides: 'Ayuda de HERA', generated: 'Asistente HERA · Respuesta generada', unavailable: 'El Asistente HERA no ha podido responder. Estos son los pasos de HERA.',
+  guides: 'Ayuda de HERA', generated: 'Asistente HERA · Respuesta generada', unavailable: 'La IA no está disponible. Te dejo los pasos de HERA.',
   clarify: 'Asistente HERA', unknown: 'Ayuda de HERA', privacy: 'Privacidad',
 };
 
@@ -43,8 +43,16 @@ function ReviewedSteps({ sources }: { sources: AssistantAnswer['sources'] }) {
   </View>;
 }
 
-export function ProfessionalAssistant({ route, navigation, onClose }: {
-  route: string; navigation: AppNavigationProp; onClose: () => void;
+// The name stays in the welcome screen, outside the messages and request.
+function greeting(displayName = '') {
+  const first = displayName.trim().split(/\s+/)[0];
+  if (!/^[\p{L}][\p{L}’'-]{1,23}$/u.test(first) || displayName.includes('@')
+    || /^(?:dr[a]?|doctor[a]?|cl[ií]nica|centro|equipo|consulta|profesional|especialista|psic[oó]log[oa]|hera)$/i.test(first)) return '¡Hola!';
+  return '¡Hola, ' + first + '!';
+}
+
+export function ProfessionalAssistant({ route, navigation, onClose, displayName }: {
+  route: string; navigation: AppNavigationProp; onClose: () => void; displayName?: string;
 }) {
   const { theme } = useTheme();
   const clinic = useOptionalProfessionalClinicWorkspace();
@@ -119,15 +127,14 @@ export function ProfessionalAssistant({ route, navigation, onClose }: {
         </View>
         <ScrollView ref={scroll} style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => { if (turns.length) scroll.current?.scrollToEnd({ animated: false }); }}>
-          {!turns.length && <><Text style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>¿Qué quieres hacer en HERA?</Text>
-            <Text style={{ color: theme.textSecondary }}>Consulta cómo usar tu panel profesional.</Text>
+          {!turns.length && <><Text style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>{greeting(displayName)} ¿En qué puedo ayudarte hoy?</Text>
+            <Text style={{ color: theme.textSecondary }}>Cuéntame qué necesitas o elige una pregunta.</Text>
             {suggestions.map(q => button(q, () => { void send(q, 'choice'); }))}</>}
           {turns.map((turn, i) => <View key={i} style={s.turn}>
             <View style={[s.bubble, { backgroundColor: theme.primaryAlpha12 }]}><Text style={{ color: theme.textPrimary }}>{turn.question}</Text></View>
             {turn.answer && <View accessibilityLiveRegion="polite" style={s.answer}>
               <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>{labels[turn.answer.kind]}</Text>
               <AnswerText text={turn.answer.text} />
-              {turn.answer.sources.map(guide => <Text key={guide.id} style={{ color: theme.textSecondary }}>Tema · {guide.question}</Text>)}
               {turn.answer.kind === 'generated' && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
               {(turn.answer.topicId ? [turn.answer.topicId] : turn.answer.sources.map(g => g.id))
                 .map(id => assistantDestination(id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))

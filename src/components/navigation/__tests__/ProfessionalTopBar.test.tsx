@@ -36,7 +36,8 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, dispatch: mockDispatch }),
   CommonActions: { navigate: (payload: unknown) => ({ type: 'NAVIGATE', payload }) },
 }));
-jest.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { type: 'professional', name: 'Profesional Prueba' }, logout: jest.fn() }) }));
+let mockDisplayName = 'Profesional Prueba';
+jest.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { type: 'professional', name: mockDisplayName }, logout: jest.fn() }) }));
 jest.mock('../../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../../constants/theme').lightTheme, mode: 'light', setMode: jest.fn() }) }));
 jest.mock('../../../contexts/ProfessionalWorkspaceContext', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -57,6 +58,7 @@ jest.mock('../ProfessionalQuickSearch', () => ({ ProfessionalQuickSearch: () => 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockDisplayName = 'Profesional Prueba';
   mockOptionalFeatures = true;
   mockNetwork.items = [];
   mockWorkspace = {
@@ -107,6 +109,44 @@ test.each([
   fireEvent.press(view.getByText(label));
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name, params, pop:true}});
   expect(view.queryByLabelText('Pregunta para el Asistente HERA')).toBeNull();
+});
+
+test.each(['', 'Dra. Ejemplo', 'Clínica Ejemplo', 'ejemplo@example.invalid', 'Equipo HERA'])('uses a neutral greeting for %s', name => {
+  mockDisplayName = name;
+  const view = render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  expect(view.getByText('¡Hola! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
+  expect(askAssistant).not.toHaveBeenCalled();
+});
+
+test('greets locally, passes only topic IDs, groups links and resets after a private question', async () => {
+  mockDisplayName = '  María-José Ejemplo  ';
+  const sources = ['RED-14','RED-01','RED-15'].map(id => ({ id, question: 'Título de la guía ' + id }));
+  jest.mocked(askAssistant)
+    .mockResolvedValueOnce({ kind:'guides', text:'**Cobro**\nPasos del acuerdo.', sources, choices:[] })
+    .mockResolvedValueOnce({ kind:'privacy', text:'Omite los datos de contacto.', sources:[], choices:[] })
+    .mockResolvedValueOnce({ kind:'guides', text:'Abre Colaboradores.', sources:[sources[0]], choices:[] });
+  const view = render(<ProfessionalTopBar currentRoute="Referrals" onOpenMobileSidebar={jest.fn()} />);
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  expect(view.getByText('¡Hola, María-José! ¿En qué puedo ayudarte hoy?')).toBeTruthy();
+  const ask = (text: string) => {
+    fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), text);
+    fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  };
+  ask('¿Cómo funciona una colaboración?');
+  await view.findByText('Cobro');
+  expect(view.queryByText(/María-José|Título de la guía/)).toBeNull();
+  expect(view.getAllByText('Abrir Colaboradores')).toHaveLength(1);
+  expect(view.getByText('Abrir Derivaciones')).toBeTruthy();
+  ask('ejemplo@example.invalid');
+  await view.findByText('Omite los datos de contacto.');
+  expect(view.queryByText('ejemplo@example.invalid')).toBeNull();
+  ask('¿Quién factura en una colaboración?');
+  await view.findByText('Abre Colaboradores.');
+  expect(jest.mocked(askAssistant).mock.calls.map(args => args[1])).toEqual([[], ['RED-14','RED-01','RED-15'], []]);
+  expect(JSON.stringify(jest.mocked(askAssistant).mock.calls)).not.toContain('María-José');
+  fireEvent.press(view.getAllByText('Abrir Colaboradores')[1]);
+  expect(mockNavigate).toHaveBeenCalledWith('Collaborations');
 });
 
 test('keeps only the public topic across a fallback and opens the subscription screen', async () => {
