@@ -106,6 +106,26 @@ it('keeps the empty week, automations and only actionable profile notices with t
   });
 });
 
+it.each([0, 1, 3])('keeps the same consultation shortcuts with %i visits today', count => {
+  const sessions = Array.from({ length: count }, (_, i) => visit(String(i), `${11 + i}:00`, 'CONFIRMED'));
+  mockData.today.sessions = sessions;
+  mockData.today.bookedMinutes = count * 50;
+  mockData.nextSession = sessions[0] ?? null;
+  render(<ProfessionalHomeScreen />);
+
+  expect(screen.getByText('Prepara tu consulta')).toBeTruthy();
+  expect(screen.getByText('Horario base de 5 días a la semana')).toBeTruthy();
+  expect(screen.queryByText(/Automatizaciones activas/)).toBeNull();
+  fireEvent.press(screen.getByText('Disponibilidad'));
+  expect(mockDispatch).toHaveBeenLastCalledWith({ name: 'ProfessionalAvailability', pop: true });
+  fireEvent.press(screen.getByText('Ver servicios'));
+  expect(mockDispatch).toHaveBeenLastCalledWith({ name: 'ProfessionalTariffs', pop: true });
+  fireEvent.press(screen.getByText('Añadir paciente'));
+  expect(mockDispatch).toHaveBeenLastCalledWith({
+    name: 'ProfessionalClients', params: { openCreatePatient: true }, pop: true,
+  });
+});
+
 it('opens the corresponding settings from both manual and automatic rows', () => {
   render(<ProfessionalHomeScreen />);
   fireEvent.press(screen.getByRole('button', { name: 'Confirmación de citas, Manual. Configurar' }));

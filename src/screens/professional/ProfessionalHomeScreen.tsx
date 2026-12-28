@@ -123,18 +123,19 @@ export function ProfessionalHomeScreen(): React.ReactElement {
   const privacyLabel = homeNamesHidden ? 'Mostrar nombres' : 'Ocultar nombres';
   const hasNames = data.nextSession !== null || data.today.sessions.length > 0 || data.pendingRequests.items.length > 0;
   const days = data.availabilityConfiguredDays;
-  const automationModes = Object.values(data.automation);
-  const schedule = days ? `${days} ${days === 1 ? 'día' : 'días'} a la semana` : 'Sin configurar';
+  const schedule = days
+    ? `Horario base de ${days} ${days === 1 ? 'día' : 'días'} a la semana`
+    : 'Configura tu horario base para admitir reservas.';
   const openAvailability = () => {
     trackHomeAction('weekly_summary', 'availability');
     navigateProfessionalSection(navigation, 'ProfessionalAvailability');
   };
-  const preparation = data.today.sessions.length === 0 && (
+  const preparation = (
     <View style={styles.preparation}>
       <Text accessibilityRole="header" style={styles.heading}>Prepara tu consulta</Text>
       <View>
         <HomeActionRow styles={styles} icon="time-outline" title="Horario de consulta"
-          detail={days ? `Horario base de ${schedule}` : 'Configura tu horario base para admitir reservas.'}
+          detail={schedule}
           action="Disponibilidad" onPress={openAvailability} />
         <HomeActionRow styles={styles} icon="pricetags-outline" title="Servicios y bonos"
           detail="Revisa la duración y las tarifas de tus sesiones." action="Ver servicios"
@@ -204,21 +205,6 @@ export function ProfessionalHomeScreen(): React.ReactElement {
               navigateProfessionalSection(navigation, 'ProfessionalSessions', { openCreateSession: true });
             }}
           />
-          {data.today.sessions.length > 0 && (
-            <View style={styles.dayFooter}>
-              <AnimatedPressable style={styles.action} onPress={openAvailability} hoverLift={false}>
-                <Ionicons name="calendar-clear-outline" size={16} color={theme.textPrimary} />
-                <Text style={styles.footerLabel}>Horario base  <Text style={styles.footerValue}>{schedule}</Text></Text>
-              </AnimatedPressable>
-              <View style={styles.dayDivider} />
-              <View style={styles.row}>
-                <Ionicons name="flash-outline" size={16} color={theme.textPrimary} />
-                <Text style={styles.footerLabel}>
-                  Automatizaciones activas  <Text style={styles.footerValue}>{automationModes.filter(Boolean).length} de {automationModes.length}</Text>
-                </Text>
-              </View>
-            </View>
-          )}
           {columns && extras}
         </View>
         <View style={styles.rail}>
