@@ -4,16 +4,22 @@ import { View } from 'react-native';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { BillingScreen } from '../BillingScreen';
 import { useBillingInvoiceList } from '../useBillingInvoiceList';
+import type { ProfessionalBillingSection } from '../../../constants/types';
 import { billingService, type Invoice, type PaginatedInvoices } from '../../../services/billingService';
 
 let mockIsFocused = true;
+let mockInitialSection: ProfessionalBillingSection | undefined;
+const mockSetParams = jest.fn(({ initialSection }: { initialSection?: ProfessionalBillingSection }) => {
+  mockInitialSection = initialSection;
+});
+const mockPrepareTarget = jest.fn();
 const mockListeners = new Set<() => void>();
 
 jest.mock('@react-navigation/native', () => {
   const ReactModule = jest.requireActual<typeof React>('react');
   return {
-    useNavigation: () => ({ navigate: jest.fn(), setParams: jest.fn() }),
-    useRoute: () => ({ params: undefined }),
+    useNavigation: () => ({ navigate: jest.fn(), setParams: mockSetParams }),
+    useRoute: () => ({ params: { initialSection: mockInitialSection } }),
     useFocusEffect: (effect: () => void | (() => void)) => ReactModule.useEffect(() => {
       if (mockIsFocused) return effect();
     }, [effect, mockIsFocused]),
@@ -34,7 +40,7 @@ jest.mock('../../../components/onboarding/TourTarget', () => ({
   TourTarget: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../../../components/onboarding/useProfessionalTourScrollPreparation', () => ({
-  useProfessionalTourScrollPreparation: () => ({ scrollRef: { current: null }, scrollProps: {}, prepareTarget: jest.fn() }),
+  useProfessionalTourScrollPreparation: () => ({ scrollRef: { current: null }, scrollProps: {}, prepareTarget: mockPrepareTarget }),
 }));
 jest.mock('../../../hooks/useGeneralRateLimit', () => ({ useFocusedRateLimitRecovery: jest.fn() }));
 jest.mock('../../../services/analyticsService', () => ({ trackScreen: jest.fn() }));
@@ -60,6 +66,9 @@ const page = (rows: Invoice[] = [invoice], current = 1): PaginatedInvoices => ({
 
 beforeEach(() => {
   mockIsFocused = true;
+  mockInitialSection = undefined;
+  mockSetParams.mockClear();
+  mockPrepareTarget.mockClear();
   mockListeners.clear();
   jest.mocked(billingService.getInvoices).mockReset().mockResolvedValue(page());
   jest.mocked(billingService.getConfig).mockReset().mockResolvedValue({ id: 'specialist-qa', pricePerSession: 70,
@@ -77,6 +86,24 @@ beforeEach(() => {
     grossThisMonth: 0, grossThisYear: 0,
     refundedThisMonth: 0, refundedThisYear: 0, refundsAwaitingBankDate: 0, totalThisMonth: 0, totalThisYear: 0,
     invoiceCountThisMonth: 0, paidInvoiceCountThisMonth: 0, pendingCount: 1 });
+});
+
+it.each(['invoiceGeneration', 'invoiceDelivery'] as const)('scrolls to %s without changing billing preferences', async section => {
+  mockInitialSection = section;
+  render(<BillingScreen />);
+  await waitFor(() => expect(mockPrepareTarget).toHaveBeenCalledWith('professional.billing.automation'));
+  expect(mockSetParams).toHaveBeenCalledWith({ initialSection: undefined });
+  expect(mockPrepareTarget).toHaveBeenCalledTimes(1);
+  expect(billingService.updateBillingConfig).not.toHaveBeenCalled();
+});
+
+it('keeps the existing fiscal shortcut in edit mode without saving changes', async () => {
+  mockInitialSection = 'fiscal';
+  const view = render(<BillingScreen />);
+  await waitFor(() => expect(mockPrepareTarget).toHaveBeenCalledWith('professional.billing.fiscal'));
+  expect(view.getByLabelText('Guardar datos fiscales')).toBeTruthy();
+  expect(mockSetParams).toHaveBeenCalledWith({ initialSection: undefined });
+  expect(billingService.updateBillingConfig).not.toHaveBeenCalled();
 });
 
 it('issues a draft without sending an email and distinguishes the preview', async () => {
@@ -218,13 +245,20 @@ it('keeps invoices visible but does not expose default settings while configurat
 });
 
 it('shows a configuration failure and retries without hiding invoices or editing unknown settings', async () => {
+  mockInitialSection = 'invoiceDelivery';
   jest.mocked(billingService.getConfig).mockRejectedValueOnce(new Error('Configuración no disponible'));
   const view = render(<BillingScreen />);
   await waitFor(() => expect(view.getByText('No se pudo cargar la configuración de facturación')).toBeTruthy());
   expect(view.getByText(invoice.invoiceNumber)).toBeTruthy();
   expect(view.queryByText('Crear borradores automáticamente')).toBeNull();
+  await waitFor(() => expect(mockPrepareTarget).toHaveBeenCalledWith('professional.billing.automation'));
+  expect(mockSetParams).not.toHaveBeenCalled();
+  mockPrepareTarget.mockClear();
   fireEvent.press(view.getByText('Reintentar configuración'));
   await waitFor(() => expect(view.getByText('Crear borradores automáticamente')).toBeTruthy());
+  await waitFor(() => expect(mockPrepareTarget).toHaveBeenCalledWith('professional.billing.automation'));
+  expect(mockSetParams).toHaveBeenCalledWith({ initialSection: undefined });
+  expect(billingService.updateBillingConfig).not.toHaveBeenCalled();
   expect(billingService.getConfig).toHaveBeenCalledTimes(2);
 });
 

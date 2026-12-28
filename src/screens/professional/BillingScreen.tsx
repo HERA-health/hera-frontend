@@ -23,7 +23,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { colors, spacing, borderRadius, typography, shadows, touchTarget } from '../../constants/colors';
 import { lightTheme, Theme } from '../../constants/theme';
-import { AppNavigationProp, AppRouteProp } from '../../constants/types';
+import type { AppNavigationProp, AppRouteProp, ProfessionalBillingSection } from '../../constants/types';
 import { AnimatedPressable, Button } from '../../components/common';
 import { VisibleScrollView } from '../../components/common/VisibleScrollView';
 import { showAppAlert, useAppAlert, useAppAlertState } from '../../components/common/alert';
@@ -312,7 +312,8 @@ export function BillingScreen() {
   // Edit state
   const [editingFiscal, setEditingFiscal] = useState(false);
   const [editingNumbering, setEditingNumbering] = useState(false);
-  const [highlightFiscal, setHighlightFiscal] = useState(false);
+  const [highlightedSection, setHighlightedSection] = useState<ProfessionalBillingSection>();
+  const [openedFromAutomation, setOpenedFromAutomation] = useState(false);
   const [uploadingInvoiceLogo, setUploadingInvoiceLogo] = useState(false);
   const [savingInvoiceDesign, setSavingInvoiceDesign] = useState(false);
   const [numberingError, setNumberingError] = useState<string | null>(null);
@@ -365,6 +366,7 @@ export function BillingScreen() {
       setCurrentPage(1);
       void refreshSummary();
       analyticsService.trackScreen('billing');
+      return () => setOpenedFromAutomation(false);
     }, [refreshSummary, setCurrentPage])
   );
 
@@ -389,9 +391,11 @@ export function BillingScreen() {
   ]), [refreshSummary, loadInvoices, currentPage, activeFilter, debouncedSearch]);
   useBillingRefresh(refreshInBackground, (summary?.activeDeliveryCount ?? 0) > 0, 30_000);
 
+  const initialSection = route.params?.initialSection;
+  const targetsAutomation = initialSection === 'invoiceGeneration' || initialSection === 'invoiceDelivery';
   useProfessionalTourAutoStart(
     'professional_billing_v1',
-    !loading && !loadError && isConfigLoaded && !openMenuId && !isAppAlertVisible,
+    !loading && !loadError && isConfigLoaded && !openMenuId && !isAppAlertVisible && !targetsAutomation && !openedFromAutomation,
   );
 
   const prepareBillingInvoiceListStep = useCallback(
@@ -433,9 +437,7 @@ export function BillingScreen() {
 
   // ── Debounced search ───────────────────────────────────────
   useEffect(() => {
-    if (searchTimerRef.current) {
-      clearTimeout(searchTimerRef.current);
-    }
+    if (searchQuery === debouncedSearch) return;
     searchTimerRef.current = setTimeout(() => {
       setDebouncedSearch(searchQuery);
     }, SEARCH_DEBOUNCE_MS);
@@ -444,7 +446,7 @@ export function BillingScreen() {
         clearTimeout(searchTimerRef.current);
       }
     };
-  }, [searchQuery]);
+  }, [searchQuery, debouncedSearch]);
 
   // Load specialist billing config from API
   const loadConfig = useCallback(async () => {
@@ -499,32 +501,52 @@ export function BillingScreen() {
   }, [loadConfig]);
 
   useEffect(() => {
-    if (route.params?.initialSection !== 'fiscal' || loading || !isConfigLoaded) return undefined;
-
-    setTempFiscal(createFiscalEditDraft(billingConfig, user?.name));
-    setEditingFiscal(true);
-    setHighlightFiscal(true);
+    if (loading || !initialSection) return;
+    if (targetsAutomation) {
+      // On narrow layouts the invoice list above the settings must finish sizing first.
+      if (!isDesktop && invoicesLoading) return;
+      if (!isConfigLoaded) {
+        // Keep the requested section until the retry succeeds.
+        if (configLoadError) {
+          const frame = requestAnimationFrame(() => { void prepareBillingAutomationStep(); });
+          return () => cancelAnimationFrame(frame);
+        }
+        return;
+      }
+      setOpenedFromAutomation(true);
+    } else if (initialSection === 'fiscal' && isConfigLoaded) {
+      setTempFiscal(createFiscalEditDraft(billingConfig, user?.name));
+      setEditingFiscal(true);
+    } else {
+      return;
+    }
+    setHighlightedSection(initialSection);
     navigation.setParams({ initialSection: undefined });
 
     requestAnimationFrame(() => {
-      void prepareBillingFiscalStep();
+      if (targetsAutomation) void prepareBillingAutomationStep();
+      else void prepareBillingFiscalStep();
     });
-    return undefined;
   }, [
     billingConfig,
+    configLoadError,
+    initialSection,
+    invoicesLoading,
     isConfigLoaded,
+    isDesktop,
     loading,
     navigation,
+    prepareBillingAutomationStep,
     prepareBillingFiscalStep,
-    route.params?.initialSection,
+    targetsAutomation,
     user?.name,
   ]);
 
   useEffect(() => {
-    if (!highlightFiscal) return undefined;
-    const timeout = setTimeout(() => setHighlightFiscal(false), 1800);
+    if (!highlightedSection) return undefined;
+    const timeout = setTimeout(() => setHighlightedSection(undefined), 1800);
     return () => clearTimeout(timeout);
-  }, [highlightFiscal]);
+  }, [highlightedSection]);
 
   // ── Filter/search change handlers ───────────────────────────
   const handleFilterChange = useCallback((filter: FilterTab) => {
@@ -1272,7 +1294,7 @@ export function BillingScreen() {
 
   const renderFiscalCard = () => (
     <TourTarget id="professional.billing.fiscal" fill style={styles.fullWidthTourTarget}>
-      <View style={[styles.card, highlightFiscal ? styles.cardTargeted : null]}>
+      <View style={[styles.card, highlightedSection === 'fiscal' && styles.cardTargeted]}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle}>{STRINGS.fiscalData}</Text>
         <TouchableOpacity accessibilityLabel="Editar datos fiscales" onPress={handleFiscalEditPress}>
@@ -1480,7 +1502,7 @@ export function BillingScreen() {
     <TourTarget id="professional.billing.automation" fill style={styles.fullWidthTourTarget}>
       <View style={styles.card}>
       <Text style={styles.cardTitle}>{STRINGS.automation}</Text>
-      <View style={styles.automationItem}>
+      <View style={[styles.automationItem, highlightedSection === 'invoiceGeneration' && styles.automationTargeted]}>
         <View style={styles.automationText}>
           <Text style={styles.automationLabel}>{STRINGS.autoGenerate}</Text>
           <Text style={styles.automationDesc}>{STRINGS.autoGenerateDesc}</Text>
@@ -1497,7 +1519,7 @@ export function BillingScreen() {
         />
       </View>
       {missingFiscalFields.length > 0 && <Text style={styles.configHint}>{fiscalDataRequiredMessage}</Text>}
-      <View style={styles.automationItem}>
+      <View style={[styles.automationItem, highlightedSection === 'invoiceDelivery' && styles.automationTargeted]}>
         <View style={styles.automationText}>
           <Text style={styles.automationLabel}>{STRINGS.autoSend}</Text>
           <Text style={styles.automationDesc}>{STRINGS.autoSendDesc}</Text>
@@ -1540,19 +1562,21 @@ export function BillingScreen() {
 
   const renderBillingConfiguration = () => {
     if (!isConfigLoaded) return (
-      <View style={styles.card}>
-        {configLoadError ? (
-          <>
-            <Text style={styles.cardTitle}>No se pudo cargar la configuración de facturación</Text>
-            <Button variant="outline" onPress={() => void loadConfig()}>Reintentar configuración</Button>
-          </>
-        ) : (
-          <>
-            <ActivityIndicator size="small" color={theme.primary} />
-            <Text style={styles.configDetail}>Cargando configuración de facturación…</Text>
-          </>
-        )}
-      </View>
+      <TourTarget id="professional.billing.automation" active={targetsAutomation && configLoadError} fill style={styles.fullWidthTourTarget}>
+        <View style={styles.card}>
+          {configLoadError ? (
+            <>
+              <Text style={styles.cardTitle}>No se pudo cargar la configuración de facturación</Text>
+              <Button variant="outline" onPress={() => void loadConfig()}>Reintentar configuración</Button>
+            </>
+          ) : (
+            <>
+              <ActivityIndicator size="small" color={theme.primary} />
+              <Text style={styles.configDetail}>Cargando configuración de facturación…</Text>
+            </>
+          )}
+        </View>
+      </TourTarget>
     );
     return <>{isDesktop && renderNumberingCard()}{renderAutomationCard()}{renderFiscalCard()}{renderInvoiceDesignCard()}</>;
   };
@@ -2180,6 +2204,12 @@ function createStyles(theme: Theme, isDark: boolean, isDesktop: boolean, isMobil
     borderBottomWidth: 1,
     borderBottomColor: theme.borderLight,
     minHeight: touchTarget.minHeight,
+  },
+  automationTargeted: {
+    backgroundColor: theme.primaryAlpha12,
+    borderRadius: borderRadius.md,
+    marginHorizontal: -spacing.sm,
+    paddingHorizontal: spacing.sm,
   },
   automationText: {
     flex: 1,

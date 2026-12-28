@@ -78,14 +78,12 @@ describe('professional workspace shell hardening', () => {
     expect(topBar).toContain("profileItems.filter((item) => item.state === 'ACTION_REQUIRED')");
     expect(topBar).toContain('+ actionableProfileItems.length');
     expect(home).toContain("profileItems.filter((item) => item.state === 'ACTION_REQUIRED')");
-    expect(home).toContain('profileItems={actionableProfileItems.length}');
+    expect(home).toContain('buildSidebarCompletionNotices({ ...snapshot, items: actionableProfileItems })');
   });
 
-  it('keeps the activation and attention cards in equal columns on wide screens', () => {
-    expect(home).toContain('style={[styles.priorityGrid, !isWide ? styles.priorityGridStacked : null]}');
-    expect(home).toContain('style={isWide ? styles.priorityColumn : styles.stackedColumn}');
-    expect(home).not.toContain('!isWide || isNewSpecialist');
-    expect(home).not.toContain('isWide && !isNewSpecialist');
+  it('keeps the day and the ordered summary in a single scrollable workspace', () => {
+    expect(home.match(/<ScrollView\b/g)).toHaveLength(1);
+    expect(home).toMatch(/<TodayAgenda[\s\S]*<AttentionPanel[\s\S]*<WeeklyPulse[\s\S]*<Automations[\s\S]*<\/ScrollView>/);
   });
 
   it('keeps search analytics categorical and results scrollable', () => {

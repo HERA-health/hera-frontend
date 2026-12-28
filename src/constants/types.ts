@@ -291,7 +291,7 @@ export type ProfessionalProfileSection =
   | 'verification'
   | 'insurance';
 
-export type ProfessionalBillingSection = 'fiscal';
+export type ProfessionalBillingSection = 'fiscal' | 'invoiceGeneration' | 'invoiceDelivery';
 export type ClinicSettingsSection = 'contact';
 export type ClinicBillingInitialSection = 'config';
 

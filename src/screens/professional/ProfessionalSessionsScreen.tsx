@@ -469,7 +469,7 @@ export function ProfessionalSessionsScreen() {
 
   useProfessionalTourAutoStart(
     'professional_sessions_v1',
-    !agendaLoading && !loadError && !schedulerVisible && !isAppAlertVisible,
+    !agendaLoading && !loadError && !schedulerVisible && !settingsVisible && !route.params?.openAgendaSettings && !isAppAlertVisible,
   );
 
   const prepareSessionsListStep = useCallback(() => {
