@@ -3,10 +3,11 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useTheme } from '../../../contexts/ThemeContext';
 import type { ProfessionalHomeData, ProfessionalHomeSession } from '../../../services/dashboardService';
+import { getMadridDateKey } from '../../../utils/madridTime';
 import { AnimatedPressable, Button } from '../../common';
 import { TourTarget } from '../../onboarding/TourTarget';
 import type { HomeStyles } from './professionalHomeStyles';
-import { buildDayRows, formatDuration, formatTime, modality, nextSessionLabel, sessionEnd } from './professionalHomeDay';
+import { buildDayRows, formatDuration, formatTime, modality, nextSessionLabel, sessionEnd, timeUntilSession } from './professionalHomeDay';
 
 interface DayProps {
   styles: HomeStyles;
@@ -37,49 +38,55 @@ function SessionDetails({ session, styles, featured = false }: {
   );
 }
 
-function TimeRail({ start, end, featured, completed, first, last, styles }: {
-  start?: string;
+function TimeRail({ start, end, first, last, styles, marker = 'session' }: {
+  start?: string | Date;
+  marker?: 'now' | 'finish' | 'session' | 'featured' | 'completed';
   end?: Date;
-  featured?: boolean;
-  completed?: boolean;
   first?: boolean;
   last?: boolean;
   styles: HomeStyles;
 }) {
   const { theme } = useTheme();
+  const timeStyle = marker === 'featured' ? styles.hotStart : marker === 'session' ? styles.start : styles.end;
   return (
     <>
       <View style={styles.time}>
-        {start && <Text style={featured ? styles.hotStart : completed ? styles.end : styles.start}>{formatTime(start)}</Text>}
+        {start && <Text style={timeStyle}>{formatTime(start)}</Text>}
         {end && <Text style={styles.end}>{formatTime(end)}</Text>}
       </View>
       <View style={styles.track}>
         <View style={[styles.connector, first && styles.invisible]} />
-        {start && (completed
-          ? <Ionicons name="checkmark-circle" size={18} color={theme.textSecondary} />
-          : featured
-            ? <View style={styles.hotNode}><View style={styles.core} /></View>
-            : <View style={styles.node} />)}
+        {marker === 'completed' && <Ionicons name="checkmark-circle" size={18} color={theme.textSecondary} />}
+        {marker === 'now' && <View style={styles.nowNode} />}
+        {marker === 'featured' && <View style={styles.hotNode}><View style={styles.core} /></View>}
+        {start && (marker === 'session' || marker === 'finish') && <View style={styles.node} />}
         <View style={[styles.connector, last && styles.invisible]} />
       </View>
     </>
   );
 }
 
-function NextSession({ session, day }: { session: ProfessionalHomeSession; day: DayProps }) {
+function NextSession({ session, day, countdownAbove = false }: {
+  session: ProfessionalHomeSession;
+  day: DayProps;
+  countdownAbove?: boolean;
+}) {
   const { styles, hideNames, data, stale, joining, onOpen, onJoin } = day;
   const { theme } = useTheme();
   const canJoin = session.canJoinVideo;
+  const label = countdownAbove ? 'Próxima cita' : nextSessionLabel(session, data.generatedAt, stale);
   return (
     <TourTarget id="professional.home.next-session" fill style={styles.heroContainer}>
       <View style={styles.hero}>
         <View style={styles.heroBody}>
           <View style={styles.row}>
-            <View style={[styles.dot, { backgroundColor: theme.landingCtaMutedText }]} />
-            <Text style={styles.heroLabel}>{nextSessionLabel(session, data.generatedAt, stale)}</Text>
+            <View style={[styles.dot, { backgroundColor: theme.secondaryLight }]} />
+            <Text style={styles.heroLabel}>
+              {label}
+              {session.serviceName && <Text style={styles.serviceName}>  ·  {session.serviceName}</Text>}
+            </Text>
           </View>
           <Text style={styles.heroTitle} numberOfLines={2}>{hideNames ? 'Paciente' : session.patient.displayName}</Text>
-          {session.serviceName && <Text style={styles.heroLabel}>{session.serviceName}</Text>}
           <SessionDetails session={session} styles={styles} featured />
         </View>
         <View style={styles.heroActions}>
@@ -95,6 +102,46 @@ function NextSession({ session, day }: { session: ProfessionalHomeSession; day: 
         </View>
       </View>
     </TourTarget>
+  );
+}
+
+function SingleVisit({ session, day }: { session: ProfessionalHomeSession; day: DayProps }) {
+  const { data, styles, stale, onCreate } = day;
+  const { theme } = useTheme();
+  const remaining = stale || session.inProgress ? null : timeUntilSession(session, data.generatedAt);
+  const end = sessionEnd(session);
+  const endsTomorrow = getMadridDateKey(end) !== data.today.date;
+  return (
+    <View style={!remaining && styles.empty}>
+      {remaining && (
+        <View style={styles.timelineRow}>
+          <TimeRail styles={styles} first marker="now" start={data.generatedAt} />
+          <View style={styles.milestone}>
+            <Text style={styles.nowText}>Ahora</Text>
+            <View style={styles.pauseLine} />
+            <View style={[styles.row, styles.shrink]}>
+              <Ionicons name="time-outline" size={16} color={theme.textSecondary} />
+              <Text style={[styles.pauseText, styles.shrink]}>{remaining} hasta la cita</Text>
+            </View>
+          </View>
+        </View>
+      )}
+      <View style={styles.timelineRow}>
+        <TimeRail styles={styles} first={!remaining} marker="featured" start={session.startsAt} />
+        <NextSession session={session} day={day} countdownAbove={Boolean(remaining)} />
+      </View>
+      <View style={styles.timelineRow}>
+        <TimeRail styles={styles} last marker="finish" start={end} />
+        <View style={styles.milestone}>
+          <Text style={[styles.body, styles.shrink]}>{endsTomorrow ? 'Fin de la sesión (+1 día)' : 'Fin de la sesión'}</Text>
+          <View style={styles.pauseLine} />
+          <AnimatedPressable style={styles.action} onPress={onCreate} hoverLift={false}>
+            <Ionicons name="add" size={18} color={theme.link} />
+            <Text style={styles.link}>Nueva cita</Text>
+          </AnimatedPressable>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -114,11 +161,14 @@ function Appointment({ session, day, first, last }: {
   const { theme } = useTheme();
   const { data, styles, hideNames, onOpen } = day;
   const featured = data.nextSession?.id === session.id ? data.nextSession : null;
+  if (featured && data.today.sessions.length === 1 && data.today.sessions[0].id === session.id) {
+    return <SingleVisit day={day} session={featured} />;
+  }
   const [label, tone] = statuses[session.status];
   return (
     <View style={styles.timelineRow}>
       <TimeRail styles={styles} start={session.startsAt} end={sessionEnd(session)}
-        featured={Boolean(featured)} completed={session.status === 'COMPLETED'} first={first} last={last} />
+        marker={featured ? 'featured' : session.status === 'COMPLETED' ? 'completed' : 'session'} first={first} last={last} />
       {featured ? <NextSession session={featured} day={day} /> : (
         <AnimatedPressable onPress={() => onOpen(session.id)} style={styles.session} hoverLift={false} pressScale={0.995}>
           <View style={styles.sessionBody}>
@@ -185,7 +235,7 @@ export function TodayAgenda(day: DayProps): React.ReactElement {
           const { sessions } = row;
           return (
             <View key={sessions[0].id} style={styles.timelineRow}>
-              <TimeRail styles={styles} first={first} last={last} completed
+              <TimeRail styles={styles} first={first} last={last} marker="completed"
                 start={sessions[0].startsAt} end={sessionEnd(sessions[sessions.length - 1])} />
               <AnimatedPressable style={styles.fold} onPress={() => setExpanded(true)} accessibilityState={{ expanded }} hoverLift={false}>
                 <Text style={styles.foldText}>{sessions.length === 1 ? '1 cita completada' : `${sessions.length} citas completadas`}</Text>

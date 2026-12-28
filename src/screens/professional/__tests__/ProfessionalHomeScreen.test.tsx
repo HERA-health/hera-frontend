@@ -148,6 +148,45 @@ it('features a visit once, folds past visits, hides names throughout and opens t
   expect(screen.queryByText('Nombre anterior')).toBeNull();
 });
 
+it('gives a single visit a timeline with the Madrid time, countdown and a separate end', () => {
+  const session = { ...visit('única', '20:15', 'CONFIRMED'), durationMinutes: 60, serviceName: 'Terapia general' };
+  mockData.generatedAt = '2026-12-16T18:13:00Z';
+  mockData.nextSession = session;
+  mockData.today.sessions = [session];
+  mockData.today.bookedMinutes = 60;
+  render(<ProfessionalHomeScreen />);
+  expect(screen.getByText('19:13')).toBeTruthy();
+  expect(screen.getByText('Ahora')).toBeTruthy();
+  expect(screen.getByText('2 h 2 min hasta la cita')).toBeTruthy();
+  expect(screen.getByText('21:15')).toBeTruthy();
+  expect(screen.getByText(/Próxima cita.*Terapia general/)).toBeTruthy();
+  expect(screen.getByText('22:15')).toBeTruthy();
+  expect(screen.getByText('Fin de la sesión')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Ocultar nombres'));
+  expect(screen.queryByText('Nombre única')).toBeNull();
+  fireEvent.press(screen.getByText('Ver cita'));
+  expect(mockDispatch).toHaveBeenLastCalledWith({
+    name: 'ProfessionalSessions', params: { focusSessionId: 'única' }, pop: true,
+  });
+  fireEvent.press(screen.getByText('Nueva cita'));
+  expect(mockDispatch).toHaveBeenLastCalledWith({
+    name: 'ProfessionalSessions', params: { openCreateSession: true }, pop: true,
+  });
+});
+
+it('keeps the end time of an ongoing visit across midnight without a countdown', () => {
+  const session = { ...visit('nocturna', '22:30', 'CONFIRMED'), inProgress: true };
+  mockData.generatedAt = '2026-12-16T22:35:00Z';
+  mockData.nextSession = session;
+  mockData.today.sessions = [session];
+  render(<ProfessionalHomeScreen />);
+  expect(screen.getByText('En curso')).toBeTruthy();
+  expect(screen.queryByText('Ahora')).toBeNull();
+  expect(screen.queryByText(/hasta la cita/)).toBeNull();
+  expect(screen.getByText('00:20')).toBeTruthy();
+  expect(screen.getByText('Fin de la sesión (+1 día)')).toBeTruthy();
+});
+
 it('opens the authorized call for the next appointment and only that one', async () => {
   const next = visit('videollamada', '10:30', 'CONFIRMED');
   mockData.nextSession = next;
@@ -162,6 +201,8 @@ it('shows the next confirmed date even with an empty day and respects the video 
   mockData.nextSession = { ...visit('futura', '10:00', 'CONFIRMED'), startsAt: '2026-12-22T10:00:00Z', canJoinVideo: false };
   render(<ProfessionalHomeScreen />);
   expect(screen.getByText(/martes, 22 de diciembre/)).toBeTruthy();
+  expect(screen.queryByText('Ahora')).toBeNull();
+  expect(screen.queryByText(/Fin de la sesión/)).toBeNull();
   expect(screen.queryByText('Unirse')).toBeNull();
   fireEvent.press(screen.getByText('Ver cita'));
   expect(mockDispatch).toHaveBeenCalledWith({
@@ -195,7 +236,10 @@ it('retries only the failed source of pending items', () => {
 it('never declares all clear or shows a countdown on stale data', () => {
   mockStatus = 'stale';
   mockData.nextSession = visit('futura', '10:30', 'CONFIRMED');
+  mockData.today.sessions = [mockData.nextSession];
   render(<ProfessionalHomeScreen />);
+  expect(screen.queryByText('Ahora')).toBeNull();
+  expect(screen.queryByText(/hasta la cita/)).toBeNull();
   expect(screen.queryByText('Todo al día')).toBeNull();
   expect(screen.queryByText(/En 8 min/)).toBeNull();
   expect(screen.getByText('Pendientes sin actualizar')).toBeTruthy();

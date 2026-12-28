@@ -21,6 +21,11 @@ export const modality = {
   IN_PERSON: { label: 'Presencial', icon: 'location-outline' },
 } as const;
 
+export function timeUntilSession(session: ProfessionalHomeSession, generatedAt: string): string | null {
+  const minutes = Math.ceil((Date.parse(session.startsAt) - Date.parse(generatedAt)) / 60_000);
+  return minutes > 0 ? formatDuration(minutes) : null;
+}
+
 export function nextSessionLabel(session: ProfessionalHomeSession, generatedAt: string, stale: boolean): string {
   const date = formatMadridInstant(session.startsAt, { weekday: 'long', day: 'numeric', month: 'long' });
   if (stale) return date;
@@ -28,8 +33,8 @@ export function nextSessionLabel(session: ProfessionalHomeSession, generatedAt: 
   if (getMadridDateKey(new Date(session.startsAt)) !== getMadridDateKey(new Date(generatedAt))) {
     return `Próxima cita · ${date}`;
   }
-  const minutes = Math.ceil((Date.parse(session.startsAt) - Date.parse(generatedAt)) / 60_000);
-  return minutes > 0 ? `Próxima cita · En ${formatDuration(minutes)}` : 'Próxima cita';
+  const remaining = timeUntilSession(session, generatedAt);
+  return remaining ? `Próxima cita · En ${remaining}` : 'Próxima cita';
 }
 
 type DayRow =

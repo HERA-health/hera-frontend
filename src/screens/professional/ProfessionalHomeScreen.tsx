@@ -210,6 +210,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
                 <Ionicons name="calendar-clear-outline" size={16} color={theme.textPrimary} />
                 <Text style={styles.footerLabel}>Horario base  <Text style={styles.footerValue}>{schedule}</Text></Text>
               </AnimatedPressable>
+              <View style={styles.dayDivider} />
               <View style={styles.row}>
                 <Ionicons name="flash-outline" size={16} color={theme.textPrimary} />
                 <Text style={styles.footerLabel}>
