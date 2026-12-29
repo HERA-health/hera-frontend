@@ -362,7 +362,12 @@ api.interceptors.response.use(
       const nextSession = await refreshAccessToken();
 
       if (nextSession) {
-        if (originalRequest.url?.endsWith('/ai/note-draft')) return Promise.reject(error);
+        // A refresh may have picked up another account in a shared browser.
+        // Let the user retry sensitive operations in the current session.
+        if (originalRequest.url?.endsWith('/ai/note-draft')
+          || (originalRequest.method !== 'get' && /^\/professional-assistant(?:\/privacy)?$/.test(originalRequest.url ?? ''))) {
+          return Promise.reject(error);
+        }
         setAuthorizationHeader(originalRequest, nextSession.token);
         return api(originalRequest);
       }

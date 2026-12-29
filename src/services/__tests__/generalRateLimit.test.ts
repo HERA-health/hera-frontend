@@ -54,7 +54,11 @@ describe('general rate limit transport recovery', () => {
     expect(adapter).toHaveBeenCalledTimes(4);
   });
 
-  it('N-D/E. Refreshes an expired login without sending the note a second time', async () => {
+  it.each([
+    ['post', '/clinical/ai/note-draft'],
+    ['post', '/professional-assistant'],
+    ['put', '/professional-assistant/privacy'],
+  ])('N-D/E. Refreshes an expired login without replaying %s %s', async (method, url) => {
     const authAdapter = publicApi.defaults.adapter;
     jest.mocked(getPersistedRefreshToken).mockResolvedValueOnce('test-refresh');
     const send = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => {
@@ -69,7 +73,7 @@ describe('general rate limit transport recovery', () => {
     try {
       api.defaults.adapter = send;
       publicApi.defaults.adapter = refresh;
-      await expect(api.post('/clinical/ai/note-draft', { content: 'APUNTE_FICTICIO' })).rejects.toMatchObject({
+      await expect(api.request({ method, url, data: { content: 'APUNTE_FICTICIO' } })).rejects.toMatchObject({
         response: { status: 401 },
       });
       expect(send).toHaveBeenCalledTimes(1);
