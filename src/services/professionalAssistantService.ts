@@ -20,11 +20,6 @@ export async function getAssistantLocalOnly() {
   return privacyResponse.parse(data).localOnly;
 }
 
-export async function setAssistantLocalOnly(localOnly: boolean) {
-  const { data } = await api.put<unknown>(preferenceUrl, { localOnly }, { timeout: 4000 });
-  if (privacyResponse.parse(data).localOnly !== localOnly) throw new Error('Preferencia sin confirmar');
-}
-
 const sections: Record<string, string> = {
   ProfessionalHome: 'INI', ProfessionalClients: 'PAC', ClientProfile: 'PAC', ProfessionalSessions: 'AGE',
   ProfessionalAvailability: 'DIS', ProfessionalProfile: 'PER', ProfessionalTariffs: 'SER',

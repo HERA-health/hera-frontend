@@ -1,16 +1,13 @@
 import { api } from '../api';
-import { askAssistant, getAssistantLocalOnly, setAssistantLocalOnly } from '../professionalAssistantService';
+import { askAssistant, getAssistantLocalOnly } from '../professionalAssistantService';
 
-jest.mock('../api', () => ({ api: { get: jest.fn(), put: jest.fn(), post: jest.fn() } }));
+jest.mock('../api', () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
-test('synchronises only the local-only flag and rejects missing or mismatched confirmations', async () => {
+test('reads the account preference and rejects an unconfirmed value', async () => {
   jest.mocked(api.get).mockResolvedValueOnce({data:{localOnly:true}}).mockResolvedValueOnce({data:{}});
   expect(await getAssistantLocalOnly()).toBe(true);
   await expect(getAssistantLocalOnly()).rejects.toThrow();
-  jest.mocked(api.put).mockResolvedValue({data:{localOnly:true}});
-  await setAssistantLocalOnly(true);
-  expect(api.put).toHaveBeenCalledWith('/professional-assistant/privacy', {localOnly:true}, expect.anything());
-  await expect(setAssistantLocalOnly(false)).rejects.toThrow();
+  expect(api.get).toHaveBeenCalledWith('/professional-assistant/privacy', expect.anything());
 });
 
 test('keeps only the public capacity tier for a follow-up and discards unknown memory fields', async () => {

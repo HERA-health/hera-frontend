@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isAxiosError } from 'axios';
 import type { AppNavigationProp } from '../../constants/types';
@@ -72,9 +72,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
   const [draft, setDraft] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const privacy = useAssistantPrivacy();
-  const [showPrivacy, setShowPrivacy] = useState(false);
-  const [linkFailed, setLinkFailed] = useState(false);
+  const getInterpretation = useAssistantPrivacy();
   const request = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -93,7 +91,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
   }, [onClose]);
   const send = async (value: string, origin: 'composer' | 'choice' | 'retry' = 'composer') => {
     const question = value.trim();
-    if (!canSend(question) || request.current || showPrivacy) return;
+    if (!canSend(question) || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -104,7 +102,7 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
     update({ question });
     if (origin === 'composer') setDraft('');
     try {
-      const interpretation = await privacy.interpretation();
+      const interpretation = await getInterpretation();
       if (controller.signal.aborted) return;
       const answer = await askAssistant(question, previous, route, controller.signal, latest?.kind === 'clarify', latest?.memory, interpretation);
       if (!controller.signal.aborted) update({ question: answer.kind === 'privacy' ? 'Consulta con datos privados' : question, answer });
@@ -140,34 +138,16 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el Asistente HERA" onPress={onClose} style={s.icon}><Ionicons name="close" size={22} color={theme.textSecondary}/></Pressable>
         </View>
-        {showPrivacy ? <ScrollView style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-          <View style={s.mode}>
-            <Text accessibilityRole="header" style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>Privacidad del chat</Text>
-            {button('Volver al chat', () => setShowPrivacy(false))}
-          </View>
-          <AnswerText text="Al enviar, la IA de OpenAI puede recibir la **pregunta actual**, la sección, guías públicas y referencias a las guías anteriores para elegir una respuesta. La IA puede equivocarse." />
-          <AnswerText text="HERA no adjunta mensajes anteriores, tu plan ni fichas. **No escribas datos personales, de salud ni contraseñas.** Los filtros pueden no detectarlos." />
-          <AnswerText text="Puedes oponerte al uso de OpenAI en el chat con **Solo HERA** antes de enviar. Se aplica a tu cuenta en todos tus dispositivos hasta que lo desactives. No retira envíos anteriores ni afecta a las notas." />
-          <AnswerText text="HERA gestiona el soporte. Para ejercer tus derechos, escribe a herahealthtech@gmail.com sin incluir información clínica." />
-          <AnswerText text="OpenAI puede procesar el texto fuera del Espacio Económico Europeo y conservar registros de seguridad hasta 30 días, salvo excepciones." />
-          <Pressable accessibilityRole="link" onPress={() => {
-            void Linking.openURL('https://www.health-hera.com/legal/hera-ia').catch(() => setLinkFailed(true));
-          }} style={s.privacyLink}>
-            <Text style={{ color: theme.textPrimary, textDecorationLine: 'underline' }}>Tratamiento de datos y conservación</Text>
-          </Pressable>
-          {linkFailed && <Text selectable accessibilityRole="alert" style={{ color: theme.textSecondary }}>Consulta www.health-hera.com/legal/hera-ia</Text>}
-        </ScrollView> : <>
         <ScrollView ref={scroll} style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => { if (turns.length) scroll.current?.scrollToEnd({ animated: false }); }}>
           {!turns.length && <><Text style={[s.intro, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>{name ? '¡Hola, ' + name + '!' : '¡Hola!'} ¿En qué puedo ayudarte hoy?</Text>
-            <Text style={{ color: theme.textSecondary }}>Cuéntame qué necesitas o elige una pregunta.</Text>
+            <Text style={{ color: theme.textSecondary }}>Soy el asistente de IA de HERA.</Text>
             {suggestions.map(q => button(q, () => { void send(q, 'choice'); }))}</>}
           {turns.map((turn, i) => <View key={i} style={s.turn}>
             <View style={[s.bubble, { backgroundColor: theme.primaryAlpha12 }]}><Text style={{ color: theme.textPrimary }}>{turn.question}</Text></View>
             {turn.answer && <View accessibilityLiveRegion="polite" style={s.answer}>
               {!!labels[turn.answer.kind] && <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 13 }}>{labels[turn.answer.kind]}</Text>}
               <AnswerText text={personalText(turn.answer, i === 0 || !turn.answer.sources.length ? name : '')} />
-              {turn.answer.interpreted && <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Consulta interpretada con OpenAI. La IA puede equivocarse.</Text>}
               {turn.answer.kind === 'guides' && <ReviewedSteps key={turn.answer.sources.map(g => g.id).join('-')} sources={turn.answer.sources} />}
               {(turn.answer.topicId ? [turn.answer.topicId] : turn.answer.sources.map(g => g.id))
                 .map(id => assistantDestination(id, navigation, Boolean(clinic?.hasActiveCareLink || clinic?.contexts.length)))
@@ -183,27 +163,6 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
           {busy && <ActivityIndicator accessibilityLabel="Preparando tu respuesta" color={theme.primary}/>}
         </ScrollView>
         <View style={[s.footer, { borderTopColor: theme.border }]}>
-          <Text accessibilityLiveRegion="polite" style={{ color: theme.textSecondary, fontSize: 13, lineHeight: 18 }}>
-            {privacy.local ? 'HERA responde sin usar OpenAI.' : 'La IA de OpenAI puede recibir tu pregunta para elegir una guía.'}
-            {' No incluyas datos personales ni clínicos.'}
-          </Text>
-          <View style={s.mode}>
-            <Pressable accessibilityRole="button" style={s.privacyLink} onPress={() => setShowPrivacy(true)}>
-              <Text style={{ color: theme.primary, fontFamily: theme.fontSansSemiBold }}>Privacidad del chat</Text>
-            </Pressable>
-            <View style={s.toggle}>
-              <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>Solo HERA</Text>
-              <Switch accessibilityLabel="Solo HERA" disabled={busy || privacy.disabled || privacy.failed} value={privacy.local}
-                onValueChange={value => { void privacy.save(value); }} trackColor={{ false: theme.textMuted, true: theme.actionPrimary }}
-                ios_backgroundColor={theme.borderStrong} thumbColor={theme.bgCard} {...(Platform.OS === 'web' ? { activeThumbColor: theme.bgCard } : {})} />
-            </View>
-          </View>
-          {privacy.failed && <>
-            <Text accessibilityRole="alert" style={{ color: theme.error, fontSize: 13 }}>
-              Usaremos solo HERA en este chat. No pudimos confirmar la preferencia en los demás dispositivos.
-            </Text>
-            {button('Guardar Solo HERA en mi cuenta', () => { void privacy.save(true); }, busy || privacy.disabled)}
-          </>}
           <View style={[s.compose, { borderColor: inputFocused ? theme.focus : theme.border, backgroundColor: theme.bgMuted }]}>
             <TextInput ref={inputRef} value={draft} onChangeText={setDraft} maxLength={600} accessibilityLabel="Pregunta para el Asistente HERA"
               onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
@@ -214,7 +173,6 @@ export function ProfessionalAssistant({ route, navigation, onClose, displayName 
               <Ionicons name="arrow-up" size={20} color={theme.actionPrimaryText}/></Pressable>
           </View>
         </View>
-        </>}
       </View>
     </KeyboardAvoidingView>
   </Modal>;
@@ -227,10 +185,7 @@ const s = StyleSheet.create({
   content: { padding: 20, gap: 12 }, intro: { fontSize: 22 }, turn: { gap: 14 }, answer: { gap: 9 }, body: { fontSize: 16, lineHeight: 24 },
   bubble: { alignSelf: 'flex-end', maxWidth: '90%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12 },
   link: { alignSelf: 'flex-start', borderRadius: 9, paddingVertical: 10, paddingHorizontal: 13 },
-  footer: { paddingHorizontal: 16, paddingVertical: 12, gap: 7, borderTopWidth: 1 },
-  mode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  toggle: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  privacyLink: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  footer: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1 },
   compose: { flexDirection: 'row', alignItems: 'center', borderRadius: 13, borderWidth: 1, padding: 4 },
   input: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 9, fontSize: 16 }, send: { padding: 10, borderRadius: 10 },
 });
