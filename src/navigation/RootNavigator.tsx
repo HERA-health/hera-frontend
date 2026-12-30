@@ -1054,6 +1054,7 @@ export function RootNavigator() {
   }
 
   if (isProfessional) {
+    const { AssistantSessionProvider } = require('../components/professional/AssistantSession') as typeof import('../components/professional/AssistantSession');
     const { ProfessionalWorkspaceProvider } = require('../contexts/ProfessionalWorkspaceContext') as typeof import('../contexts/ProfessionalWorkspaceContext');
     const { ProfessionalClinicWorkspaceProvider } = require('../contexts/ProfessionalClinicWorkspaceContext') as typeof import('../contexts/ProfessionalClinicWorkspaceContext');
 
@@ -1065,9 +1066,11 @@ export function RootNavigator() {
               items: legalStatus?.notices ?? [],
               onDismissed: id => setLegalStatus(current => current ? { ...current, notices: current.notices?.filter(notice => notice.id !== id) } : current),
             }}>
-            <ProfessionalClinicWorkspaceProvider>
-              {children}
-            </ProfessionalClinicWorkspaceProvider>
+            <AssistantSessionProvider>
+              <ProfessionalClinicWorkspaceProvider>
+                {children}
+              </ProfessionalClinicWorkspaceProvider>
+            </AssistantSessionProvider>
           </ProfessionalWorkspaceProvider>
         )}
         screenOptions={{

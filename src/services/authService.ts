@@ -105,7 +105,7 @@ export const register = async (data: RegisterData): Promise<AuthResponse> => {
 
     if (response.data.success && response.data.data) {
       const { token, refreshToken } = response.data.data;
-      await setAuthSession(token, refreshToken);
+      await setAuthSession(token, refreshToken, response.data.data.user.id);
       return response.data.data;
     }
 
@@ -163,7 +163,7 @@ export const login = async (data: LoginData): Promise<AuthResponse> => {
 
     if (response.data.success && response.data.data) {
       const { token, refreshToken } = response.data.data;
-      await setAuthSession(token, refreshToken);
+      await setAuthSession(token, refreshToken, response.data.data.user.id);
       return response.data.data;
     }
 
@@ -258,7 +258,7 @@ export const authenticateWithGoogle = async (data: GoogleAuthData): Promise<Auth
 
     if (response.data.success && response.data.data) {
       const { token, refreshToken } = response.data.data;
-      await setAuthSession(token, refreshToken);
+      await setAuthSession(token, refreshToken, response.data.data.user.id);
       return response.data.data;
     }
 

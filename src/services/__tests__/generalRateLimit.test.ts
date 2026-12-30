@@ -1,5 +1,5 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
-import { api, clearAuthSession, publicApi } from '../api';
+import { api, clearAuthSession, publicApi, setAuthSession } from '../api';
 import { getPersistedRefreshToken } from '../secureSessionStorage';
 jest.mock('../../config/api', () => ({ __esModule: true, default: () => ({ apiUrl: 'http://diagnostic.invalid/api' }) }));
 import {
@@ -60,6 +60,7 @@ describe('general rate limit transport recovery', () => {
     ['put', '/professional-assistant/privacy'],
   ])('N-D/E. Refreshes an expired login without replaying %s %s', async (method, url) => {
     const authAdapter = publicApi.defaults.adapter;
+    await setAuthSession('old-session', 'test-refresh', 'specialist-a');
     jest.mocked(getPersistedRefreshToken).mockResolvedValueOnce('test-refresh');
     const send = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => {
       throw new AxiosError('expired', 'ERR_BAD_REQUEST', config, undefined, {
@@ -68,7 +69,7 @@ describe('general rate limit transport recovery', () => {
     });
     const refresh = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => ({
       config, status: 200, statusText: 'OK', headers: new AxiosHeaders(),
-      data: { success: true, data: { token: 'new-test-session', refreshToken: 'new-test-refresh' } },
+      data: { success: true, data: { token: 'new-test-session', refreshToken: 'new-test-refresh', user: { id: 'specialist-a' } } },
     }));
     try {
       api.defaults.adapter = send;
@@ -80,6 +81,42 @@ describe('general rate limit transport recovery', () => {
       expect(refresh).toHaveBeenCalledTimes(1);
       expect(refresh.mock.calls[0][0].url).toBe('/auth/refresh');
       expect(refresh.mock.calls[0][0].data).not.toContain('APUNTE_FICTICIO');
+    } finally {
+      publicApi.defaults.adapter = authAdapter;
+      await clearAuthSession();
+    }
+  });
+
+  it.each(['specialist-a', 'specialist-b'])('binds chat permission and fallback to the same login after a refresh for %s', async id => {
+    const authAdapter = publicApi.defaults.adapter;
+    await setAuthSession('old-session', 'test-refresh', 'specialist-a');
+    jest.mocked(getPersistedRefreshToken).mockResolvedValueOnce('test-refresh');
+    const send = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(async config => {
+      if (config.headers.get('Authorization') === 'Bearer old-session') {
+        throw new AxiosError('expired', 'ERR_BAD_REQUEST', config, undefined, {
+          config, status: 401, statusText: 'Unauthorized', headers: new AxiosHeaders(), data: {},
+        });
+      }
+      return { config, status: 200, statusText: 'OK', headers: new AxiosHeaders(), data: { localOnly: false } };
+    });
+    try {
+      api.defaults.adapter = send;
+      publicApi.defaults.adapter = async config => ({
+        config, status: 200, statusText: 'OK', headers: new AxiosHeaders(),
+        data: { success: true, data: { token: 'renewed', refreshToken: 'rotated', user: { id } } },
+      });
+      const preference = api.get('/professional-assistant/privacy');
+      if (id === 'specialist-a') {
+        await expect(preference).resolves.toMatchObject({ status: 200 });
+        await api.post('/professional-assistant', { question: '¿Qué plan tengo?' });
+        expect(send).toHaveBeenCalledTimes(3);
+        expect(send.mock.calls[2][0].headers.get('Authorization')).toBe('Bearer renewed');
+      } else {
+        await expect(preference).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+        await expect(api.post('/professional-assistant', { interpretation: 'local', question: '¿Qué plan tengo?' }))
+          .rejects.toMatchObject({ code: 'ERR_CANCELED' });
+        expect(send).toHaveBeenCalledTimes(1);
+      }
     } finally {
       publicApi.defaults.adapter = authAdapter;
       await clearAuthSession();

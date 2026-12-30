@@ -24,16 +24,31 @@ test('keeps only the public capacity tier for a follow-up and discards unknown m
   await askAssistant('¿Me vale Calma?', ['SUS-11'], 'ProfessionalSubscription', signal, false, first.memory);
   expect(api.post).toHaveBeenLastCalledWith('/professional-assistant', {
     question: '¿Me vale Calma?', previous: ['SUS-11'], section: 'SUS', interpretation: 'local', memory,
-  }, { signal, timeout: 5000 });
+  }, { signal, timeout: 10000 });
 });
 
-test('only sends the current question and public references in automatic mode', async () => {
+test('sends up to five reusable exchanges only with an enabled conversation', async () => {
   const signal = new AbortController().signal;
-  const data = { kind: 'guides', text: 'Pasos', choices: [], sources: [], interpreted: true };
+  const context = Array.from({length:6}, (_, i) => ({question:String(i),answer:'Respuesta ' + i}));
+  const data = { kind: 'generated', text: '  Pasos **a seguir**.\n\nTotal 45 €  ', facts: '4 plazas', choices: [], sources: [], exchange:context[5] };
   jest.mocked(api.post).mockResolvedValue({ data });
-  const result = await askAssistant('¿Dónde?', ['AGE-02'], 'ProfessionalSessions', signal, false, undefined, 'openai-v1');
-  expect(result.interpreted).toBe(true);
+  const result = await askAssistant('¿Dónde?', ['AGE-02'], 'ProfessionalSessions', signal, false, undefined, 'openai-v2', context);
+  expect(result).toEqual(data);
   expect(api.post).toHaveBeenLastCalledWith('/professional-assistant', {
-    question: '¿Dónde?', previous: ['AGE-02'], section: 'AGE', interpretation: 'openai-v1',
-  }, { signal, timeout: 5000 });
+    question: '¿Dónde?', previous: ['AGE-02'], section: 'AGE', interpretation: 'openai-v2', context:context.slice(1),
+  }, { signal, timeout: 10000 });
+  await askAssistant('Otra', [], 'ProfessionalHome', signal, false, undefined, 'local', context);
+  expect(jest.mocked(api.post).mock.calls.at(-1)?.[1]).not.toHaveProperty('context');
+});
+
+test('distinguishes an unavailable history from a new conversation without sending the omitted turn', async () => {
+  const signal = new AbortController().signal;
+  jest.mocked(api.post).mockResolvedValue({data:{kind:'generated',text:'Sin historial',choices:[],sources:[]}});
+  for (const context of [[], null]) {
+    await askAssistant('¿Me lo recuerdas?', [], 'ProfessionalHome', signal, false, undefined, 'openai-v2', context);
+    expect(api.post).toHaveBeenLastCalledWith('/professional-assistant', {
+      question:'¿Me lo recuerdas?', previous:[], section:'INI', interpretation:'openai-v2',
+      ...(context === null && { historyUnavailable:true }),
+    }, {signal, timeout:10000});
+  }
 });

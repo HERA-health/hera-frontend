@@ -110,7 +110,7 @@ describe('authService legal status hydration', () => {
       expect.objectContaining({ email: 'user@example.com' }),
       expect.objectContaining({ timeout: 30000 })
     );
-    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token');
+    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token', authResponse.user.id);
     expect(result.legalStatus).toBe(legalStatus);
   });
 
@@ -125,7 +125,7 @@ describe('authService legal status hydration', () => {
       acceptedLegalDocumentKeys: ['TERMS_OF_SERVICE', 'PRIVACY_POLICY'],
     });
 
-    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token');
+    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token', authResponse.user.id);
     expect(result.legalStatus).toBe(legalStatus);
   });
 
@@ -160,7 +160,7 @@ describe('authService legal status hydration', () => {
       expectedUserType: 'CLIENT',
     });
 
-    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token');
+    expect(setAuthSessionMock).toHaveBeenCalledWith('access-token', 'refresh-token', authResponse.user.id);
     expect(result.legalStatus).toBe(legalStatus);
   });
 

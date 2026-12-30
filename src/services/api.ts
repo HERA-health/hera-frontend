@@ -61,6 +61,7 @@ const buildTimeoutError = (): Error & { code: string } => {
 };
 
 let accessToken: string | null = null;
+let sessionUserId: string | null = null;
 let webRefreshToken: string | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
 
@@ -175,8 +176,9 @@ const clearWebRefreshToken = () => {
   webRefreshToken = null;
 };
 
-export const setAuthSession = async (token: string, refreshToken: string): Promise<void> => {
+export const setAuthSession = async (token: string, refreshToken: string, userId: string): Promise<void> => {
   accessToken = token;
+  sessionUserId = userId;
 
   if (IS_WEB_PLATFORM) {
     webRefreshToken = refreshToken;
@@ -190,6 +192,7 @@ export const setAuthSession = async (token: string, refreshToken: string): Promi
 
 export const clearAuthSession = async (): Promise<void> => {
   clearExternalCalendarNotice();
+  sessionUserId = null;
   clearAccessToken();
   clearWebRefreshToken();
   await Promise.all([clearPersistedRefreshToken(), clearCalendarProof()]);
@@ -214,7 +217,7 @@ const refreshAccessToken = async (): Promise<InitializedAuthSession | null> => {
         data?: {
           token: string;
           refreshToken: string;
-          user?: InitializedAuthUser;
+          user: InitializedAuthUser;
           legalStatus?: LegalAcceptanceStatus;
         };
       }>(
@@ -222,16 +225,19 @@ const refreshAccessToken = async (): Promise<InitializedAuthSession | null> => {
         refreshToken ? { refreshToken } : {}
       );
 
-      if (!response.data.success || !response.data.data) {
+      // Another tab can replace the web cookie. Never resume this user's
+      // workspace (including a pending chat) with someone else's credentials.
+      const renewed = response.data.data;
+      if (!response.data.success || !renewed?.user?.id || (sessionUserId && sessionUserId !== renewed.user.id)) {
         await clearAuthSession();
         return null;
       }
 
-      await setAuthSession(response.data.data.token, response.data.data.refreshToken);
+      await setAuthSession(renewed.token, renewed.refreshToken, renewed.user.id);
       return {
-        token: response.data.data.token,
-        user: response.data.data.user ?? null,
-        legalStatus: response.data.data.legalStatus ?? null,
+        token: renewed.token,
+        user: renewed.user,
+        legalStatus: renewed.legalStatus ?? null,
       };
     } catch {
       await clearAuthSession();
@@ -270,6 +276,11 @@ const requestSessions = new WeakMap<object, number>();
 
 api.interceptors.request.use(
   (config) => {
+    // A failed preference check can fall back to local help. Even that POST
+    // needs this tab's session, never just a shared browser cookie.
+    if (!accessToken && config.url === '/professional-assistant') {
+      throw new axios.CanceledError('Sesión del asistente finalizada');
+    }
     requestSessions.set(config, getRateLimitSessionGeneration());
     beginExternalCalendarRequest(config, config.url);
     if (isGeneralRead(config.url, config.method) && isGeneralRateLimited()) {

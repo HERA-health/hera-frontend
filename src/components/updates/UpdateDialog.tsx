@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import type { AppNavigationProp } from '../../constants/types';
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
 import { destinations, imageUrl, markOpened, type Update } from '../../services/productUpdates';
+import { PROFESSIONAL_ASSISTANT_ENABLED } from '../../config/professionalAssistant';
 import { ProfessionalAssistant } from '../professional/ProfessionalAssistant';
 import { UpdateSubscription } from './UpdateSubscription';
 import { Button } from '../common/Button';
@@ -77,7 +78,8 @@ export function UpdateDialog({ items, fromHome, onClose, onOpened }: Props) {
       .catch(() => visited.current.delete(item.id));
   }, [item, visible, onOpened]);
 
-  if (assistant)
+  const canOpenAssistant = PROFESSIONAL_ASSISTANT_ENABLED && user?.type === 'professional';
+  if (assistant && canOpenAssistant)
     return (
       <ProfessionalAssistant
         key={user?.id}
@@ -174,18 +176,20 @@ export function UpdateDialog({ items, fromHome, onClose, onOpened }: Props) {
             <Text style={{ fontFamily: t.fontSans, fontSize: 17, lineHeight: 24, color: t.textPrimary }}>
               {item.summary}
             </Text>
-            <Text style={{ fontFamily: t.fontSansSemiBold, color: t.textSecondary, fontSize: 15 }}>
-              {destinations[item.target].path}
-            </Text>
-            <View style={{ alignSelf: compact ? 'stretch' : 'flex-start', marginTop: 5 }}>
-              <Button
-                onPress={go}
-                iconPosition="right"
-                icon={<Ionicons name="arrow-forward" size={17} color={t.actionPrimaryText} />}
-              >
-                {destinations[item.target].action}
-              </Button>
-            </View>
+            {(item.target !== 'assistant' || canOpenAssistant) && <>
+              <Text style={{ fontFamily: t.fontSansSemiBold, color: t.textSecondary, fontSize: 15 }}>
+                {destinations[item.target].path}
+              </Text>
+              <View style={{ alignSelf: compact ? 'stretch' : 'flex-start', marginTop: 5 }}>
+                <Button
+                  onPress={go}
+                  iconPosition="right"
+                  icon={<Ionicons name="arrow-forward" size={17} color={t.actionPrimaryText} />}
+                >
+                  {destinations[item.target].action}
+                </Button>
+              </View>
+            </>}
             {fromHome && index === 0 && <UpdateSubscription placement="offer" />}
           </ScrollView>
           {fromHome && (
