@@ -27,22 +27,6 @@ function AnswerText({ text, alert = false }: { text: string; alert?: boolean }) 
   </Text>;
 }
 
-function ReviewedSteps({ sources }: { sources: AssistantAnswer['sources'] }) {
-  const { theme } = useTheme();
-  const [expanded, setExpanded] = useState(false);
-  const originals = sources.flatMap(source => source.answer ? [source.answer] : []);
-  if (!originals.length) return null;
-  return <View style={s.answer}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
-      style={[s.link, { backgroundColor: theme.bgMuted }]}>
-      <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>
-        {expanded ? 'Ocultar guía completa' : 'Ver guía completa'}
-      </Text>
-    </Pressable>
-    {expanded && <AnswerText text={originals.join('\n\n')} />}
-  </View>;
-}
-
 // Personalise only while rendering, never in the request or saved turns.
 function firstName(displayName = '') {
   const first = displayName.trim().split(/\s+/)[0];
@@ -130,7 +114,7 @@ function AssistantDialog({ route, navigation, onClose, displayName, session }: A
         </View>
         <ScrollView ref={scroll} style={s.thread} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => {
-            // Opening an older guide should not jump to the most recent response.
+            // Only new turns or answers should move the reader to the end.
             if (turns.length && scrolled.current !== turns) scroll.current?.scrollToEnd({ animated: false });
             scrolled.current = turns;
           }}>
@@ -151,7 +135,6 @@ function AssistantDialog({ route, navigation, onClose, displayName, session }: A
               </View>}
               <AnswerText text={personalText(turn.answer, name)} />
               {turn.answer.protected && turn.answer.kind !== 'privacy' && <Text style={{ color: theme.textSecondary }}>Resuelto en HERA sin enviar esta consulta a la IA.</Text>}
-              <ReviewedSteps sources={turn.answer.sources.filter(g => g.answer !== turn.answer?.text)} />
               {actions(turn.answer)}
               {turn.answer.choices.map(g => button(g.question, () => { void send(g.question, 'choice'); }, busy))}
             </View>}

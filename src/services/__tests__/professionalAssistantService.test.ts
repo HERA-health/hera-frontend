@@ -27,6 +27,16 @@ test('keeps only the public capacity tier for a follow-up and discards unknown m
   }, { signal, timeout: 10000 });
 });
 
+test('keeps the complete response, facts and navigation when an older server also attaches guide text', async () => {
+  const source = { id: 'SUS-11', question: '¿Qué plan me conviene?' };
+  const data = { kind: 'generated', text: 'Compara **Calma** con **Crecimiento**.', facts: 'Tienes 4 plazas.', choices: [], sources: [source] };
+  jest.mocked(api.post).mockResolvedValueOnce({ data: {
+    ...data, sources: [{ ...source, answer: 'Texto de la guía anterior.' }],
+  } });
+  const result = await askAssistant('¿Cuáles más hay?', [], 'ProfessionalHome', new AbortController().signal);
+  expect(result).toEqual(data);
+});
+
 test('sends up to five reusable exchanges only with an enabled conversation', async () => {
   const signal = new AbortController().signal;
   const context = Array.from({length:6}, (_, i) => ({question:String(i),answer:'Respuesta ' + i}));

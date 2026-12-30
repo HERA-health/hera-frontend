@@ -207,7 +207,7 @@ test.each(['header', 'updates'])('personalises the chat locally from %s and keep
   const memory = {goal:'PER-14', covered:['PER-08']};
   jest.mocked(askAssistant)
     .mockResolvedValueOnce({kind:'generated', text:'Puedes empezar por el directorio.', facts:'Tienes 4 plazas disponibles.', sources:[{id:'PER-14',question:'Visibilidad'}],choices:[]})
-    .mockResolvedValueOnce({kind:'guides', text:'Copia tu enlace.', sources:[{id:'PER-08',question:'Enlace',answer:'Todos los pasos del enlace.'}], choices:[], memory})
+    .mockResolvedValueOnce({kind:'guides', text:'Copia tu enlace.', sources:[{id:'PER-08',question:'Enlace'}], choices:[], memory})
     .mockResolvedValueOnce({kind:'privacy', text:'Omite los datos privados.', sources:[], choices:[]})
     .mockResolvedValueOnce({kind:'guides', text:'¡De nada!', sources:[], choices:[]});
   const send = (q: string) => {
@@ -219,8 +219,8 @@ test.each(['header', 'updates'])('personalises the chat locally from %s and keep
   expect(view.getByText('Datos de HERA')).toBeTruthy();
   expect(view.getByText('Tienes 4 plazas disponibles.')).toBeTruthy();
   send('¿Y ahora?');
-  fireEvent.press(await view.findByText('Ver guía completa'));
-  expect(view.getByText('Todos los pasos del enlace.')).toBeTruthy();
+  await view.findByText('Copia tu enlace.');
+  expect(view.queryByText(/guía completa/i)).toBeNull();
   send('prueba@example.invalid');
   await view.findByText('Omite los datos privados.');
   send('gracias');
@@ -393,7 +393,7 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   const option = {id:'SER-14',question:'¿Era un bono?'};
   jest.mocked(askAssistant).mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce({kind:'clarify', text:'Aclara el tipo de pago.', choices:[option], sources:[]})
-    .mockResolvedValueOnce({kind:'generated', text:'Revisa los movimientos del bono.', choices:[], sources:[{...option,answer:"Texto original para cotejar."}]});
+    .mockResolvedValueOnce({kind:'generated', text:'Revisa los movimientos del bono.', choices:[], sources:[option]});
   const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), question);
@@ -407,8 +407,7 @@ test('preserves a failed question for retry, clarifies and clears the conversati
   expect(await view.findByText('Revisa los movimientos del bono.')).toBeTruthy();
   expect(view.queryByText('Respuesta generada')).toBeNull();
   expect(view.queryByText('Ver los pasos de HERA')).toBeNull();
-  expect(view.getByText('Ver guía completa')).toBeTruthy();
-  expect(view.queryByText('Texto original para cotejar.')).toBeNull();
+  expect(view.queryByText(/guía completa/i)).toBeNull();
   expect(askAssistant).toHaveBeenLastCalledWith(option.question, [option.id], 'ProfessionalHome', expect.anything(), true, undefined, 'openai-v2', []);
   expect(view.getByDisplayValue('Mi siguiente pregunta')).toBeTruthy();
   fireEvent.press(view.getByLabelText('Cerrar el Asistente HERA'));
@@ -422,7 +421,7 @@ test('keeps the session price topic without repeating the generated instructions
   const followUp = 'Y como la hago gratuita?';
   jest.mocked(askAssistant)
     .mockResolvedValueOnce({kind:'generated', text:'Pulsa **Editar** en el servicio.', choices:[],
-      sources:[{id:'SER-01',question:price,answer:'En el servicio, pulsa **Editar**.'}]})
+      sources:[{id:'SER-01',question:price}]})
     .mockResolvedValueOnce({kind:'guides', text:'Elige **Tarifa privada** e indica 0 €.', choices:[],
       sources:[{id:'SER-17',question:'¿Cómo hago una sesión gratuita?'}]});
   const view = render(workspaceBar());
@@ -430,7 +429,7 @@ test('keeps the session price topic without repeating the generated instructions
   fireEvent.press(view.getByText(price));
   await view.findByText('Pulsa Editar en el servicio.');
   expect(view.queryByText('Respuesta generada')).toBeNull();
-  expect(view.getByText('Ver guía completa')).toBeTruthy();
+  expect(view.queryByText(/guía completa/i)).toBeNull();
   expect(view.queryByText(/OpenAI|No incluyas datos personales/i)).toBeNull();
   fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), followUp);
   fireEvent.press(view.getByLabelText('Enviar pregunta'));
@@ -441,12 +440,29 @@ test('keeps the session price topic without repeating the generated instructions
   expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalTariffs', pop:true}});
 });
 
-test('renders inline bold in the answer and original steps, preserving the question and line breaks', async () => {
+test('shows a single plan comparison and one subscription action even with multiple references', async () => {
+  const view = render(workspaceBar());
+  const text = 'Tienes **Calma**, **Crecimiento** y **Horizonte**. También puedes empezar con **Directorio** sin cuota fija.';
+  jest.mocked(askAssistant).mockResolvedValueOnce({
+    kind: 'generated', text, choices: [],
+    sources: [{ id: 'SUS-11', question: '¿Qué plan me conviene?' }, { id: 'SUS-20', question: '¿Qué incluye cada plan?' }],
+  });
+  fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
+  fireEvent.changeText(view.getByLabelText('Pregunta para el Asistente HERA'), 'CUales mas hay?');
+  fireEvent.press(view.getByLabelText('Enviar pregunta'));
+  await view.findByText(text.replaceAll('**', ''));
+  expect(view.getAllByText('Calma')).toHaveLength(1);
+  expect(view.queryByText(/guía completa/i)).toBeNull();
+  fireEvent.press(view.getByText('Ver mi suscripción'));
+  expect(mockDispatch).toHaveBeenCalledWith({type:'NAVIGATE', payload:{name:'ProfessionalSubscription', pop:true}});
+});
+
+test('renders inline bold in the complete answer, preserving the question and line breaks', async () => {
   const question = '¿Dónde está **Google**?';
   const answer = '1. Abre **Editar perfil → Google** y pulsa **Activar Google Meet**.\n2. Comprueba **Conectado**.\n* Nota: **pendiente';
   jest.mocked(askAssistant).mockResolvedValueOnce({
     kind: 'guides', text: answer, choices: [],
-    sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?', answer: 'En **Google** pulsa **Guardar y activar**.' }],
+    sources: [{ id: 'GOO-01', question: '¿Cómo conecto Google Calendar?' }],
   });
   const view = render(workspaceBar());
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
@@ -458,11 +474,7 @@ test('renders inline bold in the answer and original steps, preserving the quest
   const body = view.getByText('1. Abre Editar perfil → Google y pulsa Activar Google Meet.\n2. Comprueba Conectado.\n* Nota: **pendiente', { normalizer: value => value });
   expect(body.props.selectable).toBe(true);
   expect(view.getByText(question)).toBeTruthy();
-  fireEvent.press(view.getByText('Ver guía completa'));
-  expect(view.getByText('Google')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
-  expect(view.getByText('Guardar y activar')).toHaveStyle({ fontFamily: 'HeraSans-Bold' });
-  fireEvent.press(view.getByText('Ocultar guía completa'));
-  expect(view.queryByText('Guardar y activar')).toBeNull();
+  expect(view.queryByText(/guía completa/i)).toBeNull();
 });
 
 test.each(['PER-14', 'RED-07'])('opens profile privacy for visibility and referrals from %s', async id => {
@@ -676,7 +688,7 @@ test('does not offer a duplicate guide or a duplicate support action after a fal
   const view = render(workspaceBar());
   const text = 'Abre **Ayuda y comentarios**.';
   jest.mocked(askAssistant).mockResolvedValueOnce({
-    kind:'unavailable', text, choices:[], sources:[{id:'AYU-01', question:'¿Cómo pido ayuda?', answer:text}],
+    kind:'unavailable', text, choices:[], sources:[{id:'AYU-01', question:'¿Cómo pido ayuda?'}],
   });
   fireEvent.press(view.getByLabelText('Abrir el Asistente HERA'));
   fireEvent.press(view.getByText('¿Cómo bloqueo vacaciones?'));

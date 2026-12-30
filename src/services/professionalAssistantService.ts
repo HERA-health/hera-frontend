@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { api } from './api';
 
 const guideId = z.string().regex(/^[A-Z]{3}-\d{2}$/);
-const source = z.object({ id: guideId, question: z.string(), answer: z.string().optional() });
+const source = z.object({ id: guideId, question: z.string() });
 const responseSchema = z.object({
   kind: z.enum(['guides','generated','unavailable','clarify','unknown','privacy']),
   text: z.string().min(1), facts: z.string().min(1).optional(),
