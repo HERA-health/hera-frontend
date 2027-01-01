@@ -314,16 +314,24 @@ export function AppointmentDetailSheet({
 
                 {mode === 'professional' && professionalSession?.networkShare ? (
                   <Section title="Red profesional" icon="people-outline">
-                    <InfoRow label="Acuerdo" value={'Versión ' + professionalSession.networkShare.version + ' · ' + (professionalSession.networkShare.fixedFeeCents == null ? professionalSession.networkShare.percentBps / 100 + '%' : 'Fijo por atención hasta ' + fixedAmount(professionalSession.networkShare.fixedFeeCents))} />
-                    <InfoRow label="Comisión" value={paymentAmount(professionalSession.networkShare.originCents)} />
-                    <InfoRow label="Liquidado" value={paymentAmount(professionalSession.networkShare.settledCents)} />
+                    {professionalSession.networkShare.percentBps !== undefined && <InfoRow label="Reparto" value={'Versión ' + professionalSession.networkShare.version + ' · ' + (professionalSession.networkShare.fixedFeeCents == null ? professionalSession.networkShare.percentBps / 100 + '%' : 'Fijo por atención hasta ' + fixedAmount(professionalSession.networkShare.fixedFeeCents))} />}
+                    {professionalSession.networkShare.originCents !== undefined && <InfoRow label="Comisión" value={paymentAmount(professionalSession.networkShare.originCents)} />}
+    {professionalSession.networkShare.settledCents!=null && <InfoRow label="En periodos cerrados" value={paymentAmount(professionalSession.networkShare.settledCents)} />}
                     {professionalSession.networkShare.recipientCents !== null && <InfoRow label="Por atención" value={paymentAmount(professionalSession.networkShare.recipientCents)} />}
+                    {professionalSession.networkShare.recipientCents === null && professionalSession.status === 'CONFIRMED' &&
+                      <InfoRow label="Por atención" value="Pendiente de confirmar la asistencia" />}
                     <Button variant="outline" size="small" onPress={() => { onClose(); navigation.navigate('Collaborations', { id: professionalSession.networkShare!.agreementId, tab:'sessions' }); }}>Ver reparto de las sesiones</Button>
                   </Section>
                 ) : null}
                 {SESSION_PAYMENTS_VISIBLE && professionalSession?.paymentBooking && <Button variant="outline" onPress={() => { onClose(); navigation.navigate('SessionPayment', { bookingId: professionalSession.paymentBooking!.id }); }}>Ver cobro, devoluciones y documentos</Button>}
                 <Section title="Precio" icon="cash-outline">
-                  <InfoRow label="Importe" value={formatMoney(priceAmount, priceCurrency ?? 'EUR')} />
+            <InfoRow label="Importe" value={professionalSession?.networkShare?.totalHidden ? 'Privado' : formatMoney(priceAmount, priceCurrency ?? 'EUR')} />
+            {professionalSession?.networkShare?.invoicedByOrigin && (
+              <InfoRow label="Factura" value="La emite quien derivó al paciente" />
+            )}
+            {professionalSession?.networkShare?.paymentManagedByOrigin && (
+              <InfoRow label="Pago online" value="Lo gestiona quien derivó al paciente" />
+            )}
                   <InfoRow
                     label={bookingLabel}
                     value={bookingName}

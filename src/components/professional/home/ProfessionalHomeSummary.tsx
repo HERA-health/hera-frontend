@@ -5,6 +5,7 @@ import { useTheme } from '../../../contexts/ThemeContext';
 import type { ProfessionalHomeData } from '../../../services/dashboardService';
 import { formatMadridDateKey, formatMadridInstant } from '../../../utils/madridTime';
 import { AnimatedPressable } from '../../common';
+import { networkNoticeTarget, networkNoticeTitle, type NetworkNotice } from '../../../services/networkAttention';
 import type { SidebarNotice } from '../../navigation/sidebar/types';
 import { formatDuration, formatTime, modality } from './professionalHomeDay';
 import type { HomeStyles } from './professionalHomeStyles';
@@ -40,10 +41,12 @@ export function HomeActionRow({ styles, icon, title, detail, action, onPress, wa
 }
 
 export function AttentionPanel({
-  styles, data, hideNames, notices, unreadSupport, ready, stale, onRetry, onAgenda, onReview, onBilling, onNotice, onSupport,
+  styles, data, hideNames, notices, networkItems, onNetworkNotice, unreadSupport, ready, stale, onRetry, onAgenda, onReview, onBilling, onNotice, onSupport,
 }: SummaryProps & {
   hideNames: boolean;
   notices: SidebarNotice[];
+  networkItems: NetworkNotice[];
+  onNetworkNotice: (target: ReturnType<typeof networkNoticeTarget>) => void;
   unreadSupport: number;
   ready: boolean;
   stale: boolean;
@@ -56,7 +59,7 @@ export function AttentionPanel({
 }) {
   const { theme } = useTheme();
   const { pendingRequests, draftInvoices } = data;
-  const count = pendingRequests.total + draftInvoices + unreadSupport + notices.reduce((sum, item) => sum + item.count, 0);
+  const count = pendingRequests.total + draftInvoices + unreadSupport + networkItems.length + notices.reduce((sum, item) => sum + item.count, 0);
   const remaining = pendingRequests.total - pendingRequests.items.length;
   return (
     <View style={styles.section}>
@@ -87,6 +90,15 @@ export function AttentionPanel({
           <HomeActionRow key={notice.code} styles={styles} icon="shield-checkmark-outline" warning
             title={notice.label} action="Completar" onPress={() => onNotice(notice)} />
         ))}
+        {networkItems.map(item => {
+          const target = networkNoticeTarget(item);
+          return (
+            <HomeActionRow key={item.kind + item.id + (item.versionId ?? '')} styles={styles}
+              icon={target.route === 'Referrals' ? 'swap-horizontal-outline' : 'people-outline'}
+              title={networkNoticeTitle(item)} detail={hideNames ? undefined : item.professional}
+              action="Abrir" onPress={() => onNetworkNotice(target)} />
+          );
+        })}
         {unreadSupport > 0 && (
           <HomeActionRow styles={styles} icon="chatbubbles-outline"
             title={unreadSupport === 1 ? '1 respuesta de soporte' : `${unreadSupport} respuestas de soporte`}

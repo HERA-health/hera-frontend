@@ -10,7 +10,7 @@ export function ReferralPatientSelector({ onSelect, onClose, onCreate }: {
 }) {
   return <DetailDialog visible title="Elige a tu paciente" maxWidth={560} onClose={onClose}
     footer={onCreate && <WorkflowButton variant="outline" onPress={onCreate}>Dar de alta a un paciente</WorkflowButton>}>
-    <WorkflowHint>Puedes elegir a un paciente de tu cartera o del Directorio HERA.</WorkflowHint>
+    <WorkflowHint>Solo puedes derivar pacientes de tu cartera propia.</WorkflowHint>
     <ManagedSessionPatientSelector remote forReferral inlineSearch open clients={[]} selectedClient={null}
       selectedClientId="" onOpenChange={onClose} onSelect={onSelect} />
   </DetailDialog>;

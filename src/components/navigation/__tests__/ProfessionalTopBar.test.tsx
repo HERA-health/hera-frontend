@@ -152,8 +152,27 @@ test('links each network task to its own screen and displays one pending count',
   fireEvent.press(view.getByText('Nueva derivación'));
   expect(mockNavigate).toHaveBeenCalledWith('Referrals',{id:'case-id'});
   fireEvent.press(view.getByLabelText('Centro de atención'));
-  fireEvent.press(view.getByText('Acuerdo pendiente de aceptación'));
+  fireEvent.press(view.getByText('Invitación pendiente'));
   expect(mockNavigate).toHaveBeenCalledWith('Collaborations',{id:'red-link'});
+});
+
+test('routes expiring, expired and version-specific updates from the attention centre',()=>{
+  mockNetwork.items=[
+    {kind:'UPDATED',id:'agreement',versionId:'v2',date:'2026-12-19T13:00:00.000Z'},
+    {kind:'EXPIRING',id:'case-one',date:'2026-12-18T10:00:00.000Z'},
+    {kind:'EXPIRED',id:'case-two',date:'2026-12-17T10:00:00.000Z'},
+  ];
+  const view=render(<ProfessionalTopBar currentRoute="ProfessionalHome" onOpenMobileSidebar={jest.fn()}/>);
+  const click=(title:string)=>{
+    fireEvent.press(view.getByLabelText('Centro de atención'));
+    fireEvent.press(view.getByText(title));
+  };
+  click('Nuevo reparto de colaboración');
+  expect(mockNavigate).toHaveBeenCalledWith('Collaborations',{id:'agreement',tab:'patients',versionId:'v2'});
+  click('Derivación próxima a caducar');
+  expect(mockNavigate).toHaveBeenCalledWith('Referrals',{id:'case-one'});
+  click('Derivación caducada · Volver a enviar');
+  expect(mockNavigate).toHaveBeenCalledWith('Referrals',{id:'case-two'});
 });
 
 test('opens my subscription from the account menu', () => {

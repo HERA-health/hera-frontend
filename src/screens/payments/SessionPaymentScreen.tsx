@@ -32,7 +32,7 @@ export function SessionPaymentScreen() {
   const { width } = useWindowDimensions();
   const styles = paymentScreenStyles(theme, width);
   const [checking, setChecking] = useState(false);
-  const [payment, setPayment] = useState<payments.SessionPayment>(),
+  const [loaded, setLoaded] = useState<{ access: string; payment: payments.SessionPayment }>(),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [code, setCode] = useState(""),
@@ -55,9 +55,14 @@ export function SessionPaymentScreen() {
       setBusy(false);
     }
   };
-  const currentAccess = `${bookingId}:${guest}`;
+  const currentAccess = `${bookingId}:${guest ? "guest" : user?.id}`;
+  const payment = loaded?.access === currentAccess ? loaded.payment : undefined;
+  const canManagePayment = professional && !!payment && payment.canManagePayment !== false;
   const accessRef = useRef(currentAccess);
   accessRef.current = currentAccess;
+  const setPayment = useCallback((next: payments.SessionPayment) => {
+    if (accessRef.current === currentAccess) setLoaded({ access: currentAccess, payment: next });
+  }, [currentAccess]);
   const inFlight = useRef<{
     key: string;
     reconcile: boolean;
@@ -65,7 +70,7 @@ export function SessionPaymentScreen() {
   } | null>(null);
   const refresh = useCallback(
     async function refreshPayment(reconcile = false): Promise<void> {
-      const key = `${bookingId}:${guest}`;
+      const key = currentAccess;
       const pending = inFlight.current;
       if (pending?.key === key) {
         if (!reconcile || pending.reconcile) return pending.promise;
@@ -91,12 +96,19 @@ export function SessionPaymentScreen() {
         if (inFlight.current?.promise === promise) inFlight.current = null;
       }
     },
-    [bookingId, guest],
+    [bookingId, guest, currentAccess, setPayment],
   );
   useEffect(() => {
-    setPayment(undefined);
+    setLoaded(undefined);
+    setChecking(false);
     void run(() => refresh());
   }, [refresh]);
+  // Wait for this booking's permissions before requesting reconciliation as a professional.
+  const canReconcile = !professional || canManagePayment;
+  const refreshStatus = useCallback(
+    (reconcile = false) => refresh(reconcile && canReconcile),
+    [refresh, canReconcile],
+  );
   usePaymentPolling(
     Boolean(
       payment &&
@@ -109,7 +121,7 @@ export function SessionPaymentScreen() {
       ].includes(payment.status) ||
         payment.operationsPending),
     ),
-    refresh,
+    refreshStatus,
     (e) =>
       setError(
         getErrorMessage(
@@ -334,7 +346,7 @@ export function SessionPaymentScreen() {
                   })}
                 </Text>
               )}
-              {professional && payment.paidAt && (
+              {canManagePayment && payment.paidAt && (
                 <Text style={textStyle}>
                   Coste Stripe:{" "}
                   {payment.feeCents == null
@@ -356,7 +368,7 @@ export function SessionPaymentScreen() {
                       ? ` · responder antes del ${new Date(payment.dispute.deadline).toLocaleString("es-ES")}`
                       : ""}
                   </Text>
-                  {professional && (
+                  {canManagePayment && (
                     <Button
                       variant="outline"
                       onPress={() =>
@@ -373,9 +385,11 @@ export function SessionPaymentScreen() {
               {payment.issueCode && (
                 <Text style={{ color: theme.error }}>
                   {professional
-                    ? payment.issueCode === "REFUND_RECONCILIATION_REQUIRED"
-                      ? "Los importes devueltos o disputados necesitan conciliación. Contacta con soporte antes de realizar más devoluciones."
-                      : "Esta operación necesita revisión. Comprueba el estado o reintenta las operaciones pendientes."
+                    ? !canManagePayment
+                      ? "Quien gestiona el cobro debe revisar esta operación."
+                      : payment.issueCode === "REFUND_RECONCILIATION_REQUIRED"
+                        ? "Los importes devueltos o disputados necesitan conciliación. Contacta con soporte antes de realizar más devoluciones."
+                        : "Esta operación necesita revisión. Comprueba el estado o reintenta las operaciones pendientes."
                     : payment.issueCode === "CHECKOUT_CONFIGURATION_INVALID"
                       ? "No se pudo preparar este pago. Contacta con tu especialista antes de intentarlo de nuevo."
                       : "Estamos revisando esta operación. El estado se actualizará aquí."}
@@ -393,7 +407,7 @@ export function SessionPaymentScreen() {
                       color={theme.primary}
                     />
                   }
-                  onPress={() => void run(() => refresh(true))}
+                  onPress={() => void run(() => refreshStatus(true))}
                 >
                   Comprobar estado
                 </Button>
@@ -558,9 +572,11 @@ export function SessionPaymentScreen() {
                 </Text>
                 {!payment.documents.length && (
                   <Text style={textStyle}>
-                    {payment.paidAt
-                      ? "Te enviaremos la factura al correo de la reserva cuando esté emitida."
-                      : "La factura estará disponible al verificar el cobro."}
+                    {professional
+                      ? "No hay documentos disponibles para tu perfil en esta reserva."
+                      : payment.paidAt
+                        ? "Te enviaremos la factura al correo de la reserva cuando esté emitida."
+                        : "La factura estará disponible al verificar el cobro."}
                   </Text>
                 )}
                 {payment.documents.map((doc) => (
@@ -586,7 +602,7 @@ export function SessionPaymentScreen() {
                   </Button>
                 ))}
               </View>
-              {professional &&
+              {canManagePayment &&
                 payment.issueCode !== "REFUND_RECONCILIATION_REQUIRED" &&
                 (payment.issueCode || payment.issues.length > 0) && (
                   <Button
@@ -595,7 +611,7 @@ export function SessionPaymentScreen() {
                     onPress={() =>
                       void run(async () => {
                         await payments.retryPayment(bookingId);
-                        await refresh(true);
+                        await refreshStatus(true);
                       })
                     }
                   >

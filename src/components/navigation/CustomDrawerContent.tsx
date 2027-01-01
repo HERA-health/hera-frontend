@@ -24,6 +24,7 @@ import { Sidebar } from './sidebar';
 import { UserRole, SidebarUser } from './sidebar/types';
 import type { SidebarNotice } from './sidebar/types';
 import { buildSidebarCompletionNotices } from './sidebar/completionNotices';
+import { networkNoticeTarget } from '../../services/networkAttention';
 import { useProfileCompletion } from '../../contexts/ProfileCompletionContext';
 import { ProfessionalQuickSearch } from './ProfessionalQuickSearch';
 import { useOptionalProfessionalWorkspace } from '../../contexts/ProfessionalWorkspaceContext';
@@ -99,16 +100,22 @@ export function CustomDrawerContent({
     () => {
       const completionNotices = buildSidebarCompletionNotices(completionSnapshot);
       const pending = professionalWorkspace?.network?.items ?? [];
-      const referrals = pending.filter(item => item.kind === 'REFERRAL');
-      const agreements = pending.filter(item => item.kind !== 'REFERRAL');
+      const referrals = pending.filter(item => networkNoticeTarget(item).route === 'Referrals');
+      const agreements = pending.filter(item => networkNoticeTarget(item).route === 'Collaborations');
       const nextNotices = {
         ...(referrals.length ? { referrals: {
-          code:'NEW_REFERRALS', label:referrals.length === 1 ? '1 derivación pendiente' : referrals.length + ' derivaciones pendientes',
-          tone:'info' as const, count:referrals.length, target:{route:'Referrals',params:{id:referrals[0].id}},
+          code:'NEW_REFERRALS',
+          label: referrals.length > 1 ? referrals.length + ' avisos de derivaciones'
+            : referrals[0].kind === 'EXPIRED' ? 'Derivación caducada'
+            : referrals[0].kind === 'EXPIRING' ? 'Próxima a caducar' : '1 derivación pendiente',
+          tone:'info' as const, count:referrals.length, target:networkNoticeTarget(referrals[0]),
         }} : {}),
         ...(agreements.length ? { collaborations: {
-          code:'PENDING_AGREEMENTS', label:agreements.length === 1 ? '1 acuerdo pendiente' : agreements.length + ' acuerdos pendientes',
-          tone:'info' as const, count:agreements.length, target:{route:'Collaborations',params:{id:agreements[0].id}},
+          code:'PENDING_AGREEMENTS',
+          label: agreements.length > 1 ? agreements.length + ' avisos de la red'
+            : agreements[0].kind === 'UPDATED' ? 'Nuevo reparto'
+            : agreements[0].kind === 'AGREEMENT' ? 'Invitación pendiente' : 'Aviso de la red',
+          tone:'info' as const, count:agreements.length, target:networkNoticeTarget(agreements[0]),
         }} : {}),
         ...completionNotices,
         ...(unreadHelpRequests > 0 ? { 'professional-help': {

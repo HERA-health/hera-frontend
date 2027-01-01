@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ExternalCalendarEvent } from '../../../../services/externalCalendarContracts';
-import { ExternalEventDetail, externalEventTime } from './ExternalCalendarEvent';
+import type { ExternalCalendarEvent } from './ExternalCalendarEvent';
+import { eventSource, ExternalEventDetail, externalEventTime } from './ExternalCalendarEvent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AnimatedPressable } from '../../../../components/common';
@@ -37,12 +37,17 @@ export function ProfessionalAgendaTimeGrid({ days, sessions, externalEvents = []
   const request = useRef<number | null>(null);
   useEffect(() => {
     if (!dataReady || request.current === scrollRequest) return;
-    let offset = scrollPosition.current;
+    // A scroll event from the previous day can arrive while the new range is loading.
+    // An explicit appointment takes precedence over that saved position.
+    const target = scrollTarget
+      ? columns.map(column => getInstantTop(scrollTarget.getTime(), column.hours, axis)).find(top => top !== null)
+      : null;
+    let offset = target != null ? Math.max(0, target - DAY_HOUR_HEIGHT) : scrollPosition.current;
     if (offset === null) {
-      const today = columns.find((column) => isToday(column.day, currentTime));
-      const first = columns.flatMap((column) => column.blocks).filter((block) => ('kind' in block.session || block.session.status !== 'cancelled')).sort((a, b) => a.top - b.top)[0];
-      const target = scrollTarget ? columns.map((column) => getInstantTop(scrollTarget.getTime(), column.hours, axis)).find((top) => top !== null) : null;
-      offset = target != null ? Math.max(0, target - DAY_HOUR_HEIGHT) : today ? Math.max(0, (getInstantTop(currentTime.getTime(), today.hours, axis) ?? 8 * DAY_HOUR_HEIGHT) - DAY_HOUR_HEIGHT) : first?.top ?? 8 * DAY_HOUR_HEIGHT;
+      const first = columns.flatMap(column => column.blocks)
+        .filter(block => 'kind' in block.session || block.session.status !== 'cancelled')
+        .sort((a, b) => a.top - b.top)[0];
+      offset = currentTimeTop !== null ? Math.max(0, currentTimeTop - DAY_HOUR_HEIGHT) : first?.top ?? 8 * DAY_HOUR_HEIGHT;
     }
     const timer = setTimeout(() => {
       if (!ref.current) return;
@@ -51,7 +56,7 @@ export function ProfessionalAgendaTimeGrid({ days, sessions, externalEvents = []
       request.current = scrollRequest;
     }, 0);
     return () => clearTimeout(timer);
-  }, [axis, columns, currentTime, ref, scrollPosition, scrollRequest, dataReady, scrollTarget]);
+  }, [axis, columns, currentTimeTop, ref, scrollPosition, scrollRequest, dataReady, scrollTarget]);
 
   return <View style={{ flex: 1, minHeight: 0, backgroundColor: theme.bgCard }}>
     <View style={[styles.header, { borderColor: theme.borderLight, backgroundColor: theme.bgCard }]}>
@@ -82,10 +87,10 @@ export function ProfessionalAgendaTimeGrid({ days, sessions, externalEvents = []
             {blocks.map((block) => {
               const { session } = block;
               if ('kind' in session) return <AnimatedPressable key={block.key} onPress={() => setExternalDetail(session)} hoverLift={false}
-                accessibilityRole="button" accessibilityLabel={session.title + ', ' + externalEventTime(session) + ', Google Calendar' + (session.busy ? '' : ', libre')}
-                style={[styles.event, { top: block.top + 1, height: Math.max(12, block.height - 2), left: `${block.lane / block.lanes * 100}%`, width: `${100 / block.lanes}%`, backgroundColor: theme.bgMuted, borderLeftColor: theme.textMuted, opacity: session.busy ? 1 : 0.7 }]}>
-                <View style={{ flexDirection: 'row', gap: 3, alignItems: 'flex-start' }}><Ionicons name="logo-google" size={10} color={theme.textSecondary} /><Text numberOfLines={block.height >= 68 ? 2 : 1} style={{ flex: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 12, lineHeight: 14 }}>{block.height < 34 ? externalEventTime(session) + ' · ' : ''}{session.title}</Text></View>
-                {block.height >= 34 && <Text numberOfLines={1} style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 11 }}>{externalEventTime(session)}{session.busy ? '' : ' · Libre'}</Text>}
+                accessibilityRole="button" accessibilityLabel={session.title + ', ' + externalEventTime(session) + ', ' + eventSource(session)}
+                style={[styles.event, { top: block.top + 1, height: Math.max(12, block.height - 2), left: `${block.lane / block.lanes * 100}%`, width: `${100 / block.lanes}%`, backgroundColor: session.kind==='REFERRAL'?theme.agendaProvenance.referral.background:theme.bgMuted, borderLeftColor: session.kind==='REFERRAL'?theme.agendaProvenance.referral.border:theme.textMuted, opacity: session.kind==='REFERRAL' || session.busy ? 1 : 0.7 }]}>
+                <View style={{ flexDirection: 'row', gap: 3, alignItems: 'flex-start' }}><Ionicons name={session.kind==='REFERRAL'?'people-outline':'logo-google'} size={10} color={theme.textSecondary} /><Text numberOfLines={block.height >= (session.kind==='REFERRAL'?48:68) ? 2 : 1} style={{ flex: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 12, lineHeight: 14 }}>{block.height < 34 ? externalEventTime(session) + ' · ' : ''}{session.title}</Text></View>
+                {block.height >= 34 && <Text numberOfLines={1} style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 11 }}>{externalEventTime(session)}{session.kind==='REFERRAL'?' · Derivada':session.busy ? '' : ' · Libre'}</Text>}
               </AnimatedPressable>;
               const conflict = session.status !== 'cancelled' && externalEvents.some(e => e.busy && Date.parse(e.startsAt) < session.date.getTime() + session.duration * 60_000 && Date.parse(e.endsAt) > session.date.getTime());
               const palette = getProvenancePalette(theme, session);
@@ -114,7 +119,7 @@ export function ProfessionalAgendaTimeGrid({ days, sessions, externalEvents = []
         })}
       </View>
     </ScrollView>
-    <ExternalEventDetail event={externalDetail} onClose={() => setExternalDetail(null)} />
+    <ExternalEventDetail event={externalEvents.find(e=>e.id===externalDetail?.id) ?? null} onClose={() => setExternalDetail(null)} />
   </View>;
 }
 

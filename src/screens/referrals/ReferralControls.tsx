@@ -18,6 +18,14 @@ export function ReferralPagination({
   onChange: (page: number) => void;
 }) {
   const { theme } = useTheme();
+  if (page === 0 && !hasMore) {
+    if (!total) return null;
+    return (
+      <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 13 }}>
+        {total === 1 ? '1 derivación' : total + ' derivaciones'}
+      </Text>
+    );
+  }
   return (
     <View style={[controlStyles.pagination, { borderTopColor: theme.border }]}>
       <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 13 }}>

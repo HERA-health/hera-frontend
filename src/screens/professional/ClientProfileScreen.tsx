@@ -933,7 +933,7 @@ export function ClientProfileScreen() {
                         },
                       },
                       ...(summary?.referrals?.length ? [{
-                        label: `Ver derivaciones (${summary.referrals.length})`,
+                        label: `Ver derivaciones (${summary.referrals.length===10?'últimas 10':summary.referrals.length})`,
                         icon: "swap-horizontal-outline" as const,
                         onPress: () => setShowReferrals(true),
                       }] : []),
@@ -1030,6 +1030,9 @@ export function ClientProfileScreen() {
           </TourTarget>
         </TourTarget>
 
+        {activeTab === "summary" && !!summary?.referrals?.length && <Button variant="outline" onPress={() => setShowReferrals(true)}>
+          Derivaciones · {summary.referrals.length===10?'Últimas 10':summary.referrals.length} · {referralLabel(summary.referrals[0].status)}
+        </Button>}
         {activeTab === "summary" ? (
           <PatientGeneralPanel
             editRequest={personalEditRequest}
@@ -1131,10 +1134,14 @@ export function ClientProfileScreen() {
               navigation.navigate("Referrals", { id: referral.id });
             }}>
               {referral.received ? "Derivación de " : "Derivación a "}
-              {referral.professional} · {referral.status === "FINISHED" ? "Finalizada" : "Activa"}
+              {referral.professional} · {referralLabel(referral.status)}
               {referral.formalizedAt ? " · " + formatDate(referral.formalizedAt) : ""}
             </Button>
           ))}
+          {summary.referrals.length===10 && <Button onPress={()=>{
+            setShowReferrals(false);
+            navigation.navigate('Referrals',{filterClientId:client.id});
+          }}>Ver todas las derivaciones de este paciente</Button>}
         </DetailDialog>
       )}
       <DetailDialog
@@ -1572,3 +1579,8 @@ const styles = StyleSheet.create({
     display: "none",
   },
 });
+
+function referralLabel(status:string) {
+  const labels:Record<string,string> = {DRAFT:'Borrador',ACCEPTED:'Activa',PAUSED:'En pausa',REJECTED:'Rechazada',RETURNED:'Devuelta para completar',FINISHED:'Finalizada',CANCELLED:'Cancelada',EXPIRED:'Caducada'};
+  return labels[status] ?? 'Pendiente';
+}

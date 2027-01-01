@@ -211,6 +211,7 @@ export function ProfessionalSessionsScreen() {
     sessionsByDate,
     refreshAgenda,
     refreshAfterMutation,
+    focusCreatedSession,
     navigateDate,
     goToToday,
   } = agenda;
@@ -221,6 +222,8 @@ export function ProfessionalSessionsScreen() {
   const [loadingSchedulableClients, setLoadingSchedulableClients] = useState(false);
   const [schedulerVisible, setSchedulerVisible] = useState(false);
   const [schedulerSaving, setSchedulerSaving] = useState(false);
+  const [replacement,setReplacement]=useState<{id:string;date?:string;duration?:number;type?:'VIDEO_CALL'|'PHONE_CALL'|'IN_PERSON'}>();
+  const [referralPatient,setReferralPatient]=useState<string>();
   const [editingSession, setEditingSession] = useState<ProfessionalSession | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedSessionDetail, setSelectedSessionDetail] =
@@ -292,6 +295,7 @@ export function ProfessionalSessionsScreen() {
         status: detail.status === 'CONFIRMED' ? 'scheduled' : 'pending',
         type: detail.type === 'IN_PERSON' ? 'in_person' : detail.type === 'PHONE_CALL' ? 'audio' : 'video',
         paymentBooking: detail.paymentBooking,
+        paymentManagedByOrigin: detail.networkShare?.paymentManagedByOrigin,
         privateOptionId: detail.privateOptionId,
         packageUses: detail.packageUses,
         bookedPrivateServiceName: detail.bookedServiceName,
@@ -316,6 +320,7 @@ export function ProfessionalSessionsScreen() {
     }
 
     setSchedulerVisible(false);
+    setReferralPatient(undefined);setReplacement(undefined);
     setEditingSession(null);
   }, [schedulerSaving]);
 
@@ -395,11 +400,14 @@ export function ProfessionalSessionsScreen() {
     async (input: professionalService.CreateManagedClientSessionInput) => {
       try {
         setSchedulerSaving(true);
-        await professionalService.createManagedClientSession(input);
+        const session = await professionalService.createManagedClientSession(replacement ? {...input,replacesEventId:replacement.id} : input);
         setSchedulerVisible(false);
+    setReferralPatient(undefined);setReplacement(undefined);
         setEditingSession(null);
-        showAppAlert(appAlert, 'Cita creada', 'La cita se ha programado correctamente.');
-        await refreshAfterMutation();
+        const date = new Date(session.date);
+        focusCreatedSession(date);
+        const when = formatMadridInstant(date, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+        showAppAlert(appAlert, 'Cita creada', `Cita programada para el ${when}.`);
       } catch (error) {
         if (professionalService.isManagedSessionBufferConflictError(error)) {
           throw error;
@@ -411,7 +419,7 @@ export function ProfessionalSessionsScreen() {
         setSchedulerSaving(false);
       }
     },
-    [appAlert, refreshAfterMutation],
+    [appAlert, focusCreatedSession, replacement],
   );
 
   const handleUpdateManagedSession = useCallback(
@@ -429,6 +437,7 @@ export function ProfessionalSessionsScreen() {
           overrideBuffer: input.overrideBuffer,
         });
         setSchedulerVisible(false);
+    setReferralPatient(undefined);setReplacement(undefined);
         setEditingSession(null);
         showAppAlert(appAlert, 'Cita modificada', 'La cita se ha actualizado correctamente.');
         await refreshAfterMutation();
@@ -454,11 +463,13 @@ export function ProfessionalSessionsScreen() {
   }, []);
 
   useEffect(() => {
-    if (route.params?.openCreateSession) {
-      navigation.setParams({ openCreateSession: undefined });
-      if (!loadingSchedulableClients) void openManagedSessionScheduler();
+    if (route.params?.openCreateSession && !loadingSchedulableClients) {
+      setReferralPatient(route.params.referralClientId);
+      setReplacement(route.params.replacementSlot);
+      navigation.setParams({ openCreateSession: undefined,referralClientId:undefined,replacementSlot:undefined });
+      void openManagedSessionScheduler();
     }
-  }, [navigation, openManagedSessionScheduler, route.params?.openCreateSession, loadingSchedulableClients]);
+  }, [navigation, openManagedSessionScheduler, route.params?.openCreateSession, route.params?.referralClientId,route.params?.replacementSlot, loadingSchedulableClients]);
 
   useEffect(() => {
     const sessionId = route.params?.focusSessionId;
@@ -503,13 +514,14 @@ export function ProfessionalSessionsScreen() {
           clientId: editingSession.clientId,
           optionId: editingSession.privateOptionId, patientPackageId: editingSession.packageUses?.[0]?.patientPackageId,
           serviceName: editingSession.bookedPrivateServiceName,
-          paidOnline: Boolean(editingSession.paymentBooking),
+          paidOnline: Boolean(editingSession.paymentBooking || editingSession.paymentManagedByOrigin),
           date: editingSession.date.toISOString(),
           duration: editingSession.duration,
           type: toSchedulerSessionType(editingSession.type),
         }
-      : null,
-    [editingSession],
+      : referralPatient && replacement?.date && replacement.type && replacement.duration
+        ? {clientId:referralPatient,date:replacement.date,duration:replacement.duration,type:replacement.type} : null,
+    [editingSession,referralPatient,replacement],
   );
 
   const getSessionDisplayStatus = useCallback(
@@ -545,7 +557,18 @@ export function ProfessionalSessionsScreen() {
       if (processingSessionId) return;
       let cancellationPayment: SessionPayment | undefined;
       let message = `¿Seguro que quieres rechazar la sesión con ${clientName}?`;
-      try { const detail = await professionalService.getProfessionalSessionDetail(sessionId); if (detail.paymentBooking) { const payment = await getPayment(detail.paymentBooking.id, false); cancellationPayment = payment; message += ` Se solicitará una devolución de ${paymentAmount(payment.cancellationRefundCents)}.`; } } catch { showAppAlert(appAlert, 'Error', 'No se pudo comprobar la devolución. Vuelve a intentarlo.'); return; }
+      try {
+        const detail = await professionalService.getProfessionalSessionDetail(sessionId);
+        if (detail.paymentBooking) {
+          cancellationPayment = await getPayment(detail.paymentBooking.id, false);
+          message += ` Se solicitará una devolución de ${paymentAmount(cancellationPayment.cancellationRefundCents)}.`;
+        } else if (detail.networkShare?.paymentManagedByOrigin) {
+          message += ' Se solicitará la devolución del saldo pendiente al paciente. El cobro lo gestiona quien lo derivó.';
+        }
+      } catch {
+        showAppAlert(appAlert, 'Error', 'No se pudo comprobar la devolución. Vuelve a intentarlo.');
+        return;
+      }
       showAppAlert(appAlert, 'Rechazar sesión', message, [
         { text: 'No', style: 'cancel' },
         {
@@ -574,7 +597,18 @@ export function ProfessionalSessionsScreen() {
       if (processingSessionId) return;
       let cancellationPayment: SessionPayment | undefined;
       let message = `¿Seguro que quieres cancelar la cita con ${clientName}?`;
-      try { const detail = await professionalService.getProfessionalSessionDetail(sessionId); if (detail.paymentBooking) { const payment = await getPayment(detail.paymentBooking.id, false); cancellationPayment = payment; message += ` Se solicitará una devolución de ${paymentAmount(payment.cancellationRefundCents)}.`; } } catch { showAppAlert(appAlert, 'Error', 'No se pudo comprobar la devolución. Vuelve a intentarlo.'); return; }
+      try {
+        const detail = await professionalService.getProfessionalSessionDetail(sessionId);
+        if (detail.paymentBooking) {
+          cancellationPayment = await getPayment(detail.paymentBooking.id, false);
+          message += ` Se solicitará una devolución de ${paymentAmount(cancellationPayment.cancellationRefundCents)}.`;
+        } else if (detail.networkShare?.paymentManagedByOrigin) {
+          message += ' Se solicitará la devolución del saldo pendiente al paciente. El cobro lo gestiona quien lo derivó.';
+        }
+      } catch {
+        showAppAlert(appAlert, 'Error', 'No se pudo comprobar la devolución. Vuelve a intentarlo.');
+        return;
+      }
       showAppAlert(appAlert, 'Cancelar cita', message, [
         { text: 'No', style: 'cancel' },
         {
@@ -932,6 +966,7 @@ export function ProfessionalSessionsScreen() {
         originFilter={originFilter}
         statusFilter={statusFilter}
         visibleCount={sessions.length}
+        sharedCount={agenda.externalEvents.filter(event=>event.kind==='REFERRAL').length}
         pendingCount={sessions.filter((session) => session.status === 'pending').length}
         summaryAvailable={!agendaLoading && !loadError}
         nextSessionLabel={nextUpcomingSession ? formatMadridInstant(nextUpcomingSession.date, { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : undefined}
@@ -959,6 +994,15 @@ export function ProfessionalSessionsScreen() {
       <View style={styles.body}>
         <View style={styles.main}>
           {renderLoadErrorNotice()}
+        {agenda.sharedError && <Text accessibilityRole="alert" style={{padding:8,color:theme.warning}}>No se pudieron consultar las citas derivadas. Se volverá a intentar automáticamente.</Text>}
+        {!!agenda.collaborators?.length && ['ALL','REFERRAL','COLLABORATION'].includes(originFilter) && statusFilter!=='CANCELLED' &&
+          <View style={{padding:8,flexDirection:'row',alignItems:'center',gap:8}}>
+            <Text style={{color:theme.textSecondary,fontFamily:theme.fontSans}}>Derivadas</Text>
+            <ScrollView horizontal contentContainerStyle={{gap:6}}>
+              {[{id:'',name:'Todos'},...agenda.collaborators,{id:'off',name:'Ocultar'}].map(p=>
+                <Button key={p.id} size="small" variant={agenda.sharedFilter===p.id?'primary':'outline'} onPress={()=>agenda.setSharedFilter(p.id)}>{p.name}</Button>)}
+            </ScrollView>
+          </View>}
           {!agendaLoading && !loadError && directoryRequests.length>0 && <View style={{margin:10,padding:12,borderRadius:10,flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:10,backgroundColor:theme.agendaProvenance.directory.background}}>
             <Ionicons name="compass-outline" size={22} color={theme.agendaProvenance.directory.text}/>
             <View style={{flex:1,minWidth:160}}><Text style={{fontFamily:theme.fontSansSemiBold,color:theme.textPrimary}}>{directoryRequests.length===1?'Solicitud del Directorio HERA':directoryRequests.length+' solicitudes del Directorio HERA'}</Text>
@@ -1042,7 +1086,7 @@ export function ProfessionalSessionsScreen() {
       <ManagedSessionSchedulerModal
         visible={schedulerVisible}
         clients={schedulerClients}
-        initialClientId={editingSession?.clientId ?? null}
+        initialClientId={editingSession?.clientId ?? referralPatient ?? null}
         editingSessionId={editingSession?.id ?? null}
         initialValues={schedulerInitialValues}
         mode={editingSession ? 'edit' : 'create'}

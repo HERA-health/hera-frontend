@@ -14,6 +14,7 @@ import {
 } from '../referrals/ReferralElements';
 import {
   WorkflowButton as Button,
+  WorkflowCaseButton,
   WorkflowHeading,
   WorkflowHint,
   WorkflowMetric,
@@ -81,7 +82,7 @@ export function CollaborationOverview({
   const rowStyle = [workflow.footer, { borderTopWidth: 1, borderColor: theme.borderLight, paddingTop: 9 }];
   const patients = (
     <Card style={wide && { flex: 2 }}>
-      <WorkflowHeading title="Pacientes derivados" />
+      <WorkflowHeading icon="people-outline" title="Pacientes derivados" />
       {detail.stats.cases?.map((c) => (
         <View key={c.referralId} style={rowStyle}>
           <View style={{ flex: 1, minWidth: 150 }}>
@@ -91,47 +92,47 @@ export function CollaborationOverview({
             </WorkflowHint>
           </View>
           <WorkflowHint>
-            {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} · {money(c.generatedCents)} de comisión
+            {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} · {c.generatedCents == null ? 'Por atención '+money(c.recipientCents ?? 0) : money(c.generatedCents)+' de comisión'}
           </WorkflowHint>
-          <Button
-            size="small"
-            variant="outline"
-            onPress={() => navigation.navigate('Referrals', { id: c.referralId })}
-          >
-            Ver detalle
-          </Button>
+            <WorkflowCaseButton onPress={() => navigation.navigate('Referrals', { id: c.referralId })}>Ver detalle</WorkflowCaseButton>
         </View>
       ))}
       {!detail.stats.cases?.length && <WorkflowHint>Aún no hay pacientes incorporados.</WorkflowHint>}
-      <Button size="small" variant="ghost" style={{ marginTop: 'auto' }} onPress={() => onTab('patients')}>
+      <Button size="small" variant="outline" glyph="chevron-forward" iconPosition="right" style={{ marginTop: 'auto' }} onPress={() => onTab('patients')}>
         Ver todos los pacientes
       </Button>
     </Card>
   );
   const sessions = (
     <Card style={wide && { flex: 2 }}>
-      <WorkflowHeading title="Últimas sesiones" />
+      <WorkflowHeading icon="calendar-outline" title="Últimas sesiones" />
       {detail.sessions.slice(0, 5).map((s) => (
         <View key={s.id} style={rowStyle}>
           <View style={{ flex: 1, minWidth: 150 }}>
             <Text>{s.patientName ? <ParticipantName>{s.patientName}</ParticipantName> : 'Referencia · ' + s.referralId.slice(-8)}</Text>
             <WorkflowHint>
-              {dateTime(s.date)} · Sesión {s.sessionNumber}
+              {s.date ? dateTime(s.date) : 'Agenda privada'} · Sesión {s.sessionNumber}
             </WorkflowHint>
           </View>
-          <Text>{money(s.currentPriceCents ?? s.bookedPriceCents)}</Text>
-          <WorkflowHint>{money(s.originAmountCents)} de comisión</WorkflowHint>
+          {!s.totalHidden && s.bookedPriceCents != null && <Text>{money(s.currentPriceCents ?? s.bookedPriceCents)}</Text>}
+          <WorkflowHint>
+            {s.exclusionReason === 'ATTENDANCE_NOT_CONFIRMED' ? 'Asistencia pendiente'
+              : s.exclusionReason === 'SERVICE_BASE_NOT_CONFIRMED' ? 'Base pendiente de confirmar'
+              : s.splitHidden || s.totalHidden || s.originAmountCents == null
+                ? 'Por atención ' + money(s.recipientAmountCents ?? 0)
+                : money(s.originAmountCents) + ' de comisión'}
+          </WorkflowHint>
         </View>
       ))}
       {!detail.sessions.length && <WorkflowHint>Las citas vinculadas aparecerán aquí.</WorkflowHint>}
-      <Button size="small" variant="ghost" style={{ marginTop: 'auto' }} onPress={() => onTab('sessions')}>
+      <Button size="small" variant="outline" glyph="chevron-forward" iconPosition="right" style={{ marginTop: 'auto' }} onPress={() => onTab('sessions')}>
         Ver todas las sesiones
       </Button>
     </Card>
   );
   const conditions = (
     <Card style={wide && { flex: 1 }}>
-      <WorkflowHeading title="Condiciones vigentes" />
+      <WorkflowHeading icon="document-text-outline" title="Condiciones vigentes" />
       {version ? (
         <>
           <Text>
@@ -139,9 +140,9 @@ export function CollaborationOverview({
             {collaboration.role === 'ORIGIN' ? <>Tú derivas a <ParticipantName>{collaboration.recipient.name}</ParticipantName></>
               : <><ParticipantName>{collaboration.origin.name}</ParticipantName> deriva y tú atiendes</>}
           </Text>
-          <WorkflowHint>
-            {agreementShare(version)}
-          </WorkflowHint>
+          <View style={{ backgroundColor: theme.bgMuted, padding: 14, borderRadius: 12 }}>
+            <Text><ParticipantName>{agreementShare(version)}</ParticipantName></Text>
+          </View>
           <Text>{version.settlementMode === 'SESSION' ? 'Liquidación por sesión' : 'Liquidación mensual'}</Text>
         </>
       ) : (
@@ -154,7 +155,7 @@ export function CollaborationOverview({
   );
   const settlement = (
     <Card style={wide && { flex: 1 }}>
-      <WorkflowHeading title="Liquidación del periodo" />
+      <WorkflowHeading icon="wallet-outline" title="Liquidación del periodo" />
       {selectedPeriod ? (
         <>
           <WorkflowSelect
@@ -162,21 +163,12 @@ export function CollaborationOverview({
             value={selected}
             options={detail.periods.map((p) => ({
               value: p.id,
-              label: p.month + (p.groupKey && p.groupKey !== 'MONTHLY' ? ' · Sesión ' + p.groupKey.slice(-6) : ' · Mensual'),
+              label: p.month + (p.groupKey && !p.groupKey.endsWith('MONTHLY') ? ' · Sesión ' + p.groupKey.slice(-6) : ' · Mensual'),
             }))}
             onSelect={setSelected}
           />
-          <Text>
-            {money(selectedPeriod.amountCents)} ·{' '}
-            {
-              {
-                OPEN: 'Abierta',
-                SUBMITTED: 'En revisión',
-                DISPUTED: 'Con discrepancia',
-                CLOSED: 'Liquidada',
-              }[selectedPeriod.status]
-            }
-          </Text>
+          <Text title>{money(selectedPeriod.amountCents)}</Text>
+          <WorkflowHint>{{ OPEN: 'Abierta', SUBMITTED: 'En revisión', DISPUTED: 'Con discrepancia', CLOSED: 'Liquidada' }[selectedPeriod.status]}</WorkflowHint>
           <Button
             size="small"
             onPress={() =>
@@ -212,7 +204,7 @@ export function CollaborationOverview({
           icon="wallet-outline"
         />
         <WorkflowMetric
-          label="Comisión pendiente de liquidar"
+          label="Comisión fuera de periodos cerrados"
           value={money((totals?.generatedCents ?? 0) - (totals?.settledCents ?? 0))}
           icon="time-outline"
         />

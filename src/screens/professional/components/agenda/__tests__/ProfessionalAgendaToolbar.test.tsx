@@ -18,10 +18,10 @@ const connectedCalendar: GoogleCalendarStatus = {
   lastSyncedAt: null, errorCode: null, reconciling: false,
 };
 
-function renderCalendarStatus(googleCalendarStatus: GoogleCalendarStatus | null, onGoogleCalendar = jest.fn()) {
+function renderCalendarStatus(googleCalendarStatus: GoogleCalendarStatus | null, onGoogleCalendar = jest.fn(),sharedCount=0) {
   return render(<ProfessionalAgendaToolbar
     viewMode="week" selectedDate={weekDays[0]} weekDays={weekDays}
-    originFilter="ALL" statusFilter="ACTIVE" visibleCount={0} pendingCount={0} summaryAvailable
+    originFilter="ALL" statusFilter="ACTIVE" visibleCount={0} sharedCount={sharedCount} pendingCount={0} summaryAvailable
     isMobile={false} googleCalendarStatus={googleCalendarStatus} onGoogleCalendar={onGoogleCalendar}
     onChangeView={jest.fn()} onChangeOrigin={jest.fn()} onChangeStatus={jest.fn()}
     onResetFilters={jest.fn()} onNavigateDate={jest.fn()} onGoToToday={jest.fn()}
@@ -30,6 +30,11 @@ function renderCalendarStatus(googleCalendarStatus: GoogleCalendarStatus | null,
 }
 
 describe('ProfessionalAgendaToolbar', () => {
+  it('distinguishes a shared appointment when the professional has no own sessions',()=>{
+    const screen=renderCalendarStatus(null,jest.fn(),1);
+    expect(screen.getByText('1 cita compartida')).toBeTruthy();
+    expect(screen.queryByText('0 citas')).toBeNull();
+  });
   it('keeps all four views discoverable on compact/mobile layouts', () => {
     const onChangeView = jest.fn();
     const onNetworkActivity = jest.fn();

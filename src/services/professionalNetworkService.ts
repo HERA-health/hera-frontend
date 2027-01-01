@@ -12,9 +12,10 @@ export type NetworkStatus =
   | 'DECLINED'
   | 'EXPIRED'
   | 'CANCELLED';
-export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'DECLINE' | 'CANCEL' | 'RESEND';
+export type NetworkAction = 'START' | 'CHECK_PROFILE' | 'DECLINE' | 'CANCEL' | 'RESEND' | 'REMOVE_MEMBER';
 interface NetworkTerms { shareBps: number; fixedFeeCents?: number | null; outgoing: boolean; validUntil: string | null; renewalMonths: number | null; reciprocal: boolean }
 export interface NetworkPaymentsSummary {
+  closedBaseCents?:number; generatedCents?:number; outstandingCents?:number; unbilledBaseCents?:number;
   balanceCents: number;
   pendingDeclaredCents: number;
   confirmedReceivedCents: number;
@@ -24,6 +25,9 @@ export interface NetworkPaymentsSummary {
 }
 
 export interface NetworkEntry {
+  canRemove?:boolean;
+  removalBlockers?:{cases:boolean;appointments:boolean;proposals:boolean;payments:boolean};
+  invitationUrl?: string;
   ownProfileComplete?: boolean;
   outgoingTerms?: NetworkTerms | null;
   incomingTerms?: NetworkTerms | null;
@@ -62,10 +66,11 @@ export interface NetworkEntry {
   pausedAgreement?: boolean;
   pendingAgreement?: boolean;
   agreements?: Array<{
+    originSetupPending?:boolean;
     id: string;
     revision: number;
     resumeRequest: 'SELF' | 'PARTNER' | null;
-    payments?: NetworkPaymentsSummary;
+    payments?: NetworkPaymentsSummary; reversePayments?: NetworkPaymentsSummary;
     terminatedAt: string | null;
     suspendedAt: string | null;
     effectiveVersion: number | null;
@@ -99,6 +104,12 @@ export interface InvitationContact {
   specialty: string;
 }
 export interface AgreementDraft {
+  collector?: 'ORIGIN'|'RECIPIENT';
+  issuer?: 'ORIGIN'|'RECIPIENT';
+  patientRate?: string;
+  showTotal?: boolean;
+  showSplit?: boolean;
+  showPeers?: boolean;
   share: string;
   fixedFee?: string;
   model?: 'PERCENT' | 'FIXED';

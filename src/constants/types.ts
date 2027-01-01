@@ -143,8 +143,8 @@ export type RootStackParamList = {
   EmailSentVerification: { email: string; userType: 'CLIENT' | 'PROFESSIONAL' };
   EmailVerification: { token: string };
   ClinicalConsent: { requestId: string; token: string };
-  Referrals: { choosePatient?:boolean; id?: string; clientId?: string; token?: string; agreementVersionId?: string } | undefined;
-  Collaborations: { id?: string; tab?: 'sessions' | 'periods'; periodId?: string } | undefined;
+  Referrals: { filterClientId?:string; choosePatient?:boolean; id?: string; clientId?: string; token?: string; agreementVersionId?: string } | undefined;
+  Collaborations: { id?: string; tab?: 'sessions' | 'periods' | 'patients' | 'summary'; versionId?:string; periodId?: string } | undefined;
   HeraCommissions: { accountId?: string; admin?: boolean; specialistId?: string; clientId?: string } | undefined;
   ClinicConsent: { requestId: string; token: string };
   PublicReview: { token: string };
@@ -211,6 +211,8 @@ export type RootStackParamList = {
     focusId?: string;
   } | undefined;
   ProfessionalSessions: {
+    referralClientId?: string;
+    replacementSlot?:{id:string;date?:string;duration?:number;type?:'VIDEO_CALL'|'PHONE_CALL'|'IN_PERSON'};
     openAgendaSettings?: boolean;
     openCreateSession?: boolean;
     focusSessionId?: string;
@@ -387,6 +389,7 @@ export interface ProfessionalStats {
  * Session from professional's perspective
  */
 export interface ProfessionalSession {
+  paymentManagedByOrigin?: boolean;
   provenance?: 'DIRECTORY' | 'OWN' | 'REFERRAL' | 'COLLABORATION' | 'UNDETERMINED';
   relationshipContext?: Array<'REFERRAL' | 'COLLABORATION'>;
   paymentBooking?: { id: string; status: string; totalCents: number; paidAt: string | null; acceptanceDeadline: string | null } | null;

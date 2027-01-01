@@ -24,7 +24,7 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('../../booking/BookingScreen', () => ({ BookingScreen: () => null }));
 jest.mock('../ReferralComposer', () => ({ ReferralComposer: () => null }));
 const detail: service.ReferralDetail = {
-  id: 'referral-1', revision: 2, purpose: 'COMPLEMENTARY', channel: 'DIRECTORY', status: 'PENDING_PATIENT', role: 'PATIENT', origin: { id: 'a', name: 'Profesional A' }, recipientId: null,
+  id: 'referral-1', revision: 2, purpose: 'COMPLEMENTARY', channel: null, status: 'PENDING_PATIENT', role: 'PATIENT', origin: { id: 'a', name: 'Profesional A' }, recipientId: null,
   client: { id: 'patient-1', name: 'Paciente fixture' }, content: { reason: 'PREFERENCE', explanation: 'Una alternativa para ti', summary: 'Resumen exacto', needs: '', transition: '' }, documents: [],
   candidates: [{ id: 'b', publicSlug: 'profesional-b', professionalType: null, specialization: 'Psicología', pricePerSession: 80, priceCents: 8000, languagesSpoken: ['Español'], verificationStatus: 'VERIFIED', referralCapabilities: [], referralExclusions: [], user: { name: 'Profesional B' } }],
   authorizedAt: null, withdrawnAt: null, acceptedAt: null, expiresAt: '2026-09-15T12:00:00Z', careContextId: null, agreementVersionId: null, previousId: null,
@@ -121,32 +121,27 @@ describe('decisión de paciente en derivación', () => {
     fireEvent.press(send);
     await waitFor(()=>expect(service.decideReferral).toHaveBeenCalledWith('referral-1',expect.objectContaining({action:'SEND',patientInformed:true,authorizationOnFile:true}),{}));
   });
-  it.each([true, false])('respeta la versión del acuerdo en el borrador del Directorio sin atribuir autorización previa (informar del porcentaje %s)', async requiresShareDisclosure => {
+  it.each([true, false])('bloquea el borrador del Directorio (informar del porcentaje %s)', async requiresShareDisclosure => {
     jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', status:'DRAFT', channel:'DIRECTORY', agreementVersionId:'version',
       economicInterest:{requiresShareDisclosure, originShareBps:4000, billingProfessional:'RECIPIENT'}});
     const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
-    const send = await view.findByRole('button', {name:'Enviar al paciente'});
+    expect(await view.findByText('Derivación del Directorio')).toBeTruthy();
     expect(view.queryByText('Enviar al colaborador')).toBeNull();
-    const confirmation = view.getByRole('checkbox', {name:/He informado al paciente.*precio total de la sesión/});
-    if (requiresShareDisclosure) expect(confirmation).toHaveTextContent(/mi porcentaje según el acuerdo vigente/);
-    else expect(confirmation).not.toHaveTextContent(/porcentaje|reparto|comisión/);
-    fireEvent.press(confirmation);
-    fireEvent.press(send);
-    await waitFor(() => expect(service.decideReferral).toHaveBeenCalledWith(detail.id, expect.objectContaining({action:'SEND', patientInformed:true}), {}));
-    expect(jest.mocked(service.decideReferral).mock.calls[0][1].authorizationOnFile).toBeUndefined();
+    expect(view.queryByText('Enviar al paciente')).toBeNull();
+    expect(service.decideReferral).not.toHaveBeenCalled();
   });
 
   it('muestra la autorización ya dada y el reparto de la colaboración sin pedir otra aceptación al paciente', async () => {
-    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', status:'PENDING_RECIPIENT',
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', channel:'OWN', status:'PENDING_RECIPIENT',
       authorizedAt:'2026-09-10T12:00:00Z', recipientId:'b', collaborationId:'agreement',
       agreement:{validFrom:'2026-08-01',validUntil:null,renewalMonths:null,reciprocal:false,settlementMode:'MONTHLY'},
       economicInterest:{originShareBps:4000,number:1,accrualPolicy:'ATTENDANCE_V2',billingProfessional:'RECIPIENT'},
     });
     const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
-    expect(await view.findByText(/El paciente autorizó el envío/)).toBeTruthy();
+    expect(await view.findByText(/Cartera propia · Envío directo/)).toBeTruthy();
     expect(view.getByText('Para el origen')).toBeTruthy();
-    expect(view.getByText(/Acuerdo en un sentido/)).toBeTruthy();
-    expect(view.getAllByText(/comisión de HERA/)).toHaveLength(1);
+    expect(view.getByText(/Reparto en un sentido/)).toBeTruthy();
+    expect(view.queryByText(/comisión de HERA/)).toBeNull();
     expect(view.queryByText(/El paciente debe aceptar/)).toBeNull();
     expect(view.queryByText('Por derivación')).toBeNull();
   });
@@ -159,8 +154,25 @@ describe('decisión de paciente en derivación', () => {
     expect(view.queryByRole('menuitem', {name:'Cerrar mi relación asistencial'})).toBeNull();
   });
 
+  it('bloquea la cita y el cierre durante una sustitución con devolución pendiente', async () => {
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'RECIPIENT', status:'ACCEPTED', channel:'OWN',
+      bookingBlocked:true, replacementPending:true});
+    const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+    expect(await view.findByText(/El cambio de profesional está pendiente/)).toBeTruthy();
+    expect(view.queryByText('Programar primera cita')).toBeNull();
+    expect(view.queryByText('Finalizar caso')).toBeNull();
+  });
+
+it('identifica como pausada una derivación aceptada que conserva sus citas', async () => {
+  jest.mocked(service.getReferral).mockResolvedValue({...detail, role:'ORIGIN', status:'ACCEPTED', channel:'OWN',
+    bookingBlocked:true, pauseDecision:'KEEP'});
+  const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
+  expect(await view.findByText('En pausa')).toBeTruthy();
+  expect(view.queryByText('Programar primera cita')).toBeNull();
+});
+
   it('ofrece alternativas tras un rechazo sin compartir el caso automáticamente', async () => {
-    jest.mocked(service.getReferral).mockResolvedValue({...detail, status:'REJECTED'});
+    jest.mocked(service.getReferral).mockResolvedValue({...detail, channel:'DIRECTORY', status:'REJECTED'});
     const view = render(<ReferralDetailView id={detail.id} access={{}} onBack={jest.fn()} />);
     expect(await view.findByRole('button',{name:'Explorar el Directorio'})).toBeTruthy();
     expect(view.queryByRole('button',{name:'Aceptar propuesta'})).toBeNull();

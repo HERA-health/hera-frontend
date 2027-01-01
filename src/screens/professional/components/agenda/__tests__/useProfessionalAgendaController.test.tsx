@@ -3,6 +3,8 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useIsFocused } from '@react-navigation/native';
 import * as professionalService from '../../../../../services/professionalService';
+import {sharedAgenda} from '../../../../../services/collaborationService';
+jest.mock('../../../../../services/collaborationService',()=>({sharedAgenda:jest.fn()}));
 import { getGoogleCalendarStatus, getExternalCalendarEvents, type GoogleCalendarStatus } from '../../../../../services/googleCalendarService';
 import { useProfessionalAgendaController } from '../useProfessionalAgendaController';
 
@@ -93,6 +95,7 @@ describe('useProfessionalAgendaController', () => {
     jest.clearAllMocks();
     jest.mocked(useIsFocused).mockReturnValue(true);
     jest.mocked(getGoogleCalendarStatus).mockResolvedValue(connectedCalendar);
+    jest.mocked(sharedAgenda).mockResolvedValue({items:[],professionals:[],hasMore:false});
     now = new Date('2026-08-06T08:00:00.000Z').getTime();
     jest.spyOn(Date, 'now').mockImplementation(() => now);
     jest.mocked(AsyncStorage.getItem).mockResolvedValue(null);
@@ -104,6 +107,26 @@ describe('useProfessionalAgendaController', () => {
   });
 
   const importEnabled = { available: true, enabled: true, permissionRequired: false, revision: 1, disclosureVersion: '2026-11-02', calendars: [{ id: 'calendar', name: 'Personal' }], lastSyncedAt: null, errorCode: null };
+  it('filters read-only referrals by professional and clears them after withdrawal on refocus',async()=>{
+    getProfessionalAgendaMock.mockResolvedValue({...createAgendaResponse('session'),items:[]});
+    const professionals=[{id:'one',name:'Ana'},{id:'two',name:'Belén'}];
+    const page=(i:number)=>({items:[{id:String(i),recipientId:professionals[i].id,referralId:String(i),date:'2026-08-06T10:00:00.000Z',
+      duration:45,status:'CONFIRMED',patientName:'Paciente'}],professionals,hasMore:i===0});
+    jest.mocked(sharedAgenda).mockResolvedValueOnce(page(0)).mockResolvedValueOnce(page(1));
+    const {result,rerender,unmount}=renderHook(()=>useProfessionalAgendaController('user-1'));
+    await waitFor(()=>expect(result.current.externalEvents).toHaveLength(2));
+    expect(result.current.rawSessionCount).toBe(0);
+    act(()=>result.current.setSharedFilter('two'));
+    expect(result.current.externalEvents).toEqual([expect.objectContaining({kind:'REFERRAL',busy:false,title:'Paciente · Belén'})]);
+    jest.mocked(useIsFocused).mockReturnValue(false);
+    rerender({});
+    expect(result.current.externalEvents).toEqual([]);
+    jest.mocked(useIsFocused).mockReturnValue(true);
+    rerender({});
+    await waitFor(()=>expect(result.current.collaborators).toEqual([]));
+    expect(result.current.externalEvents).toEqual([]);
+    unmount();
+  });
   it('keeps external blocks visible across session filters without counting them as sessions', async () => {
     getProfessionalAgendaMock.mockResolvedValue({ ...createAgendaResponse('session'), items: [] });
     jest.mocked(getGoogleCalendarStatus).mockResolvedValue({ ...connectedCalendar, import: importEnabled });
@@ -430,6 +453,40 @@ describe('useProfessionalAgendaController', () => {
     unmount();
   });
 
+
+  it('reveals a newly booked Madrid date and time even with restrictive saved filters', async () => {
+    const date = '2028-07-15T22:30:00.000Z';
+    jest.mocked(AsyncStorage.getItem).mockResolvedValue(JSON.stringify({ view: 'month', origin: 'DIRECTORY', status: 'CANCELLED' }));
+    getProfessionalAgendaMock.mockResolvedValueOnce({ ...createAgendaResponse('empty'), items: [] })
+      .mockResolvedValueOnce(createAgendaResponse('booked', date));
+    const { result } = renderHook(() => useProfessionalAgendaController('user-1'));
+    await waitFor(() => expect(result.current.dataReady).toBe(true));
+    expect(result.current.statusFilter).toBe('CANCELLED');
+    await act(async () => result.current.focusCreatedSession(new Date(date)));
+    await waitFor(() => expect(result.current.sessionsForDate[0]?.id).toBe('booked'));
+    expect(getProfessionalAgendaMock).toHaveBeenLastCalledWith({ view: 'calendar', from: '2028-07-16', to: '2028-07-16' });
+    expect(result.current.scrollTarget?.toISOString()).toBe(date);
+    expect(result.current.viewMode).toBe('day');
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('reloads a second booking on the same day and ignores late responses from the previous account', async () => {
+    getProfessionalAgendaMock.mockResolvedValueOnce({ ...createAgendaResponse('empty'), items: [] });
+    const { result, rerender } = renderHook((id: string) => useProfessionalAgendaController(id, 'day'), { initialProps: 'first' });
+    await waitFor(() => expect(result.current.dataReady).toBe(true));
+    const date = result.current.selectedDate;
+    const focus = result.current.focusCreatedSession;
+    getProfessionalAgendaMock.mockResolvedValueOnce(createAgendaResponse('new', date.toISOString()));
+    await act(async () => focus(date));
+    await waitFor(() => expect(result.current.sessionsForDate[0]?.id).toBe('new'));
+    expect(getProfessionalAgendaMock).toHaveBeenCalledTimes(2);
+    getProfessionalAgendaMock.mockResolvedValueOnce({ ...createAgendaResponse('empty'), items: [] });
+    rerender('second');
+    await waitFor(() => expect(result.current.dataReady).toBe(true));
+    await act(async () => focus(new Date('2029-01-01T10:00:00Z')));
+    expect(result.current.scrollTarget).toBeNull();
+    expect(getProfessionalAgendaMock).toHaveBeenCalledTimes(3);
+  });
 
   it('carries an explicit scroll target into Day and clears it on Today', async () => {
     const future = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();

@@ -5,7 +5,10 @@ import { RESOURCES_VISIBLE } from '../config/resources';
 import { subscribeLegalUpdate } from '../services/legalEvents';
 import { hasPendingClinicalPinReset, subscribeClinicalPinReset } from '../services/clinicalPinResetIntent';
 import { getCalendarIntent } from '../services/googleCalendarIntent';
-import { getPendingReferralIntent, getPendingCollaborationIntent, getPendingContinuityIntent } from '../services/pendingReferralIntent';
+import {
+  getPendingReferralIntent, getPendingCollaborationIntent, getPendingContinuityIntent,
+  getPendingClinicIntent, rememberClinicIntent,
+} from '../services/pendingReferralIntent';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import {
@@ -14,6 +17,7 @@ import {
 } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../constants/types';
 import { useAuth } from '../contexts/AuthContext';
+import { useWorkspacePrivacy } from '../hooks/useWorkspacePrivacy';
 import LoadingScreen from '../screens/LoadingScreen';
 import { LandingPage } from '../screens/landing/LandingPage';
 import { LegalDocumentScreen } from '../screens/legal/LegalDocumentScreen';
@@ -342,13 +346,27 @@ const DeferredProfessionalHomeRoute = createDeferredLayoutRoute<'ProfessionalHom
   () => Platform.OS === 'web' ? import('../screens/professional/ProfessionalHomeScreen') : require('../screens/professional/ProfessionalHomeScreen'),
   { displayName: 'ProfessionalHomeRoute', exportName: 'ProfessionalHomeScreen' }
 );
+// A signed-out deep link only opens login. Membership is checked by the private workspace.
+const ClinicLoginRoute: React.FC<StackRouteProps<'ProfessionalClinicWorkspace'>> = ({ route, navigation }) => {
+  useEffect(() => {
+    let active = true;
+    void rememberClinicIntent(route.params).then(() => {
+      if (active) navigation.replace('Login', { userType: 'PROFESSIONAL' });
+    });
+    return () => { active = false; };
+  }, [navigation, route.params]);
+  return <LoadingScreen />;
+};
+
 const ProfessionalHomeRoute: React.FC<StackRouteProps<'ProfessionalHome'>> = (props) => {
   useEffect(() => { let active = true; void (async () => {
     const referralId = await getPendingReferralIntent();
-    const collaborationId = await getPendingCollaborationIntent();
+    const collaboration = await getPendingCollaborationIntent();
+    const clinic = await getPendingClinicIntent();
     if (!active) return;
     if (referralId) props.navigation.navigate('Referrals', { id: referralId });
-    else if (collaborationId) props.navigation.navigate('Collaborations', { id: collaborationId });
+    else if (collaboration) props.navigation.navigate('Collaborations', collaboration);
+    else if (clinic) props.navigation.navigate('ProfessionalClinicWorkspace', clinic);
   })(); return () => { active = false; }; }, [props.navigation]);
   return <DeferredProfessionalHomeRoute {...props} />;
 };
@@ -499,9 +517,9 @@ const ClientHomeRoute: React.FC<StackRouteProps<'Home'>> = (props) => {
       const referralId = await getPendingReferralIntent();
       if (!active) return;
       if (referralId) { props.navigation.navigate('Referrals', { id: referralId }); return; }
-      const collaborationId = await getPendingCollaborationIntent();
+      const collaboration = await getPendingCollaborationIntent();
       if (!active) return;
-      if (collaborationId) { props.navigation.navigate('Collaborations', { id: collaborationId }); return; }
+      if (collaboration) { props.navigation.navigate('Collaborations', collaboration); return; }
       const intent = await consumePendingBookingIntent();
       if (!active || !intent) {
         return;
@@ -639,6 +657,7 @@ export function RootNavigator() {
     verificationSubmitted,
   } = useAuth();
   const [legalStatus, setLegalStatus] = useState<LegalAcceptanceStatus | null>(null);
+  const privacy = useWorkspacePrivacy(isAuthenticated ? user?.type : undefined);
   const legalRequestGeneration = useRef(0);
   const [legalLoading, setLegalLoading] = useState(false);
   const [legalStatusError, setLegalStatusError] = useState(false);
@@ -719,8 +738,13 @@ export function RootNavigator() {
     }
   }, [isAuthenticated, user?.type]);
 
-  if (!isInitialized) {
+  if (!isInitialized || privacy.state === 'pending') {
     return <LoadingScreen />;
+  }
+
+  if (privacy.state === 'failed') {
+    return <LegalStatusUnavailableScreen loading={false} onRetry={privacy.retry}
+      message="No se ha podido proteger la vista de aplicaciones recientes. Vuelve a intentarlo o actualiza HERA." />;
   }
 
   // Keep the navigator mounted and change group keys to discard the previous flow.
@@ -753,6 +777,7 @@ export function RootNavigator() {
           />
           <Stack.Screen name="Welcome" component={WelcomeRoute} />
           <Stack.Screen name="Login" component={LoginRoute} />
+          <Stack.Screen name="ProfessionalClinicWorkspace" component={ClinicLoginRoute} />
           <Stack.Screen name="Register" component={RegisterRoute} />
           <Stack.Screen
             name="EmailSentVerification"

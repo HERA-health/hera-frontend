@@ -74,7 +74,7 @@ function Documents({ collaboration: c, version: v, busy, run, allowUpload }: Pro
         <Text style={{color:theme.textPrimary, fontFamily:theme.fontSansBold}}>{doc.fileName}</Text>
         <WorkflowHint><ParticipantName>{doc.uploadedBy === (c.role === 'ORIGIN' ? c.origin.id : c.recipient.id) ? 'Tú' : partner}</ParticipantName> · {dateTime(doc.readyAt)} · {Math.ceil(doc.sizeBytes/1024)} KB</WorkflowHint>
       </View>
-      <Button size="small" variant="ghost" disabled={disabled} accessibilityLabel={'Descargar ' + doc.fileName} onPress={() => download(doc)}>Descargar</Button>
+      <Button size="small" variant="outline" glyph="download-outline" disabled={disabled} accessibilityLabel={'Descargar ' + doc.fileName} onPress={() => download(doc)}>Descargar</Button>
     </View>)}
     {allowUpload && selected && <View style={{gap:8}}>
       <Text style={{color:theme.textPrimary,fontFamily:theme.fontSansBold}}>{selected.name}</Text>
@@ -115,9 +115,12 @@ export function VersionDetails(props: Props) {
       {both ? <ParticipantName>{who + ' ' + role}</ParticipantName> : <><ParticipantName>{who}</ParticipantName> {role}</>}
     </Text>
   </View>;
-  const originExample = fixed == null ? Math.round(6000 * share / 10000) : Math.max(0,6000-fixed);
+  const originExample = fixed != null ? Math.max(0,6000-fixed) : share!=null ? Math.round(6000 * share / 10000) : null;
   const byAttendance = v.accrualPolicy === 'ATTENDANCE_V2';
   const rows = [
+    ['Cobro al paciente', v.collector === 'ORIGIN' ? 'Quien deriva' : 'Quien atiende'],
+    ['Emisión de la factura', v.issuer === 'ORIGIN' ? 'Quien deriva' : 'Quien atiende'],
+    ...(v.patientRateCents ? [['Tarifa de la colaboración',fixedAmount(v.patientRateCents)]] : []),
     ['Cálculo', byAttendance ? 'Por sesión atendida' : 'Sobre la base cobrada'],
     ['Liquidación', v.settlementMode === 'SESSION' ? 'Por sesión' : 'Mensual'],
     ['Modalidades', v.sessionTypes.map(type => modes[type]).join(', ').replace(/, ([^,]+)$/, ' y $1').replace(/^./, c => c.toUpperCase())],
@@ -125,7 +128,7 @@ export function VersionDetails(props: Props) {
       : 'Desde ' + date(v.validFrom) + (v.renewalMonths ? ' · Renovación cada ' + v.renewalMonths + ' meses' : ' · Sin fecha de fin')],
   ];
   return <>
-    <View style={{gap:12}}>
+    {share==null || (v.showSplit === false && c.role !== 'ORIGIN') ? <WorkflowHint>Consulta tu remuneración en el detalle de cada sesión.</WorkflowHint> : <View style={{gap:12}}>
       <View style={s.split}>
         {amount(both ? 'Quien' : refer ? 'Tú' : partner, !both && refer ? 'derivas' : 'deriva', fixed == null ? percent(share) : 'Resto disponible')}
         {amount(both ? 'Quien' : refer ? partner : 'Tú', !both && !refer ? 'atiendes' : 'atiende', fixed == null ? percent(10000-share) : 'Hasta ' + fixedAmount(fixed), true)}
@@ -133,15 +136,15 @@ export function VersionDetails(props: Props) {
       {fixed == null ? <View accessible={false} style={[s.bar,{backgroundColor:theme.secondaryLight}]}>
         <View style={{width: `${share/100}%`,backgroundColor:theme.textPrimary}}/>
       </View> : <WorkflowHint>{fixedLimit}</WorkflowHint>}
-      {both && <WorkflowHint>Ambos podéis derivar. El reparto por función es el mismo y cada sentido se liquida por separado.</WorkflowHint>}
-      <Button variant="ghost" size="small" style={{paddingHorizontal:0}} accessibilityState={{expanded:example}} onPress={() => showExample(!example)}>
+      {both && <WorkflowHint>Ambos podéis derivar. Cada sentido tiene sus propios permisos, cobros y liquidaciones. Si hay condiciones privadas, configura tu sentido antes de derivar.</WorkflowHint>}
+      <Button variant="secondary" size="small" glyph={example ? "chevron-up" : "calculator-outline"} accessibilityState={{expanded:example}} onPress={() => showExample(!example)}>
         {example ? 'Ocultar cálculo' : 'Cómo se calcula el reparto'}
       </Button>
-      {example && <View style={{gap:6,padding:14,borderRadius:12,backgroundColor:theme.bgMuted}}>
-        <WorkflowHint>{byAttendance ? 'Se toma el importe de la sesión atendida tras descuentos y antes de impuestos.' : 'Se tiene en cuenta solo la base cobrada de las sesiones elegibles.'} En sesiones del Directorio, si procede, se descuenta primero la comisión de HERA.</WorkflowHint>
+      {example && originExample!=null && <View style={{gap:6,padding:14,borderRadius:12,backgroundColor:theme.bgMuted}}>
+        <WorkflowHint>{byAttendance ? 'Se toma el importe de la sesión atendida tras descuentos y antes de impuestos.' : 'Se tiene en cuenta solo la base cobrada de las sesiones elegibles.'}</WorkflowHint>
         <Text style={{fontFamily:theme.fontSansBold,fontSize:15,color:theme.textPrimary}}>De 60 € disponibles, {fixedAmount(originExample)} corresponden a quien deriva y {fixedAmount(6000-originExample)} a quien atiende.</Text>
       </View>}
-    </View>
+    </View>}
     <View style={[s.section,{borderColor:theme.borderLight}]}>
       {rows.map(([key,value]) => <View key={key} style={s.row}>
         <Text style={{color:theme.textSecondary,fontFamily:theme.fontSans,fontSize:15,flexBasis:98,flexGrow:1}}>{key}</Text>

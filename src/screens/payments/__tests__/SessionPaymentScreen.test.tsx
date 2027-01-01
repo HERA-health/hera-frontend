@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import {
   act,
   fireEvent,
@@ -9,11 +10,14 @@ import {
 import * as payments from "../../../services/sessionPaymentService";
 import { SessionPaymentScreen } from "../SessionPaymentScreen";
 const mockNavigate = jest.fn();
-let mockUser: { type: "professional" | "client" } | null = null;
+let mockFocused = false;
+let mockBookingId = "test-booking";
+let mockUser: { id?: string; type: "professional" | "client" } | null = null;
 
 jest.mock("@expo/vector-icons", () => ({ Feather: () => null }));
 jest.mock("@react-navigation/native", () => ({
-  useRoute: () => ({ params: { bookingId: "test-booking" } }),
+  useRoute: () => ({ params: { bookingId: mockBookingId } }),
+  useIsFocused: () => mockFocused,
   useNavigation: () => ({ canGoBack: () => false, navigate: mockNavigate }),
 }));
 jest.mock("../../../contexts/ThemeContext", () => ({
@@ -24,9 +28,6 @@ jest.mock("../../../contexts/AuthContext", () => ({
 }));
 jest.mock("../../../components/common/alert", () => ({
   useAppAlert: () => ({ confirm: jest.fn() }),
-}));
-jest.mock("../../../components/payments/usePaymentPolling", () => ({
-  usePaymentPolling: jest.fn(),
 }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("../../../services/sessionPaymentService", () => ({
@@ -68,9 +69,111 @@ const payment: payments.SessionPayment = {
 };
 beforeEach(() => {
   mockUser = null;
-  jest.clearAllMocks();
+  mockFocused = false;
+  mockBookingId = "test-booking";
   jest.clearAllMocks();
   jest.mocked(payments.getPayment).mockResolvedValue(payment);
+});
+
+describe("payment access on focus", () => {
+  const previousState = AppState.currentState;
+  beforeEach(() => {
+    mockFocused = true;
+    AppState.currentState = "active";
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    AppState.currentState = previousState;
+  });
+
+  test("the invoice issuer only reads on entry, return and manual refresh", async () => {
+    mockUser = { type: "professional" };
+    const get = jest.mocked(payments.getPayment);
+    get.mockImplementation(async (_id, _guest, reconcile) => {
+      if (reconcile) throw new Error("Esta operación no está disponible.");
+      return {
+        ...payment,
+        canManagePayment: false,
+        canCancel: false,
+        documents: [{ id: "doc", invoiceNumber: "F-7", documentPurpose: "ADVANCE", totalCents: 5000 }],
+      };
+    });
+    const view = render(<SessionPaymentScreen />);
+    await screen.findByText(/F-7/);
+    expect(get.mock.calls).toEqual([["test-booking", false, false]]);
+    mockFocused = false;
+    view.rerender(<SessionPaymentScreen />);
+    mockFocused = true;
+    view.rerender(<SessionPaymentScreen />);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    fireEvent.press(screen.getByText("Comprobar estado"));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(get.mock.calls.every(([, , reconcile]) => !reconcile)).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Coste Stripe/)).toBeNull();
+  });
+
+  test.each(["professional", "client", null] as const)(
+    "keeps reconciliation available to the collector, patient or guest (%s)",
+    async (type) => {
+      mockUser = type ? { type } : null;
+      const get = jest.mocked(payments.getPayment);
+      get.mockResolvedValue({ ...payment, canManagePayment: type === "professional" });
+      render(<SessionPaymentScreen />);
+      await waitFor(() => expect(get).toHaveBeenCalledWith("test-booking", !type, true));
+      expect(get).toHaveBeenCalledTimes(2);
+      await screen.findByText("Cita confirmada");
+      if (type === "professional") {
+        expect(screen.getByText(/Coste Stripe/)).toBeTruthy();
+        expect(screen.getByText(/No hay documentos disponibles para tu perfil/)).toBeTruthy();
+        expect(screen.queryByText(/Te enviaremos la factura/)).toBeNull();
+      } else {
+        expect(screen.getByText(/Te enviaremos la factura/)).toBeTruthy();
+      }
+      get.mockClear();
+      fireEvent.press(screen.getByText("Comprobar estado"));
+      await waitFor(() => expect(get).toHaveBeenCalledWith("test-booking", !type, true));
+    },
+  );
+
+  test("background recovery keeps a read-only issuer out of bank actions", async () => {
+    mockUser = { type: "professional" };
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+      listeners.add(listener);
+      return { remove: () => { listeners.delete(listener); } };
+    });
+    const get = jest.mocked(payments.getPayment);
+    get.mockResolvedValue({
+      ...payment,
+      canManagePayment: false,
+      issueCode: "REFUND_RECONCILIATION_REQUIRED",
+      dispute: { status: "needs_response", deadline: null },
+    });
+    render(<SessionPaymentScreen />);
+    await screen.findByText("Cita confirmada");
+    await act(async () => { listeners.forEach(listener => listener("background")); });
+    await act(async () => { listeners.forEach(listener => listener("active")); });
+    expect(get.mock.calls.map(([, , reconcile]) => reconcile)).toEqual([false, false]);
+    expect(screen.queryByText("Gestionar disputa en Stripe")).toBeNull();
+    expect(screen.queryByText("Reintentar operaciones pendientes")).toBeNull();
+    expect(screen.getByText("Quien gestiona el cobro debe revisar esta operación.")).toBeTruthy();
+  });
+
+  test.each(["booking", "account"])("does not reuse collection permission after changing %s", async (change) => {
+    mockUser = { id: "collector", type: "professional" };
+    const get = jest.mocked(payments.getPayment);
+    get.mockResolvedValue({ ...payment, canManagePayment: true });
+    const view = render(<SessionPaymentScreen />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith("test-booking", false, true));
+    get.mockClear();
+    if (change === "booking") mockBookingId = "other-booking";
+    else mockUser = { id: "issuer", type: "professional" };
+    get.mockResolvedValue({ ...payment, id: mockBookingId, canManagePayment: false });
+    view.rerender(<SessionPaymentScreen />);
+    await screen.findByText("Cita confirmada");
+    expect(get.mock.calls).toEqual([[mockBookingId, false, false]]);
+  });
 });
 
 test.each([

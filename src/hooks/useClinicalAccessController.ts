@@ -8,12 +8,15 @@ const HEARTBEAT_INTERVAL_MS = 10 * 60 * 1000;
 const VISIBILITY_REFRESH_THRESHOLD_MS = 30 * 1000;
 
 interface UseClinicalAccessControllerOptions {
+  requireActivity?: boolean;
   onAccessLost?: (message: string) => void;
 }
 
 export function useClinicalAccessController({
-  onAccessLost,
+  onAccessLost, requireActivity = false,
 }: UseClinicalAccessControllerOptions = {}) {
+  const activity = useRef(false);
+  const markActivity = useCallback(()=>{ activity.current=true; },[]);
   const [accessStatus, setAccessStatus] = useState<clinicalService.ClinicalAccessStatus | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -26,7 +29,10 @@ export function useClinicalAccessController({
   const hiddenAtRef = useRef<number | null>(null);
 
   const syncToken = useCallback((nextToken: string | null) => {
-    if (tokenRef.current !== nextToken) cancelClinicalDownloads(tokenRef.current);
+    if (tokenRef.current !== nextToken) {
+      activity.current=false;
+      cancelClinicalDownloads(tokenRef.current);
+    }
     tokenRef.current = nextToken;
     setToken(nextToken);
   }, []);
@@ -263,6 +269,8 @@ export function useClinicalAccessController({
         return;
       }
 
+      if (requireActivity && !activity.current) return;
+      activity.current=false;
       void sendHeartbeat('ACTIVE', true);
     }, HEARTBEAT_INTERVAL_MS);
 
@@ -272,7 +280,7 @@ export function useClinicalAccessController({
         intervalRef.current = null;
       }
     };
-  }, [sendHeartbeat, token]);
+  }, [sendHeartbeat, token, requireActivity]);
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -337,6 +345,7 @@ export function useClinicalAccessController({
   }, [loadStatus, sendHeartbeat]);
 
   return {
+    markActivity,
     accessStatus,
     token,
     statusLoading,

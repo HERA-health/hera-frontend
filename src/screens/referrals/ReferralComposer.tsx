@@ -9,13 +9,14 @@ import { optionLabel } from '../../utils/profileOptions';
 import { translateSpecialty } from '../../constants/specialties';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Crypto from 'expo-crypto';
+import { WorkflowButton } from './WorkflowUI';
 import { AnimatedPressable, Button } from '../../components/common';
 import { getErrorMessage } from '../../constants/errors';
 import * as service from '../../services/referralService';
 import { getReferralCandidate, listEligibleAgreements, type EligibleReferralAgreement } from '../../services/collaborationService';
 import { patientInformationLabel, ReferralCard, ReferralCheck, ReferralField, ReferralText, money, styles } from './ReferralElements';
 
-interface Props { onOpenDirectory?: () => void; clientId: string; access: service.ReferralAccess; initial?: service.ReferralDetail; returned?: service.ReferralDetail; previousId?: string; agreementVersionId?: string; onSaved: (id: string) => void; onCancel: () => void }
+interface Props { onOpenDirectory?: () => void; clientId: string; access: service.ReferralAccess; initial?: service.ReferralDetail; returned?: service.ReferralDetail; previousId?: string; replacementForId?:string; agreementVersionId?: string; onSaved: (id: string) => void; onCancel: () => void }
 export function ReferralComposer(props: Props) {
   return <ReferralSetup key={props.clientId} {...props} />;
 }
@@ -41,16 +42,16 @@ function ReferralSetup(props: Props) {
         const single = !props.returned && !data.hasConflicts && !page && !data.hasMore && data.items.length === 1;
         setPicked(previous ?? (single ? data.items[0] : null));
       }
-    }).catch(err => { if (active) setError(getErrorMessage(err, 'No se pudieron cargar los acuerdos disponibles.')); })
+    }).catch(err => { if (active) setError(getErrorMessage(err, 'No se pudieron cargar los repartos disponibles.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [needsAgreement, props.clientId, props.returned?.agreementVersionId, page, attempt]);
   if (needsAgreement && !page && !rows.length && (loading || error || !more)) {
-    if (loading) return <ActivityIndicator accessibilityLabel="Consultando acuerdos" />;
+    if (loading) return <ActivityIndicator accessibilityLabel="Consultando repartos" />;
     return <ReferralCard>
       {error ? <><ReferralText error>{error}</ReferralText><Button onPress={() => setAttempt(n => n + 1)}>Reintentar</Button></> :
-        hasConflicts ? <ReferralText error>Hay acuerdos solapados. Revisadlos en Colaboradores.</ReferralText> :
-        <><ReferralText>{directoryOnly ? 'En psiquiatría puedes orientar a tu paciente consultando los perfiles públicos del Directorio HERA.' : 'No tienes acuerdos vigentes para este paciente. Puedes revisarlos en Colaboradores.'}</ReferralText>
+        hasConflicts ? <ReferralText error>Hay repartos solapados. Revisadlos en Colaboradores.</ReferralText> :
+        <><ReferralText>{directoryOnly ? 'En psiquiatría puedes orientar a tu paciente consultando los perfiles públicos del Directorio HERA.' : 'No tienes repartos vigentes para este paciente. Puedes revisarlos en Colaboradores.'}</ReferralText>
           {props.onOpenDirectory && <Button onPress={props.onOpenDirectory}>Explorar el Directorio</Button>}</>}
       <Button variant="outline" onPress={props.onCancel}>Volver</Button>
     </ReferralCard>;
@@ -58,12 +59,12 @@ function ReferralSetup(props: Props) {
   const choose = needsAgreement && (rows.length !== 1 || more || page > 0 || !picked);
   return <ReferralForm {...props} agreementVersionId={props.agreementVersionId ?? picked?.id}
     selector={choose ? <>
-      {loading ? <ActivityIndicator /> : error ? <Button onPress={() => setAttempt(n => n + 1)}>Reintentar consulta de acuerdos</Button> :
+      {loading ? <ActivityIndicator /> : error ? <Button onPress={() => setAttempt(n => n + 1)}>Reintentar consulta de repartos</Button> :
         <ComposerSelect label="Colaborador *" value={picked?.id ?? null}
           options={rows.map(row => ({value:row.id,label:row.name + ' · ' + (row.fixedFeeCents == null ? row.originShareBps / 100 + ' % para ti' : 'Hasta ' + fixedAmount(row.fixedFeeCents) + ' por atención')}))}
           onSelect={id => setPicked(rows.find(row => row.id === id) ?? null)} />}
       {picked?.scope && <Hint>{picked.scope}</Hint>}
-      {hasConflicts && <Hint>Los acuerdos solapados no están disponibles. Revísalos en Colaboradores.</Hint>}
+      {hasConflicts && <Hint>Los repartos solapados no están disponibles. Revísalos en Colaboradores.</Hint>}
       {(page > 0 || more) && <View style={styles.row}>
         {page > 0 && <Button disabled={loading} onPress={() => {setPicked(null); setPage(n => n - 1);}}>Anteriores</Button>}
         {more && <Button disabled={loading} onPress={() => {setPicked(null); setPage(n => n + 1);}}>Siguientes</Button>}
@@ -71,7 +72,7 @@ function ReferralSetup(props: Props) {
     </> : undefined} />;
 }
 
-function ReferralForm({ clientId, access, initial, returned, previousId, agreementVersionId, selector, onSaved, onCancel }: Props & {selector?: React.ReactNode}) {
+function ReferralForm({ clientId, access, initial, returned, previousId, replacementForId, agreementVersionId, selector, onSaved, onCancel }: Props & {selector?: React.ReactNode}) {
   const { theme } = useTheme();
   const { options: profileOptions, error: profileOptionsError, retry: retryProfileOptions } = useProfileOptions();
   const [wide, setWide] = useState(false);
@@ -90,6 +91,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
   const [query, setQuery] = useState(''); const [language, setLanguage] = useState(''); const [capability, setCapability] = useState(''); const [modality, setModality] = useState(''); const [budget, setBudget] = useState('');
   const [results, setResults] = useState<service.ReferralCandidate[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(false); const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [coordination,setCoordination]=useState(false);
   const [informed, setInformed] = useState(false);
   const [candidateAttempt, setCandidateAttempt] = useState(0);
   const submitting = useRef(false); const requestGeneration = useRef(0); const command = useRef({ key: Crypto.randomUUID(), fingerprint: '' });
@@ -105,10 +107,10 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
   }, [legacy, optionsAttempt]);
   useEffect(() => {
     if (initial) return;
-    setInformed(false); setSelected([]); setError('');
+    setInformed(false); setCoordination(false); setSelected([]); setError('');
     if (!versionId) { setBusy(false); return; }
     const current = ++requestGeneration.current; setBusy(true);
-    void getReferralCandidate(versionId, clientId).then(candidate => { if (current === requestGeneration.current) setSelected([candidate]); }).catch(err => { if (current === requestGeneration.current) setError(getErrorMessage(err, 'No se pudo consultar el destinatario del acuerdo.')); }).finally(() => { if (current === requestGeneration.current) setBusy(false); });
+    void getReferralCandidate(versionId, clientId).then(candidate => { if (current === requestGeneration.current) setSelected([candidate]); }).catch(err => { if (current === requestGeneration.current) setError(getErrorMessage(err, 'No se pudo consultar el destinatario del reparto.')); }).finally(() => { if (current === requestGeneration.current) setBusy(false); });
     return () => { requestGeneration.current++; };
   }, [versionId, initial, candidateAttempt, clientId]);
   const search = async (nextPage = 0) => {
@@ -138,7 +140,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
         type: ['application/pdf','image/jpeg','image/png'], copyToCacheDirectory: true,
       }) : null;
       if (pick?.canceled) return;
-      const values = { clientId, purpose, content: { ...content, reason: content.reason }, candidateIds: selected.map(c => c.id), previousId, agreementVersionId: versionId || undefined };
+      const values = { clientId, purpose, content: { ...content, reason: content.reason }, candidateIds: selected.map(c => c.id), previousId, replacementForId, agreementVersionId: versionId || undefined };
       const fingerprint = JSON.stringify([stored?.revision,values]);
       if (command.current.fingerprint !== fingerprint) command.current = { key: Crypto.randomUUID(), fingerprint };
       const draft: service.ReferralDraft = { commandKey: command.current.key, ...values };
@@ -169,7 +171,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
             if (uploadError) setError('El archivo no se adjuntó. ' + uploadError);
             return;
           }
-          await service.decideReferral(id, { action:'SEND', commandKey:Crypto.randomUUID(), revision:saved.revision, patientInformed:true, ...(!directory ? {authorizationOnFile:true as const} : {}) }, access);
+          await service.decideReferral(id, { action:'SEND', commandKey:Crypto.randomUUID(), revision:saved.revision, patientInformed:true, coordinationAuthorized:coordination, ...(!directory ? {authorizationOnFile:true as const} : {}) }, access);
         } catch (err) {
           setSavedId(id);
           setError(getErrorMessage(err, pick ? 'No se pudo confirmar el adjunto. Revisa el borrador guardado.' : 'No se ha podido confirmar el envío. Comprueba el estado de la propuesta antes de volver a enviarla.'));
@@ -207,6 +209,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
   const hasFilters = Boolean(query || specialization || language || capability || modality || budget);
   const languageLabel = (value: string) => optionLabel(profileOptions?.languages ?? [], value);
   const selectFilter = (setter: (value: string) => void) => (value: string) => { if (submitting.current) return; setter(value); invalidateSearch(); };
+  if (directory) return <ReferralCard><ReferralText>Solo puedes derivar pacientes de tu cartera propia.</ReferralText><Button onPress={onCancel}>Volver</Button></ReferralCard>;
   if (savedId) return <ReferralCard><ReferralText error>{error}</ReferralText>
     <Button onPress={() => onSaved(savedId)}>Revisar propuesta guardada</Button></ReferralCard>;
   return <View style={composer.root} onLayout={event => setWide(event.nativeEvent.layout.width >= 900)}>
@@ -227,7 +230,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
     </ReferralCard>}
     <View style={[composer.notice, { backgroundColor: theme.bgCard, borderColor: theme.border }]}>
       <Ionicons name="shield-checkmark-outline" size={20} color={theme.textSecondary} />
-      <View style={{ flex: 1 }}><Hint>{directory ? 'Directorio HERA · El paciente recibirá un correo para aceptar o rechazar. Solo si acepta recibirá el caso tu colaborador.' : channel === 'OWN' ? 'Cartera propia · La propuesta irá directamente al colaborador para que la valore. El paciente no tiene que responder en HERA.' : 'Elige el colaborador y comprueba el reparto antes de enviar.'}</Hint></View>
+      <View style={{ flex: 1 }}><Hint>{channel === 'OWN' ? 'Cartera propia · La propuesta irá directamente al colaborador para que la valore. El paciente no tiene que responder en HERA.' : 'Elige el colaborador y comprueba el reparto antes de enviar.'}</Hint></View>
     </View>
     <View style={[composer.columns, wide && { flexDirection: 'row' }]}>
       <ReferralCard style={composer.column}>
@@ -249,8 +252,11 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
         </View>
         <ComposerSelect label="Motivo principal *" value={content.reason} onSelect={value => { if (!busy) setContent(current => ({ ...current, reason: value })); }} options={reasonOptions} />
         <ReferralField label={needsExplanation ? 'Explicación de la propuesta *' : 'Explicación de la propuesta (opcional)'} placeholder="Explica el motivo de la propuesta. El paciente también podrá leerlo." multiline maxLength={2000} editable={!busy} value={content.explanation} onChangeText={value => changeContent('explanation', value)} />
-        <Hint>El paciente puede leer la explicación y los adjuntos. No incluyas las condiciones del acuerdo en la información compartida.</Hint>
-        <Button size="small" variant="ghost" onPress={() => setExtra(value => !value)}>{extra ? 'Ocultar información adicional' : 'Añadir información adicional'}</Button>
+        <Hint>El paciente puede leer la explicación y los adjuntos. No incluyas las condiciones del reparto en la información compartida.</Hint>
+        <WorkflowButton size="small" variant="secondary" glyph={extra ? 'chevron-up' : 'add-circle-outline'}
+          accessibilityState={{ expanded: extra }} onPress={() => setExtra(value => !value)}>
+          {extra ? 'Ocultar información adicional' : 'Añadir información adicional'}
+        </WorkflowButton>
         {extra && <>
         <ReferralField label="Necesidades de atención (opcional)" placeholder="Población, apoyo necesario, horarios preferidos u otras necesidades del paciente…" multiline style={{ minHeight: 88 }} maxLength={2000} editable={!busy} value={content.needs} onChangeText={value => changeContent('needs', value)} />
         <View style={[composer.divider, { borderColor: theme.border }]} />
@@ -264,17 +270,17 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
             <ReferralText>{doc.fileName}</ReferralText>
             <Button size="small" variant="ghost" disabled={busy} onPress={() => void removeFile(doc.id)}>Quitar</Button>
           </View>)}
-          <Button size="small" variant="outline" disabled={!canSave || busy} onPress={() => void save('attach')}>Adjuntar documento</Button>
+          <WorkflowButton glyph="attach-outline" size="small" variant="outline" disabled={!canSave || busy} onPress={() => void save('attach')}>Adjuntar documento</WorkflowButton>
           <Hint>Necesitas un expediente clínico abierto. Al adjuntar se guarda un borrador privado.</Hint>
         </View>}
       </ReferralCard>
       <ReferralCard style={composer.column}>
-        <SectionHeading number="02" title={!legacy ? "Colaborador y acuerdo" : "Encuentra profesionales"} subtitle={!legacy ? "El destinatario y el reparto corresponden al acuerdo vigente." : "Selecciona entre 1 y 3 perfiles. Todos los filtros son opcionales."} />
+        <SectionHeading number="02" title={!legacy ? "Colaborador y reparto" : "Encuentra profesionales"} subtitle={!legacy ? "Revisa las condiciones vigentes con el profesional elegido." : "Selecciona entre 1 y 3 perfiles. Todos los filtros son opcionales."} />
         {!stored && !busy && selector}
         <View style={[composer.selection, { backgroundColor: theme.bg, borderColor: theme.border }]}>
           {patientName && <><FieldLabel label="Paciente" /><ReferralText>{patientName}</ReferralText></>}
           <FieldLabel label={!legacy ? "Profesional destinatario" : `Profesionales propuestos · ${selected.length}/3 *`} />
-          {!selected.length ? <Hint>{legacy ? 'Aún no has elegido perfiles. Búscalos y añádelos a tu propuesta.' : busy ? 'Consultando el acuerdo…' : 'Elige un colaborador con acuerdo vigente.'}</Hint> : selected.map(candidate => <View key={candidate.id} style={composer.selectedRow}>
+          {!selected.length ? <Hint>{legacy ? 'Aún no has elegido perfiles. Búscalos y añádelos a tu propuesta.' : busy ? 'Consultando el reparto…' : 'Elige un colaborador con reparto vigente.'}</Hint> : selected.map(candidate => <View key={candidate.id} style={composer.selectedRow}>
             <Ionicons name="checkmark-circle" size={19} color={theme.textPrimary} />
             <Text style={{ flex: 1, color: theme.textPrimary, fontFamily: theme.fontSansSemiBold }}>{candidate.user.name}{versionId ? ' · ' + money(candidate.priceCents ?? Math.round(candidate.pricePerSession * 100)) + ' por sesión' : ''}</Text>
             {!versionId ? <Button size="small" variant="ghost" disabled={busy} accessibilityLabel={`Quitar a ${candidate.user.name}`} style={composer.smallButton} onPress={() => setSelected(current => current.filter(item => item.id !== candidate.id))}>Quitar</Button> : null}
@@ -284,9 +290,8 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
           {agreement && <View style={[composer.selection, {borderColor: theme.border}]}>
             <FieldLabel label="Reparto por sesión"/>
             <ReferralText>{agreementShare(agreement)}</ReferralText>
-            <Hint>Acuerdo · Versión {agreement.number}</Hint>
+            <Hint>Reparto · Versión {agreement.number}</Hint>
           </View>}
-          {directory && <Hint>Primero se descuenta la comisión de HERA. El resto se reparte según el acuerdo.</Hint>}
           {versionId && !selected.length && !busy ? <Button variant="outline" onPress={() => setCandidateAttempt(value => value + 1)}>Reintentar destinatario</Button> : null}
         </> : <>
           <ReferralField label="Nombre o palabra clave" placeholder="Ej. nombre del profesional" maxLength={100} editable={!busy} value={query} onChangeText={selectFilter(setQuery)} onSubmitEditing={() => { if (!busy) void search(); }} />
@@ -321,6 +326,7 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
       </ReferralCard>
     </View>
     {error ? <ReferralText error>{error}</ReferralText> : null}
+    {versionId && channel === 'OWN' && <ReferralCheck label="El paciente ha autorizado que consulte las fechas y el estado de sus citas con este profesional." checked={coordination} onChange={setCoordination} disabled={busy}/>}
     {versionId && channel && <ReferralCheck label={patientInformationLabel(directory, agreement?.requiresShareDisclosure)} checked={informed} onChange={setInformed} disabled={busy} />}
     <View style={[composer.footer, { backgroundColor: theme.bgCard, borderColor: theme.border }]}>
       <View style={{ flex: 1, minWidth: 200, gap: 4 }}>
@@ -329,8 +335,8 @@ function ReferralForm({ clientId, access, initial, returned, previousId, agreeme
       </View>
       <View style={styles.row}>
         <Button variant="ghost" disabled={busy} style={composer.smallButton} onPress={() => stored ? onSaved(stored.id) : onCancel()}>{stored ? 'Ver borrador' : 'Volver'}</Button>
-        <Button variant="outline" disabled={!canSave || busy} onPress={() => void save()}>Guardar borrador</Button>
-        {versionId && <Button disabled={!canSave || !channel || !informed || busy} loading={busy} onPress={() => void save('send')}>{directory ? 'Enviar al paciente' : 'Enviar al colaborador'}</Button>}
+        <WorkflowButton glyph="save-outline" variant="outline" disabled={!canSave || busy} onPress={() => void save()}>Guardar borrador</WorkflowButton>
+        {versionId && <Button disabled={!canSave || !channel || !informed || busy} loading={busy} onPress={() => void save('send')}>Enviar al colaborador</Button>}
       </View>
     </View>
   </View>;

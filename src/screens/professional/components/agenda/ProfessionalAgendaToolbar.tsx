@@ -19,6 +19,7 @@ interface Props {
   statusFilter: AgendaStatusFilter;
   isMobile: boolean;
   visibleCount: number;
+  sharedCount?:number;
   pendingCount: number;
   summaryAvailable: boolean;
   nextSessionLabel?: string;
@@ -46,6 +47,13 @@ export function ProfessionalAgendaToolbar(props: Props) {
   const filtered = props.originFilter !== 'ALL' || props.statusFilter !== 'ACTIVE';
   const filterCount = Number(props.originFilter !== 'ALL') + Number(props.statusFilter !== 'ACTIVE');
   const filterDescription = `${ORIGIN_FILTER_OPTIONS.find((option) => option.value === props.originFilter)?.label} · ${STATUS_FILTER_OPTIONS.find((option) => option.value === props.statusFilter)?.label}`;
+  const sharedCount=props.sharedCount ?? 0;
+  const countLabel=[
+    props.visibleCount || !sharedCount ? props.visibleCount+' '+(props.visibleCount===1?'cita':'citas')+
+      (sharedCount ? props.visibleCount===1?' propia':' propias' : '') : '',
+    props.pendingCount ? props.pendingCount+' por confirmar' : '',
+    sharedCount ? sharedCount+(sharedCount===1?' cita compartida':' citas compartidas') : '',
+  ].filter(Boolean).join(' · ');
   const title = props.viewMode === 'month'
     ? formatMadridInstant(props.selectedDate, { month: 'long', year: 'numeric' })
     : props.viewMode === 'day' ? formatMadridInstant(props.selectedDate, { weekday: 'short', day: 'numeric', month: 'long' })
@@ -79,8 +87,8 @@ export function ProfessionalAgendaToolbar(props: Props) {
           <AnimatedPressable accessibilityLabel="Periodo siguiente" onPress={() => props.onNavigateDate(1)} style={button} hoverLift={false}><Ionicons name="chevron-forward" size={17} color={theme.textPrimary} /></AnimatedPressable>
           <View style={{ flex: 1, minWidth: 0, flexDirection: props.isMobile ? 'column' : 'row', flexWrap: 'wrap', alignItems: props.isMobile ? 'flex-start' : 'center', columnGap: 14, rowGap: 2, paddingHorizontal: 8 }}>
             <AnimatedPressable accessibilityLabel={`Elegir fecha, ${title}`} onPress={props.onPickDate} style={{ paddingVertical: props.isMobile ? 2 : 10 }} hoverLift={false}><Text style={text}>{capitalizeFirst(title)}</Text></AnimatedPressable>
-            <Text accessibilityLabel={props.summaryAvailable ? `${props.visibleCount} citas visibles en este periodo, ${props.pendingCount} por confirmar` : 'Actualizando agenda'} style={{ color: props.pendingCount > 0 ? theme.textPrimary : theme.textSecondary, fontFamily: theme.fontSans, fontSize: 12 }}>
-              {props.summaryAvailable ? `${props.visibleCount} ${props.visibleCount === 1 ? 'cita' : 'citas'}${props.pendingCount > 0 ? ` · ${props.pendingCount} por confirmar` : ''}` : 'Actualizando…'}
+            <Text accessibilityLabel={props.summaryAvailable ? countLabel+' en este periodo' : 'Actualizando agenda'} style={{ color: props.pendingCount > 0 ? theme.textPrimary : theme.textSecondary, fontFamily: theme.fontSans, fontSize: 12 }}>
+              {props.summaryAvailable ? countLabel : 'Actualizando…'}
             </Text>
           </View>
         </View>

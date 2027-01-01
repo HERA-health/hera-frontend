@@ -12,6 +12,8 @@ import { WorkflowDate, WorkflowHeading, WorkflowHint, WorkflowSelect } from '../
 
 export function emptyTerms(): AgreementDraft {
   return {
+    collector: 'RECIPIENT', issuer: 'RECIPIENT',
+    showTotal: true, showSplit: true, showPeers: false,
     share: '',
     from: getMadridDateKey(),
     until: '',
@@ -30,6 +32,11 @@ export function otherShare(value: string) {
 }
 export function draftIssue(d: AgreementDraft) {
   const part = otherShare(d.share);
+  if (d.patientRate?.trim() && (!/^\d+(?:[.,]\d{1,2})?$/.test(d.patientRate.trim()) ||
+      Number(d.patientRate.replace(',', '.')) <= 0 || Number(d.patientRate.replace(',', '.')) > 1000000))
+    return 'Indica una tarifa positiva con un máximo de dos decimales.';
+  if ((d.collector !== 'ORIGIN' || d.issuer !== 'ORIGIN') && (d.showTotal === false || d.patientRate?.trim()))
+    return 'Solo puedes ocultar el precio o fijar una tarifa cuando quien deriva cobra y factura.';
   if (d.model === 'FIXED') {
     const value = (d.fixedFee ?? '').trim().replace(',', '.');
     if (!/^\d+(?:\.\d{1,2})?$/.test(value) || Number(value) <= 0 || Number(value) > 1_000_000)
@@ -146,7 +153,8 @@ export function TermsModel({ d, change, disabled }: Props) {
   </View>;
 }
 
-export function TermsSplit({ d, change, disabled }: Props) {
+export function TermsSplit({ d, change, disabled,partner }: Props & {partner?:string}) {
+  const theirShare=partner?.trim() ? 'Parte de '+partner.trim()+' por sesión (%)' : 'Su parte por sesión (%)';
   const [editingRecipient, setEditingRecipient] = React.useState(false);
   const [recipient, setRecipient] = React.useState('');
   if (d.model === 'FIXED') return <>
@@ -160,7 +168,7 @@ export function TermsSplit({ d, change, disabled }: Props) {
       <View style={s.shareField}>
         <ReferralField
           required
-          label={d.direction === 'BOTH' ? 'Por derivación (%)' : d.direction === 'RECEIVE' ? 'Su comisión por derivación (%)' : 'Mi comisión por derivación (%)'}
+          label={d.direction === 'BOTH' ? 'Parte por sesión de quien deriva (%)' : d.direction === 'RECEIVE' ? theirShare : 'Mi parte por sesión (%)'}
           keyboardType="decimal-pad"
           maxLength={6}
           placeholder="Ej. 40"
@@ -176,7 +184,7 @@ export function TermsSplit({ d, change, disabled }: Props) {
       <View style={s.shareField}>
         <ReferralField
           required
-          label={d.direction === 'BOTH' ? 'Por atención (%)' : d.direction === 'RECEIVE' ? 'Mi parte por atención (%)' : 'Su parte por atención (%)'}
+          label={d.direction === 'BOTH' ? 'Parte por sesión de quien atiende (%)' : d.direction === 'RECEIVE' ? 'Mi parte por sesión (%)' : theirShare}
           keyboardType="decimal-pad"
           maxLength={6}
           placeholder="Ej. 60"
@@ -281,7 +289,7 @@ export function TermsSummary({
   const rows = [
     ['person-outline', 'Colaborador', name ? <ParticipantName>{name}</ParticipantName> : email ? null : 'Pendiente de completar'],
     ['people-outline', 'Quién deriva y quién atiende', d.direction === 'BOTH'
-      ? 'Bidireccional · Mismo reparto por función en ambos sentidos'
+        ? 'Bidireccional · Cada profesional controla su tarifa, cobro y permisos al derivar.'
       : derives ? <>{collaborator} deriva y tú atiendes</> : <>Tú derivas y {collaborator} atiende</>],
     [
       'swap-horizontal-outline',
@@ -292,7 +300,16 @@ export function TermsSummary({
         ? <>Por derivación · <Text style={emphasis}>{d.share} %</Text>{'\n'}Por atención · <Text style={emphasis}>{recipientPercentage} %</Text></>
         : 'Pendiente de definir',
     ],
-    ['layers-outline', 'Base de cálculo', accrualPolicy === 'COLLECTION_V1' ? 'Sobre la base cobrada.' : 'Por asistencia. Tras descuentos y antes de impuestos. En el Directorio se descuenta primero la comisión de HERA.'],
+    ['layers-outline', 'Base de cálculo', accrualPolicy === 'COLLECTION_V1' ? 'Sobre la base cobrada.' : 'Por asistencia. Tras descuentos y antes de impuestos.'],
+    ['card-outline', 'Cobra al paciente', d.collector === 'ORIGIN' ? 'Quien deriva' : 'Quien atiende'],
+    ['receipt-outline', 'Emite la factura', d.issuer === 'ORIGIN' ? 'Quien deriva' : 'Quien atiende'],
+    ['pricetag-outline','Tarifa por sesión',d.collector==='ORIGIN' && d.issuer==='ORIGIN' && d.patientRate?.trim()
+      ? d.patientRate+' €' : 'Tarifa habitual'],
+    ['eye-outline','Visibilidad para quien atiende',[
+      d.showTotal===false?'Precio completo oculto':'Precio completo visible',
+      d.showSplit===false?'Reparto oculto':'Reparto visible',
+      d.showPeers?'Puede ver otros colaboradores':'Sin acceso a otros colaboradores',
+    ].join(' · ')],
     ['calendar-outline', 'Liquidación', accrualPolicy !== 'COLLECTION_V1' && d.settlement === 'SESSION' ? 'Por sesión' : 'Mensual'],
     [
       'videocam-outline',
@@ -318,10 +335,11 @@ export function TermsSummary({
   return (
     <ReferralCard style={s.card}>
       <WorkflowHeading icon="reader-outline" title={initialTerms ? 'Condiciones iniciales' : invitation ? 'Condiciones propuestas' : 'Resumen de condiciones'} />
-      {invitation && <WorkflowHint>Las condiciones se aplicarán cuando ambos las confirméis y llegue la fecha de inicio.</WorkflowHint>}
+      {invitation && <WorkflowHint>Las condiciones se aplicarán a partir de la fecha de vigencia de la colaboración.</WorkflowHint>}
       {rows
         .filter(
           ([icon, label]) => {
+            if(invitation && (icon==='pricetag-outline'||icon==='eye-outline'))return false;
             if (!accrualPolicy && (icon === 'layers-outline' || (icon === 'calendar-outline' && !d.settlement))) return false;
             if (icon === 'person-outline' && name && !email && d.direction !== 'BOTH') return false;
             return !brief || !['Base de cálculo', 'Liquidación'].includes(label);

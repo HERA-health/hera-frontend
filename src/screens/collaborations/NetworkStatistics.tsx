@@ -14,6 +14,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import {
   WorkflowTabs,
   WorkflowButton as Button,
+  WorkflowCaseButton,
   WorkflowSelect,
   WorkflowColumns,
   WorkflowDate,
@@ -39,11 +40,7 @@ interface Props {
 }
 function CaseLink({ id }: { id: string }) {
   const navigation = useNavigation<AppNavigationProp>();
-  return (
-    <Button size="small" variant="outline" onPress={() => navigation.navigate('Referrals', { id })}>
-      Ver caso
-    </Button>
-  );
+  return <WorkflowCaseButton onPress={() => navigation.navigate('Referrals', { id })} />;
 }
 
 function NetworkOverview({
@@ -62,7 +59,7 @@ function NetworkOverview({
   const monetary = measure === 'income';
   const dates = [...new Set([...(chartMonths ?? []), ...data.months.flatMap(m => m.month ? [m.month] : [])])].sort();
   const amount = (row: NetworkMetrics['months'][number]) => measure === 'income'
-    ? (row.role === 'ORIGIN' ? row.generatedCents : (row.recipientCents ?? 0)) / 100
+    ? (row.role === 'ORIGIN' ? (row.generatedCents ?? 0) : (row.recipientCents ?? 0)) / 100
     : row[measure];
   const points = dates.map(month => {
     const rows = data.months.filter(m => m.month === month);
@@ -148,7 +145,7 @@ function NetworkOverview({
               <View style={{ minWidth: 84, alignItems: 'flex-end' }}>
                 <Text>
                   {r.role === 'ORIGIN'
-                    ? money(r.generatedCents)
+                    ? r.generatedCents==null?'—':money(r.generatedCents)
                     : r.recipientCents === null
                       ? '—'
                       : money(r.recipientCents)}
@@ -286,6 +283,7 @@ export function NetworkStatistics({
             options={[
               { value: '', label: 'Todos' },
               { value: 'ACCEPTED', label: 'Activos' },
+                  {value:'PAUSED',label:'En pausa'},
               { value: 'FINISHED', label: 'Finalizados' },
             ]}
           />
@@ -326,7 +324,7 @@ export function NetworkStatistics({
                   ? '—'
                   : money(
                       data.totals.reduce(
-                        (sum, r) => sum + (r.role === 'ORIGIN' ? r.generatedCents : (r.recipientCents ?? 0)),
+                        (sum, r) => sum + (r.role === 'ORIGIN' ? (r.generatedCents ?? 0) : (r.recipientCents ?? 0)),
                         0,
                       ),
                     )
@@ -389,7 +387,7 @@ export function NetworkStatistics({
                 .sort((a, b) => (a.month ?? '').localeCompare(b.month ?? ''));
               const ranking = (data.byPartner ?? [])
                 .filter((p) => p.role === row.role && p.partnerId)
-                .sort((a, b) => b.generatedCents - a.generatedCents);
+                .sort((a, b) => (b.generatedCents??0) - (a.generatedCents??0));
               const referralActivity = dashboard && role === 'ORIGIN';
               const buckets = referralActivity && chartMonths?.length
                 ? [...new Set(chartMonths)] : months.flatMap(m => m.month ? [m.month] : []);
@@ -401,10 +399,11 @@ export function NetworkStatistics({
                   </Text>
                   <Text>
                     {row.active} {row.active === 1 ? 'caso activo' : 'casos activos'} ·{' '}
+                    {row.paused ? row.paused+' en pausa · ':''}
                     {row.finished} {row.finished === 1 ? 'finalizado' : 'finalizados'} ·{' '}
                     {row.sessions} {row.sessions === 1 ? 'sesión atendida' : 'sesiones atendidas'}
                   </Text>
-                  <View style={styles.row}>
+              {row.generatedCents!=null && row.includedCents!=null && row.settledCents!=null ? <View style={styles.row}>
                     <WorkflowMetric
                       value={money(row.generatedCents)}
                       label={row.role === 'ORIGIN' ? 'Comisión generada' : 'Comisión a colaboradores'}
@@ -414,16 +413,17 @@ export function NetworkStatistics({
                       label="Pendiente de incluir"
                     />
                     <WorkflowMetric value={money(row.includedCents)} label="Incluida en revisión" />
-                    <WorkflowMetric value={money(row.settledCents)} label="Liquidada" />
-                  </View>
-                  {referralActivity && (
+                <WorkflowMetric value={money(row.settledCents)} label="En periodos cerrados" />
+              </View> : <Text>El reparto del otro profesional es privado.</Text>}
+              <Text>El cierre de un periodo no confirma el pago. Consulta las transferencias en la ficha del colaborador.</Text>
+              {referralActivity && (
                     <View style={workflow.footer}>
                       <Button
                         size="small"
                         variant="outline"
                         onPress={async () => {
                           setExportError('');
-                          const formatCents = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+                          const formatCents = (cents: number|null) => cents==null?'':(cents / 100).toFixed(2).replace('.', ',');
                           const report = [
                             [
                               'Periodo',
@@ -431,7 +431,7 @@ export function NetworkStatistics({
                               'Sesiones',
                               'Comisión generada (EUR)',
                               'En revisión (EUR)',
-                              'Liquidada (EUR)',
+                              'En periodos cerrados (EUR)',
                             ],
                             ...months.map((m) => [
                               m.month,
@@ -489,15 +489,16 @@ export function NetworkStatistics({
                           style={{ gap: 4, borderTopWidth: 1, borderColor: theme.borderLight, paddingTop: 6 }}
                         >
                           <Text>
-                            {m.month} · {m.sessions} {m.sessions === 1 ? 'sesión' : 'sesiones'} · {money(m.generatedCents)} generados ·{' '}
-                            {money(m.settledCents)} liquidados
+                            {m.month} · {m.sessions} {m.sessions === 1 ? 'sesión' : 'sesiones'} · {m.generatedCents==null?'—':money(m.generatedCents)} generados ·{' '}
+                        {m.settledCents==null?'—':money(m.settledCents)} en periodos cerrados
                             {row.role === 'RECIPIENT' && m.recipientCents !== null
                               ? ' · ' + money(m.recipientCents) + ' por atención'
                               : ''}
                           </Text>
                           {onBillingMonth && m.month && (
                             <Button
-                              variant="ghost"
+                              variant="outline"
+                              glyph="receipt-outline"
                               size="small"
                               style={{ alignSelf: 'flex-start' }}
                               onPress={() => {
@@ -532,7 +533,7 @@ export function NetworkStatistics({
                           empty="Sin pacientes derivados."
                         />
                       ) : (
-                        <CommissionSplit origin={row.generatedCents} recipient={row.recipientCents} />
+                  row.generatedCents!=null && <CommissionSplit origin={row.generatedCents} recipient={row.recipientCents} />
                       )}
                     </Card>
                   </WorkflowColumns>
@@ -562,9 +563,9 @@ export function NetworkStatistics({
                               </WorkflowHint>
                             </View>
                             <WorkflowHint>
-                              {c.active ? 'Activa' : 'Finalizada'} · {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} ·{' '}
+                              {c.paused ? 'En pausa' : c.active ? 'Activa' : 'Finalizada'} · {c.sessions} {c.sessions === 1 ? 'sesión' : 'sesiones'} ·{' '}
                               {row.role === 'ORIGIN'
-                                ? money(c.generatedCents) + ' de comisión'
+                                ? c.generatedCents===null ? "Reparto no disponible" : money(c.generatedCents) + ' de comisión'
                                 : c.recipientCents === null
                                   ? 'Reparto no disponible'
                                   : money(c.recipientCents) + ' por atención'}
@@ -599,7 +600,7 @@ export function NetworkStatistics({
                           <Button
                             size="small"
                             style={{ flexGrow: 1, flexBasis: 145 }}
-                            variant="ghost"
+                            variant="secondary"
                             onPress={() => setPartner(p.partnerId ?? '')}
                           >
                             {data.partners.find((person) => person.id === p.partnerId)?.name ?? 'Colaborador'}
@@ -625,7 +626,7 @@ export function NetworkStatistics({
                               }}
                             />
                           </View>
-                          <Text>{money(p.generatedCents)} de comisión</Text>
+                          <Text>{p.generatedCents==null?'—':money(p.generatedCents)} de comisión</Text>
                         </View>
                       ))}
                     </Card>

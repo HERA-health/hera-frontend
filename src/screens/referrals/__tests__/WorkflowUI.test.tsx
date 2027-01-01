@@ -1,8 +1,27 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { WorkflowDate, WorkflowDetailHeader } from '../WorkflowUI';
+import { ReferralPagination } from '../ReferralControls';
 import { ReferralPreferencesForm } from '../ReferralPreferencesForm';
 jest.mock('../../../components/scheduling/SchedulerCalendar', () => ({ SchedulerCalendar: ({ onSelectDate }: { onSelectDate: (date: string) => void }) => { const { Button } = require('react-native'); return <Button title="Elegir fecha de prueba" onPress={() => onSelectDate('2026-10-25')} />; } }));
+it('solo muestra los controles de página cuando se puede avanzar o volver', () => {
+  const onChange = jest.fn();
+  const pager = (page: number, hasMore: boolean, total?: number) => (
+    <ReferralPagination page={page} hasMore={hasMore} total={total} loading={false} onChange={onChange} />
+  );
+  const view = render(pager(0, false, 1));
+  expect(view.getByText('1 derivación')).toBeTruthy();
+  expect(view.queryByRole('button')).toBeNull();
+  view.rerender(pager(0, false));
+  expect(view.queryByText('Página 1')).toBeNull();
+  view.rerender(pager(0, true, 21));
+  fireEvent.press(view.getByRole('button', { name: 'Página siguiente' }));
+  expect(onChange).toHaveBeenLastCalledWith(1);
+  view.rerender(pager(1, false));
+  fireEvent.press(view.getByRole('button', { name: 'Página anterior' }));
+  expect(onChange).toHaveBeenLastCalledWith(0);
+});
+
 it('keeps the Madrid date key unchanged on opening/cancelling and returns the selected calendar date', () => {
   const change = jest.fn();
   const view = render(<WorkflowDate label="Inicio" value="2026-09-09" onChangeText={change} />);
@@ -42,8 +61,8 @@ it('removes a declared option and avoids duplicate capabilities', () => {
   fireEvent.changeText(view.getByLabelText('Capacidades y poblaciones atendidas'), 'Adultos');
   fireEvent.press(view.getByRole('button', { name: 'Añadir capacidad' }));
   fireEvent.press(view.getByRole('button', { name: 'Quitar exclusión: Criterio declarado' }));
-  expect(view.getByText(/Tus colaboradores con un acuerdo vigente/)).toBeTruthy();
-  fireEvent.press(view.getByRole('checkbox', { name: 'Estoy disponible para derivaciones desde el Directorio' }));
+  expect(view.getByText(/Tus colaboradores con un reparto vigente/)).toBeTruthy();
+  fireEvent.press(view.getByRole('checkbox', { name: 'Estoy disponible para recibir solicitudes en el Directorio' }));
   fireEvent.press(view.getByRole('button', { name: 'Guardar disponibilidad' }));
   expect(save).toHaveBeenCalledWith({ acceptsReferrals: false, referralCapabilities: ['Adultos'], referralExclusions: [] });
 });

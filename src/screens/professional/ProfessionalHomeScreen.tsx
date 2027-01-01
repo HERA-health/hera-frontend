@@ -54,7 +54,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
   const { user } = useAuth();
   const { snapshot, status: profileStatus, refresh: refreshProfile } = useProfileCompletion();
   const {
-    homeData: data, homeStatus, homeError, unreadSupport, supportStatus,
+    homeData: data, homeStatus, homeError, unreadSupport, supportStatus, network,
     refreshHome, refreshSupport, updateCheck, homeNamesHidden, setHomeNamesHidden, floatingAssistantVisible,
   } = useProfessionalWorkspace();
   // Measure the workspace itself so collapsing the sidebar also reflows the agenda.
@@ -113,7 +113,7 @@ export function ProfessionalHomeScreen(): React.ReactElement {
   const actionableProfileItems = profileItems.filter((item) => item.state === 'ACTION_REQUIRED');
   const notices = snapshot?.role === 'PROFESSIONAL'
     ? Object.values(buildSidebarCompletionNotices({ ...snapshot, items: actionableProfileItems })) : [];
-  const attentionReady = !retryAt && homeStatus === 'ready' && supportStatus === 'ready'
+  const attentionReady = !retryAt && (!network || network.ready) && homeStatus === 'ready' && supportStatus === 'ready'
     && profileStatus === 'ready' && snapshot?.role === 'PROFESSIONAL';
   const supportFailed = supportStatus === 'error' || supportStatus === 'stale';
   const profileFailed = profileStatus === 'error' || profileStatus === 'stale';
@@ -212,7 +212,12 @@ export function ProfessionalHomeScreen(): React.ReactElement {
             <AttentionPanel
               data={data} styles={styles} hideNames={homeNamesHidden} notices={notices}
               unreadSupport={unreadSupport} ready={attentionReady} stale={stale}
-              onRetry={(supportFailed || profileFailed) && !retryAt ? () => {
+              networkItems={network?.items ?? []}
+              onNetworkNotice={({ route, params }) => {
+                navigation.dispatch(CommonActions.navigate({ name: route, params, pop: true }));
+              }}
+              onRetry={(supportFailed || profileFailed || network?.failed) && !retryAt ? () => {
+                if (network?.failed) void network.refresh();
                 if (supportFailed) void refreshSupport();
                 if (profileFailed) void refreshProfile();
               } : undefined}

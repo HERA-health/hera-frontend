@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
+import { openPrivateDocument } from '../../utils/openPrivateDocument';
 import { View, useWindowDimensions } from 'react-native';
 import type { NetworkPaymentsSummary } from '../../services/professionalNetworkService';
 import { formatMadridDateKey } from '../../utils/madridTime';
 import { money, ReferralCard as Card, ReferralText as Text } from '../referrals/ReferralElements';
-import { WorkflowButton as Button, WorkflowHeading, WorkflowHint, WorkflowSelect, workflow } from '../referrals/WorkflowUI';
+import { WorkflowButton as Button, WorkflowFigures, WorkflowHeading, WorkflowHint, WorkflowSelect, workflow } from '../referrals/WorkflowUI';
 import type { CollaborationRun } from './CollaborationAgreement';
 import { CollaborationTransferForm } from './CollaborationTransferForm';
 
 type Props = {
   collaborationId: string;
   isOrigin: boolean;
+  partner?:string;
   payments: NetworkPaymentsSummary;
   agreementLabel?: string;
   busy: boolean;
@@ -18,7 +20,7 @@ type Props = {
   onReview: (periodId: string) => void;
 };
 
-export function NetworkPayments({ collaborationId, payments, agreementLabel, isOrigin, busy, run, onRefresh, onReview }: Props) {
+export function NetworkPayments({ partner, collaborationId, payments, agreementLabel, isOrigin, busy, run, onRefresh, onReview }: Props) {
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState('');
   const [notice, setNotice] = useState('');
@@ -34,8 +36,12 @@ export function NetworkPayments({ collaborationId, payments, agreementLabel, isO
     const amount = multiple ? money(item.availableCents + item.pendingCents) + ' · ' : '';
     return 'Factura ' + item.invoiceNumber + ' · ' + amount + formatMadridDateKey(item.month + '-01', { month: multiple ? 'short' : 'long', year: 'numeric' });
   };
+  const [exportError,setExportError]=useState(false);
   const amounts = [
-    { label: balanceCents < 0 ? 'A compensar' : isOrigin ? 'Pendiente de cobrar' : 'Pendiente de pagar', amount: Math.abs(balanceCents) },
+    ...(payments.generatedCents==null ? [] : [{label:'Generado',amount:payments.generatedCents}]),
+    ...(payments.closedBaseCents==null?[]:[{label:'En periodos cerrados',amount:payments.closedBaseCents}]),
+    ...(payments.outstandingCents==null ? [] : [{label:payments.outstandingCents<0?'A compensar':'Pendiente de confirmar o pagar',amount:Math.abs(payments.outstandingCents)}]),
+    { label: balanceCents < 0 ? 'Saldo a compensar' : isOrigin ? 'Facturado por cobrar' : 'Facturado por pagar', amount: Math.abs(balanceCents) },
     { label: 'Por confirmar', amount: pendingDeclaredCents },
     { label: isOrigin ? 'Cobrado' : 'Pago confirmado', amount: confirmedReceivedCents },
   ];
@@ -52,17 +58,23 @@ export function NetworkPayments({ collaborationId, payments, agreementLabel, isO
   return <Card>
     <View style={workflow.footer}>
       <WorkflowHeading icon="wallet-outline" title={isOrigin ? 'Tus cobros' : 'Tus pagos'}
-        subtitle={agreementLabel ?? (multiple ? 'Total de las facturas aceptadas del acuerdo' : undefined)} />
+        subtitle={[partner && (isOrigin ? partner+' te paga' : 'Pagas a '+partner),agreementLabel].filter(Boolean).join(' · ') || undefined} />
       {reviewPeriodId && <Button size="small" variant="outline" disabled={busy} onPress={() => onReview(reviewPeriodId)}>
         Revisar liquidación
       </Button>}
     </View>
+    {payments.unbilledBaseCents!=null && payments.unbilledBaseCents!==0 && <WorkflowHint>El pendiente incluye {money(payments.unbilledBaseCents)} de base sin factura aceptada. El total definitivo tendrá en cuenta los impuestos y ajustes de la factura.</WorkflowHint>}
+    <WorkflowFigures items={amounts.map(({ label, amount }) => ({ label, value: money(amount) }))} />
     <View style={[workflow.footer, { gap: 14 }]}>
-      <View style={{ flex: 1, flexBasis: 390, flexDirection: width < 500 ? 'column' : 'row', gap: 10 }}>
-        {amounts.map(({ label, amount }) => <View key={label} style={width < 500 ? workflow.footer : { flex: 1, gap: 4 }}>
-          <WorkflowHint>{label}</WorkflowHint><Text title>{money(amount)}</Text>
-        </View>)}
-      </View>
+      <Button size="small" variant="outline" glyph="download-outline" onPress={async()=>{
+        setExportError(false);
+        const csv=['Reparto;Sentido;Concepto;EUR',...amounts.map(item=>[
+          collaborationId,isOrigin?'Cobro':'Pago',item.label,(item.amount/100).toFixed(2).replace('.',','),
+        ].join(';'))].join('\r\n');
+        try {await openPrivateDocument(new TextEncoder().encode('\uFEFF'+csv).buffer,'red','saldo-'+collaborationId+'.csv','text/csv;charset=utf-8');}
+        catch {setExportError(true);}
+      }}>Exportar saldo</Button>
+      {exportError && <Text error>No se pudo exportar el saldo. Vuelve a intentarlo.</Text>}
       {!multiple && actions}
     </View>
     {multiple && <View style={[workflow.footer, { alignItems: 'flex-end' }]}>

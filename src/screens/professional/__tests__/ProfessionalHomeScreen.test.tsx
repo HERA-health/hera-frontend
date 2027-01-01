@@ -10,6 +10,10 @@ const mockOpenMeeting = jest.fn();
 const mockRefresh = jest.fn();
 const mockRefreshProfile = jest.fn();
 const mockRefreshSupport = jest.fn();
+const mockNetwork = {
+  items: [] as import('../../../services/networkAttention').NetworkNotice[],
+  ready: true, failed: false, refresh: jest.fn(),
+};
 let mockSupportStatus: 'ready' | 'error';
 let mockData: ProfessionalHomeData;
 let mockProfile: ProfileCompletionItem[];
@@ -32,7 +36,7 @@ jest.mock('../../../contexts/ProfessionalWorkspaceContext', () => ({
   useProfessionalWorkspace: () => {
     const [homeNamesHidden, setHomeNamesHidden] = require('react').useState(false);
     return {
-      homeData: mockData, homeStatus: mockStatus, refreshHome: mockRefresh,
+      network: mockNetwork, homeData: mockData, homeStatus: mockStatus, refreshHome: mockRefresh,
       unreadSupport: 0, supportStatus: mockSupportStatus, refreshSupport: mockRefreshSupport, homeNamesHidden, setHomeNamesHidden,
     };
   },
@@ -66,6 +70,9 @@ function visit(id: string, time: string, status: ProfessionalHomeSession['status
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNetwork.items = [];
+  mockNetwork.ready = true;
+  mockNetwork.failed = false;
   mockStatus = 'ready';
   mockSupportStatus = 'ready';
   mockProfile = [];
@@ -80,6 +87,37 @@ beforeEach(() => {
     pendingRequests: { total: 0, items: [] }, draftInvoices: 0, availabilityConfiguredDays: 5,
     automation: { sessionConfirmation: false, invoiceGeneration: true, invoiceDelivery: false },
   };
+});
+
+it('shows network tasks from the attention centre and opens the exact case or version', () => {
+  const date = '2026-12-16T10:22:00Z';
+  mockNetwork.items = [
+    { kind: 'REFERRAL', id: 'case', date },
+    { kind: 'UPDATED', id: 'agreement', versionId: 'v2', date },
+  ];
+  render(<ProfessionalHomeScreen />);
+  expect(screen.queryByText('Todo al día')).toBeNull();
+  fireEvent.press(screen.getByText('Nueva derivación'));
+  expect(mockDispatch).toHaveBeenCalledWith({ name: 'Referrals', params: { id: 'case' }, pop: true });
+  fireEvent.press(screen.getByText('Nuevo reparto de colaboración'));
+  expect(mockDispatch).toHaveBeenCalledWith({
+    name: 'Collaborations', params: { id: 'agreement', tab: 'patients', versionId: 'v2' }, pop: true,
+  });
+});
+
+it('does not give the all clear before the network response and offers a retry on failure', () => {
+  mockNetwork.ready = false;
+  const { rerender } = render(<ProfessionalHomeScreen />);
+  expect(screen.getByText('Comprobando pendientes…')).toBeTruthy();
+  mockNetwork.failed = true;
+  rerender(<ProfessionalHomeScreen />);
+  expect(screen.queryByText('Todo al día')).toBeNull();
+  fireEvent.press(screen.getByText('Reintentar'));
+  expect(mockNetwork.refresh).toHaveBeenCalledTimes(1);
+  mockNetwork.failed = false;
+  mockNetwork.ready = true;
+  rerender(<ProfessionalHomeScreen />);
+  expect(screen.getByText('Todo al día')).toBeTruthy();
 });
 
 it('keeps the empty week, automations and only actionable profile notices with their specific destinations', () => {

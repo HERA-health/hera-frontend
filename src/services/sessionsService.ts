@@ -132,6 +132,8 @@ export interface PublicCreatedSession {
 }
 
 export interface BookingQuote {
+  totalHidden?: false;
+  recipientCents?: number;
   firstVisitDurationMinutes?: number;
   patientIdentity?: { firstName: string; lastName: string };
   billingReadiness?: import('./billingReadiness').BillingReadiness;
@@ -151,6 +153,11 @@ export interface BookingQuote {
   baseTariffName: string | null;
   firstVisitFreeApplied: boolean;
 }
+
+export type ManagedBookingQuote = BookingQuote |
+  (Omit<BookingQuote,'totalHidden'|'price'|'basePrice'|'billingReadiness'> & {
+    totalHidden:true; price?:never; basePrice?:never; billingReadiness?:null;
+  });
 
 /**
  * Get available time slots for a specialist on a specific date

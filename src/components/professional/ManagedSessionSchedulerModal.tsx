@@ -9,7 +9,7 @@ import { VideoSetupNotice } from './VideoSetupNotice';
 import { loadPrivateCatalog, getManagedBookingQuote, type PrivateServiceOption } from '../../services/privateCatalogService';
 import { PrivateServicePicker } from '../scheduling/PrivateServicePicker';
 import { initialPrivateOption, privateOptionForModality } from '../../utils/privateServiceSelection';
-import type { BookingQuote } from '../../services/sessionsService';
+import type { ManagedBookingQuote } from '../../services/sessionsService';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -187,7 +187,7 @@ export function ManagedSessionSchedulerModal({
   const [packageRevision, setPackageRevision] = useState(0);
   const [packageNotice, setPackageNotice] = useState('');
   const [selectedOptionId, setSelectedOptionId] = useState<string>();
-  const [quote, setQuote] = useState<BookingQuote | null>(null);
+  const [quote, setQuote] = useState<ManagedBookingQuote | null>(null);
   const [quoteError, setQuoteError] = useState('');
   const [quoteRetry, setQuoteRetry] = useState(0);
   const [sessionPhone, setSessionPhone] = useState('');
@@ -899,7 +899,7 @@ export function ManagedSessionSchedulerModal({
             )}
 
             <View style={{ padding: 16, gap: 8, backgroundColor: theme.bgAlt, borderRadius: 12 }}>
-              <Text style={{ color: theme.textPrimary, fontWeight: '600' }}>{dateOnlyChange ? 'Se conserva el precio acordado de esta cita' : quote ? (quote.firstVisitFreeApplied ? `Primera sesión gratuita · ${quote.duration} min · 0 €` : quote.patientPackageId ? 'Incluida en tu bono · Sin importe adicional' : quote.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) + ' · Precio final') : quoteError || 'Selecciona paciente, modalidad y duración para consultar el precio'}</Text>
+              <Text style={{ color: theme.textPrimary, fontWeight: '600' }}>{dateOnlyChange ? 'Se conserva el precio acordado de esta cita' : quote ? (quote.firstVisitFreeApplied ? `Primera sesión gratuita · ${quote.duration} min · 0 €` : quote.patientPackageId ? 'Incluida en tu bono · Sin importe adicional' : quote.totalHidden ? (quote.recipientCents == null ? 'Precio privado' : (quote.recipientCents / 100).toLocaleString('es-ES', {style:'currency',currency:'EUR'}) + ' · Tu importe por atención') : quote.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) + ' · Precio final') : quoteError || 'Selecciona paciente, modalidad y duración para consultar el precio'}</Text>
               {type === 'PHONE_CALL' && <><Text style={{ color: theme.textSecondary }}>Llamarás al número indicado a la hora de la cita.</Text><TextInput accessibilityLabel="Teléfono para esta cita" value={sessionPhone} onChangeText={setSessionPhone} placeholder={dateOnlyChange ? 'Conservar teléfono de la cita' : '+34 600 000 000'} placeholderTextColor={theme.textSecondary} keyboardType="phone-pad" style={{ color: theme.textPrimary, borderWidth: 1, borderColor: theme.border, borderRadius: 8, padding: 12, minHeight: 44 }} /></>}
             </View>
             {errors.form && (

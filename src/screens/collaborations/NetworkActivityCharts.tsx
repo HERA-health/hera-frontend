@@ -15,12 +15,12 @@ export function CommissionTrend({
   activity?: boolean;
 }) {
   const points = months.flatMap((m) =>
-    m.month
+    m.month && (activity || (m.generatedCents!==null && m.settledCents!==null))
       ? [
           {
             month: m.month,
-            first: activity ? m.patients : m.generatedCents / 100,
-            second: activity ? m.sessions : m.settledCents / 100,
+            first: activity ? m.patients : (m.generatedCents ?? 0) / 100,
+            second: activity ? m.sessions : (m.settledCents ?? 0) / 100,
           },
         ]
       : [],

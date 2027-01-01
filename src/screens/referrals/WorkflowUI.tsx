@@ -9,10 +9,30 @@ import { ReferralCard } from './ReferralElements';
 import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
-export function WorkflowButton(props: React.ComponentProps<typeof Button>) {
+export function WorkflowButton({ glyph, ...props }: React.ComponentProps<typeof Button> & { glyph?: Icon }) {
   const { theme } = useTheme();
-  return <Button {...props} style={{ maxWidth: '100%', alignSelf: props.fullWidth ? 'stretch' : 'flex-start', flexShrink: 1, borderRadius: 10, minHeight: 44, ...(props.variant === 'outline' ? { borderColor: theme.border } : {}), ...props.style }} textStyle={{ fontSize: 14, flexShrink: 1, ...(props.variant === 'outline' ? { color: theme.textPrimary } : {}), ...props.textStyle }} />;
+  const { variant = 'primary', disabled, loading } = props;
+  const color = disabled || loading ? theme.textSecondary : variant === 'primary' ? theme.actionPrimaryText
+    : variant === 'danger' ? theme.textOnPrimary : variant === 'ghost' ? theme.link : theme.textPrimary;
+  const outlined = variant === 'outline' || variant === 'secondary';
+  return (
+    <Button {...props} accessibilityLabel={props.accessibilityLabel ?? (glyph && typeof props.children === 'string' ? props.children : undefined)}
+      icon={glyph ? <Ionicons name={glyph} size={18} color={color} /> : props.icon}
+      style={{
+        maxWidth: '100%', alignSelf: props.fullWidth ? 'stretch' : 'flex-start', flexShrink: 1,
+        borderRadius: 11, minHeight: 44, paddingHorizontal: props.size === 'small' ? 14 : 18,
+        ...(outlined && !disabled && !loading ? { borderColor: theme.borderStrong, borderWidth: 1, shadowOpacity: 0, elevation: 0 } : {}),
+        ...props.style,
+      }}
+      textStyle={{ fontSize: props.size === 'small' ? 14 : 15, lineHeight: 20, color, flexShrink: 1, textAlign: 'center', ...props.textStyle }}
+    />
+  );
 }
+
+export function WorkflowCaseButton({ onPress, children = 'Ver caso', fullWidth }: { onPress: () => void; children?: string; fullWidth?: boolean }) {
+  return <WorkflowButton size="small" variant="secondary" glyph="folder-open-outline" fullWidth={fullWidth} onPress={onPress}>{children}</WorkflowButton>;
+}
+
 interface RefreshProps {
   onPress: () => void;
   loading: boolean;
@@ -90,11 +110,11 @@ export function WorkflowHeader({ title, subtitle, eyebrow, action }: { title: st
 }
 export function WorkflowHeading({ title, subtitle, number, icon }: { title: string; subtitle?: string; number?: string; icon?: Icon }) {
   const { theme } = useTheme();
-  return <View style={{ gap: 8 }}><View style={workflow.inline}>{number || icon ? <View style={[workflow.icon, { backgroundColor: theme.bg }]}>{icon ? <Ionicons name={icon} size={20} color={theme.textSecondary} /> : <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>{number}</Text>}</View> : null}<Text accessibilityRole="header" style={{ flex: 1, color: theme.textPrimary, fontFamily: theme.fontHeading, fontSize: 20, lineHeight: 27 }}>{title}</Text></View>{subtitle ? <WorkflowHint>{subtitle}</WorkflowHint> : null}</View>;
+  return <View style={{ gap: 8 }}><View style={workflow.inline}>{number || icon ? <View style={[workflow.icon, { backgroundColor: theme.secondaryMuted }]}>{icon ? <Ionicons name={icon} size={20} color={theme.textPrimary} /> : <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansSemiBold }}>{number}</Text>}</View> : null}<Text accessibilityRole="header" style={{ flex: 1, color: theme.textPrimary, fontFamily: theme.fontHeading, fontSize: 20, lineHeight: 27 }}>{title}</Text></View>{subtitle ? <WorkflowHint>{subtitle}</WorkflowHint> : null}</View>;
 }
 export function WorkflowHint({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme();
-  return <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 22 }}>{children}</Text>;
+  return <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 15, lineHeight: 22 }}>{children}</Text>;
 }
 export function WorkflowTabs<T extends string>({value,options,onSelect,disabled=false}: {value:T;options:readonly {value:T;label:string;icon?:React.ComponentProps<typeof Ionicons>['name'];accessibilityLabel?:string}[];onSelect:(value:T)=>void;disabled?:boolean}) {
   const {theme} = useTheme();
@@ -103,8 +123,8 @@ export function WorkflowTabs<T extends string>({value,options,onSelect,disabled=
       const selected = option.value === value;
       return <AnimatedPressable key={option.value} accessibilityRole="tab" accessibilityLabel={option.accessibilityLabel ?? option.label} disabled={disabled}
         accessibilityState={{selected,disabled}} onPress={()=>onSelect(option.value)} hoverLift={false}
-        style={{minHeight:44,maxWidth:'100%',flexDirection:'row',alignItems:'center',gap:6,justifyContent:'center',paddingHorizontal:12,borderBottomWidth:3,borderColor:selected ? theme.secondaryDark : 'transparent'}}>
-        {option.icon && <Ionicons name={option.icon} size={16} color={selected ? theme.secondaryDark : theme.textSecondary}/>}<Text style={{fontFamily:selected ? theme.fontSansBold : theme.fontSansMedium,color:selected ? theme.secondaryDark : theme.textSecondary,fontSize:14}}>{option.label}</Text>
+        style={{minHeight:44,maxWidth:'100%',flexDirection:'row',alignItems:'center',gap:6,justifyContent:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:10,backgroundColor:selected ? theme.secondaryMuted : 'transparent'}}>
+        {option.icon && <Ionicons name={option.icon} size={16} color={selected ? theme.textPrimary : theme.textSecondary}/>}<Text style={{flexShrink:1,fontFamily:selected ? theme.fontSansBold : theme.fontSansMedium,color:selected ? theme.textPrimary : theme.textSecondary,fontSize:14}}>{option.label}</Text>
       </AnimatedPressable>;
     })}
   </View>;
@@ -122,24 +142,59 @@ export function WorkflowSummary({ title, children }: React.PropsWithChildren<{ t
   </>;
 }
 
+export type WorkflowFigure = { label: string; value: string; detail?: string };
+
+export function WorkflowFigures({ items }: { items: WorkflowFigure[] }) {
+  const { theme } = useTheme();
+  const [width, setWidth] = useState(0);
+  if (!items.length) return null;
+  const columns = width >= items.length * 164 ? items.length
+    : items.length === 6 && width >= 510 ? 3 : width >= 226 && items.length !== 3 ? 2 : 1;
+  return (
+    <View onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      style={{ backgroundColor: theme.bgMuted, paddingVertical: 14, borderRadius: 14, rowGap: 14 }}>
+      {Array.from({ length: Math.ceil(items.length / columns) }, (_, row) => (
+        <View key={row} style={{ flexDirection: 'row' }}>
+          {items.slice(row * columns, (row + 1) * columns).map(({ label, value, detail }, index) => (
+            <View key={label} accessible accessibilityLabel={label + ': ' + value + (detail ? ', ' + detail : '')}
+              style={{ flex: 1, minWidth: 0, gap: 3, paddingHorizontal: width < 280 ? 9 : width < 400 ? 12 : 18,
+                borderLeftWidth: index ? 1 : 0, borderColor: theme.borderStrong }}>
+              <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSansMedium, fontSize: 14, lineHeight: 19 }}>{label}</Text>
+              <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansBold, fontSize: width < 400 ? 21 : 24, lineHeight: 28 }}>{value}</Text>
+              {!!detail && <Text style={{ color: theme.textSecondary, fontFamily: theme.fontSans, fontSize: 14, lineHeight: 19 }}>{detail}</Text>}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function WorkflowMetric({value, label, icon}: {value: string | number; label: string; icon?: Icon}) {
   const { theme } = useTheme();
   return <View style={{alignSelf:'stretch',flexGrow:1,flexBasis:124,minWidth:112,padding:14,gap:5,borderWidth:1,borderRadius:12,borderColor:theme.border,backgroundColor:theme.bgCard}}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:9}}>{icon && <Ionicons name={icon} size={20} color={theme.secondaryDark} />}<Text style={{fontFamily:theme.fontSansSemiBold,color:theme.secondaryDark,fontSize:23,flexShrink:1}}>{value}</Text></View>
-    <Text style={{fontFamily:theme.fontSans,color:theme.textSecondary,fontSize:13}}>{label}</Text>
+    <View style={{flexDirection:'row',alignItems:'center',gap:9}}>{icon && <Ionicons name={icon} size={20} color={theme.secondaryDark} />}<Text style={{fontFamily:theme.fontSansBold,color:theme.textPrimary,fontSize:23,flexShrink:1}}>{value}</Text></View>
+    <Text style={{fontFamily:theme.fontSansMedium,color:theme.textSecondary,fontSize:14}}>{label}</Text>
   </View>;
 }
 export function WorkflowBadge({ label, tone = 'neutral' }: { label: string; tone?: 'success' | 'pending' | 'neutral' }) {
   const { theme } = useTheme();
-  return <View style={[workflow.badge, { backgroundColor: tone === 'success' ? theme.successLight : tone === 'pending' ? theme.warningBg : theme.bg, borderColor: theme.border }]}><Text style={{ color: theme.textPrimary, fontFamily: theme.fontSansSemiBold, fontSize: 12, lineHeight: 18 }}>{label}</Text></View>;
+  const dot = tone === 'success' ? theme.success : tone === 'pending' ? theme.warning : theme.textSecondary;
+  const backgroundColor = tone === 'success' ? theme.successBg : tone === 'pending' ? theme.warningBg : theme.bgAlt;
+  return (
+    <View style={[workflow.badge, { backgroundColor }]}>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} />
+      <Text style={{ color: theme.textPrimary, flexShrink: 1, fontFamily: theme.fontSansSemiBold, fontSize: 13, lineHeight: 18 }}>{label}</Text>
+    </View>
+  );
 }
 export function WorkflowDisclosure({ title, children, initiallyOpen = false }: { title: string; children: React.ReactNode; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
-  return <View style={{ gap: 12 }}><WorkflowButton variant="ghost" accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}>{open ? 'Ocultar' : 'Mostrar'} {title}</WorkflowButton>{open ? children : null}</View>;
+  return <View style={{ gap: 12 }}><WorkflowButton variant="outline" size="small" glyph={open ? 'chevron-up' : 'chevron-down'} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}>{open ? 'Ocultar' : 'Mostrar'} {title}</WorkflowButton>{open ? children : null}</View>;
 }
 export function WorkflowNotice({ children, icon = 'information-circle-outline' }: { children: React.ReactNode; icon?: Icon }) {
   const { theme } = useTheme();
-  return <View style={[workflow.notice, { backgroundColor: theme.bgCard, borderColor: theme.border }]}><Ionicons name={icon} size={21} color={theme.textSecondary} /><View style={{ flex: 1 }}><WorkflowHint>{children}</WorkflowHint></View></View>;
+  return <View style={[workflow.notice, { backgroundColor: theme.bgMuted, borderColor: theme.navigationBorder }]}><Ionicons name={icon} size={21} color={theme.textSecondary} /><View style={{ flex: 1 }}><WorkflowHint>{children}</WorkflowHint></View></View>;
 }
 export function WorkflowEmpty({ title, description, icon = 'file-tray-outline', action }: { title: string; description: string; icon?: Icon; action?: React.ReactNode }) {
   const { theme } = useTheme();
@@ -189,7 +244,7 @@ export const workflow = StyleSheet.create({
   filterButton: {alignSelf:'flex-end',minHeight:48},
   panel: { flexGrow: 1 },
   filterItem: {flexGrow:1,flexBasis:154,minWidth:0},
-  page: { width: '100%', maxWidth: 1400, alignSelf: 'center', padding: 20, gap: 20 },
+  page: { width: '100%', maxWidth: 1400, alignSelf: 'center', padding: 18, gap: 18 },
   headerButton: {
     minWidth: 44, minHeight: 44, borderRadius: 12, borderWidth: 1, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -197,8 +252,8 @@ export const workflow = StyleSheet.create({
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20, paddingVertical: 6 }, headerCopy: { flex: 1, minWidth: 220, gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 }, icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderWidth: 1, borderRadius: 14 },
-  badge: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6, alignSelf: 'flex-start' },
+  badge: { flexDirection: 'row', maxWidth: '100%', alignItems: 'center', gap: 7, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 6, alignSelf: 'flex-start' },
   empty: { padding: 28, gap: 14, alignItems: 'flex-start', minHeight: 230, justifyContent: 'center' }, emptyIcon: { width: 58, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  fieldRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 }, field: { flex: 1, minWidth: 220 },
+  fieldRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 }, field: { flexGrow: 1, flexBasis: 220, minWidth: 0, maxWidth: '100%' },
   footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
 });

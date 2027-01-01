@@ -208,7 +208,7 @@ export function NetworkNotes({
                 </Button>
               </>
             ) : (
-              <Button size="small" variant="ghost" disabled={busy} onPress={() => setRemoving(note.id)}>
+              <Button size="small" variant="outline" glyph="trash-outline" disabled={busy} onPress={() => setRemoving(note.id)}>
                 Eliminar nota
               </Button>
             )}
@@ -247,7 +247,8 @@ export function NetworkNotes({
               <Text style={{ color: theme.textPrimary, fontFamily: theme.fontSans }}>{entry.note}</Text>
               <Button
                 size="small"
-                variant="ghost"
+                variant="outline"
+                glyph="create-outline"
                 style={{ alignSelf: 'flex-start' }}
                 onPress={() => {
                   setPrevious(entry.note ?? '');
@@ -278,7 +279,7 @@ export function NetworkProfile({ entry, onSaved }: { entry: NetworkEntry; onSave
     { title: 'Perfil profesional completado', done: entry.profileComplete, date: entry.profileCompletedAt },
     entry.agreementPreview?.state === 'SCHEDULED'
       ? { title: 'Inicio de la colaboración', done: false, date: entry.agreementPreview.validFrom }
-      : { title: 'Acuerdo aceptado por ambos', done: entry.activeAgreement || !!valid?.acceptedAt, date: valid?.acceptedAt },
+      : { title: 'Incorporación confirmada', done: entry.activeAgreement || !!valid?.acceptedAt, date: valid?.acceptedAt },
   ];
   return (
     <>

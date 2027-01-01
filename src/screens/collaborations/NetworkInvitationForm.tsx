@@ -10,7 +10,7 @@ import {
   WorkflowHeading as Heading,
   WorkflowHeader,
   WorkflowColumns,
-  WorkflowHint,
+  WorkflowHint, WorkflowNotice,
   WorkflowSelect,
   workflow,
 } from '../referrals/WorkflowUI';
@@ -39,6 +39,7 @@ export function NetworkInvitationForm({
     specialty: '',
   });
   const [terms, setTerms] = useState<AgreementDraft>();
+  const invalidEmail = !!contact.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim());
   const validContact =
     !!contact.firstName.trim() &&
     !!contact.lastName.trim() &&
@@ -68,9 +69,9 @@ export function NetworkInvitationForm({
     <View style={{ gap: 14, width: '100%', alignSelf: 'center' }}>
       <WorkflowHeader title="Añadir colaborador" subtitle={step === 0
         ? 'Elige con quién quieres colaborar.'
-        : step === 2 ? 'Comprueba el destinatario y el reparto antes de enviar la propuesta.'
-        : <>Define las condiciones que propones a <ParticipantName>{name}</ParticipantName>.</>} />
-      <TermsStepBar step={step} />
+        : step === 2 ? 'Comprueba el destinatario y el reparto antes de enviar la invitación.'
+        : <>Configura la colaboración con <ParticipantName>{name}</ParticipantName>.</>} />
+      {step!==1 && <TermsStepBar step={step} />}
       {notice}
       {step === 0 ? (
         <>
@@ -94,12 +95,18 @@ export function NetworkInvitationForm({
               ]}
               onSelect={(specialty) => setContact((old) => ({ ...old, specialty }))}
             />
+            {invalidEmail && <WorkflowNotice>Introduce un correo profesional válido para continuar.</WorkflowNotice>}
+            {!invalidEmail && !validContact && <WorkflowHint>Completa el nombre, los apellidos y el correo profesional para continuar.</WorkflowHint>}
+            <WorkflowHint>Tras enviarla podrás copiar un enlace personal vinculado al correo que indiques.</WorkflowHint>
           </Card>
           <Card style={s.card}>
             <Heading icon="arrow-forward-circle-outline" title="Siguiente paso" />
-            <WorkflowHint>Vosotros decidís quién deriva y cómo se reparte cada sesión.</WorkflowHint>
-            <WorkflowHint>• Porcentaje por sesión, por ejemplo 40 % y 60 %.</WorkflowHint>
-            <WorkflowHint>• Importe fijo para quien atiende, por ejemplo 40 €.</WorkflowHint>
+            <WorkflowHint>Configura las condiciones de colaboración para la derivación de pacientes.</WorkflowHint>
+            <WorkflowNotice>El acuerdo sobre quién deriva a quién y las condiciones de la colaboración se decide entre vosotros fuera de Hera.</WorkflowNotice>
+            <WorkflowHint>En Hera puedes definir cómo se remunera cada paciente que derives a este colaborador, mediante dos opciones:</WorkflowHint>
+            <WorkflowHint><ParticipantName>Porcentaje por sesión.</ParticipantName> Indica el porcentaje del importe de las sesiones que se llevará cada parte.</WorkflowHint>
+            <WorkflowHint><ParticipantName>Importe fijo por sesión.</ParticipantName> Define una cantidad fija que recibirá el colaborador por cada sesión de los pacientes que le derives.</WorkflowHint>
+            <WorkflowHint>Estas condiciones se aplicarán a las derivaciones que realices a este colaborador.</WorkflowHint>
           </Card>
           </WorkflowColumns>
           <View style={workflow.footer}>
@@ -109,6 +116,7 @@ export function NetworkInvitationForm({
         </>
       ) : (
         <CollaborationTermsForm
+          steps={step===1 ? <TermsStepBar step={step}/> : undefined}
           busy={busy}
           partnerName={name}
           partnerEmail={contact.email.trim()}

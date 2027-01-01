@@ -93,12 +93,19 @@ test('offers the public directory for psychiatry without starting a private prop
   render(<ReferralComposer clientId="patient" access={{ clinicalToken: 'test' }} onCancel={jest.fn()} onSaved={jest.fn()} onOpenDirectory={openDirectory} />);
   fireEvent.press(await screen.findByText('Explorar el Directorio'));
   expect(openDirectory).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText(/No tienes acuerdos vigentes/)).toBeNull();
+  expect(screen.queryByText(/No tienes repartos vigentes/)).toBeNull();
 });
 
-test.each(['sent', 'directory', 'previous terms', 'patient changed', 'price changed', 'lost response'])('sends from the form and recovers the saved proposal on failure · %s', async outcome => {
+test('impide derivar un paciente del Directorio incluso mediante enlace directo', async () => {
+  jest.mocked(getReferralCandidate).mockResolvedValueOnce({ ...profiles[0], channel:'DIRECTORY' });
+  render(<ReferralComposer clientId="patient-test" agreementVersionId="version" access={{}} onSaved={jest.fn()} onCancel={jest.fn()} />);
+  expect(await screen.findByText(/Solo puedes derivar pacientes de tu cartera propia/)).toBeTruthy();
+  expect(screen.queryByText('Enviar al colaborador')).toBeNull();
+  expect(service.createReferral).not.toHaveBeenCalled();
+});
+test.each(['sent', 'previous terms', 'patient changed', 'price changed', 'lost response'])('sends from the form and recovers the saved proposal on failure · %s', async outcome => {
   const onSaved = jest.fn();
-  const channel = outcome === 'directory' ? 'DIRECTORY' as const : 'OWN' as const;
+  const channel = 'OWN' as const;
   const candidate = { ...profiles[0], priceCents:6000, channel, patientName:'Alba López',
     agreement: { number: 1, originShareBps: 4000, settlementMode: 'MONTHLY', requiresShareDisclosure: outcome === 'previous terms' } };
   jest.mocked(getReferralCandidate).mockResolvedValueOnce(candidate);
@@ -113,10 +120,10 @@ test.each(['sent', 'directory', 'previous terms', 'patient changed', 'price chan
   fireEvent.press(screen.getByText('Disponibilidad'));
   fireEvent.changeText(screen.getByLabelText('Explicación de la propuesta (opcional)'), 'Explicación de prueba');
   expect(screen.getByText('Alba López → Profesional A')).toBeTruthy();
-  const send = screen.getByRole('button', {name:channel === 'DIRECTORY' ? 'Enviar al paciente' : 'Enviar al colaborador'});
+  const send = screen.getByRole('button', {name:'Enviar al colaborador'});
   expect(send).toBeDisabled();
   const confirmation = screen.getByRole('checkbox', {name:/He informado al paciente.*precio total de la sesión/});
-  if (outcome === 'previous terms') expect(confirmation).toHaveTextContent(/mi porcentaje según el acuerdo vigente/);
+  if (outcome === 'previous terms') expect(confirmation).toHaveTextContent(/mi porcentaje según el reparto vigente/);
   else expect(confirmation).not.toHaveTextContent(/porcentaje|reparto|comisión/);
   fireEvent.press(confirmation);
   fireEvent.press(send);
@@ -151,7 +158,7 @@ test('saves the proposal and selected profile without copying search filters int
 
 const currentAgreement = { id: 'version', name: 'María', number: 2, originShareBps: 0, validUntil: null, scope: 'Consulta' };
 const returned: service.ReferralDetail = {
-  ...legacy, status: 'RETURNED', purpose: 'COMPLEMENTARY', channel: 'DIRECTORY', agreementVersionId: 'version',
+  ...legacy, status: 'RETURNED', purpose: 'COMPLEMENTARY', channel: 'OWN', agreementVersionId: 'version',
   content: { reason: 'AVAILABILITY', explanation: 'Revisar modalidad', needs: 'Dato privado', summary: 'Resumen anterior', transition: 'Cita' },
   authorizedAt: '2026-10-10T00:00:00Z',
   documents: [{ id: 'doc', fileName: 'anterior.pdf', sizeBytes: 123, mimeType: 'application/pdf', sha256: 'hash' }],
@@ -160,14 +167,14 @@ const returned: service.ReferralDetail = {
 
 test('recupera solo el motivo y la explicación de la devolución, sin reutilizar permisos ni adjuntos', async () => {
   jest.mocked(listEligibleAgreements).mockResolvedValueOnce({ items: [currentAgreement], hasMore: false });
-  jest.mocked(getReferralCandidate).mockResolvedValueOnce({ ...profiles[0], channel:'DIRECTORY' });
+  jest.mocked(getReferralCandidate).mockResolvedValueOnce({ ...profiles[0], channel:'OWN' });
   jest.mocked(service.createReferral).mockResolvedValueOnce({id:'siguiente'});
   const onSaved = jest.fn();
   render(<ReferralComposer returned={returned} previousId={returned.id} clientId="patient-test" access={{}} onSaved={onSaved} onCancel={jest.fn()} />);
   await screen.findByText(/Profesional A · /);
   expect(screen.getByText('¿Presencial u online?')).toBeTruthy();
   expect(screen.queryByText('anterior.pdf')).toBeNull();
-  expect(screen.getByText('Enviar al paciente')).toBeDisabled();
+  expect(screen.getByText('Enviar al colaborador')).toBeDisabled();
   fireEvent.press(screen.getByText('Guardar borrador'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith('siguiente'));
   expect(service.createReferral).toHaveBeenCalledWith(expect.objectContaining({
@@ -179,7 +186,7 @@ test('recupera solo el motivo y la explicación de la devolución, sin reutiliza
 
 test('pide revisar una versión diferente aunque solo exista una y exige texto para Otro motivo', async () => {
   jest.mocked(listEligibleAgreements).mockResolvedValueOnce({items:[currentAgreement],hasMore:false});
-  jest.mocked(getReferralCandidate).mockResolvedValueOnce({ ...profiles[0], channel:'DIRECTORY' });
+  jest.mocked(getReferralCandidate).mockResolvedValueOnce({ ...profiles[0], channel:'OWN' });
   render(<ReferralComposer returned={{...returned,agreementVersionId:'old'}} previousId={returned.id} clientId="patient-test" access={{}} onSaved={jest.fn()} onCancel={jest.fn()} />);
   const selector = await screen.findByLabelText('Colaborador *');
   expect(getReferralCandidate).not.toHaveBeenCalled();

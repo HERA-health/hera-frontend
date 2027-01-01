@@ -66,7 +66,7 @@ beforeEach(() => {
     session: { active: true, sessionId: 'session', createdAt: '2026-10-19T12:00:00Z', absoluteExpiresAt: '2026-10-19T14:00:00Z', idleExpiresAt: '2026-10-19T13:00:00Z' },
   };
   access = {
-    accessStatus: status, token: 'active', statusLoading: false, accessSubmitting: false,
+    markActivity: jest.fn(), accessStatus: status, token: 'active', statusLoading: false, accessSubmitting: false,
     loadStatus: jest.fn(async () => status), refreshStatus: jest.fn(async () => status),
     acceptDataProcessingAgreement: jest.fn(async () => undefined), setupClinicalPin: jest.fn(async () => undefined),
     rotateClinicalPin: jest.fn(async () => undefined), lockClinicalArea: jest.fn(async () => undefined), clearAccessState: jest.fn(async () => undefined),

@@ -232,7 +232,7 @@ export function PatientSessionsPanel({
       showAppAlert(
         appAlert,
         "Cancelar sesión",
-        `Se cancelará la cita del ${patientDate(row.date, true)}.${payment ? ` Devolución: ${paymentAmount(payment.cancellationRefundCents)}.` : ""}`,
+        `Se cancelará la cita del ${patientDate(row.date, true)}.${payment ? ` Devolución: ${paymentAmount(payment.cancellationRefundCents)}.` : row.networkShare?.paymentManagedByOrigin ? " Se solicitará la devolución del saldo pendiente al paciente. El cobro lo gestiona quien lo derivó." : ""}`,
         [
           { text: "Volver", style: "cancel" },
           {
@@ -494,7 +494,7 @@ export function PatientSessionsPanel({
                         label: "Importe",
                         value:
                           selected.price.amount === null
-                            ? "Sin precio registrado"
+                            ? selected.networkShare?.totalHidden ? "Importe privado" : "Sin precio registrado"
                             : patientMoney(
                                 Math.round(selected.price.amount * 100),
                               ),
@@ -503,7 +503,7 @@ export function PatientSessionsPanel({
                         label: "Estado",
                         value: statusLabels[selected.status] || selected.status,
                       },
-                      { label: "Pago", value: paymentLabel(selected) },
+                      { label: "Pago", value: selected.networkShare?.paymentManagedByOrigin ? "Lo gestiona quien derivó al paciente" : paymentLabel(selected) },
                     ].map((item) => (
                       <View
                         key={item.label}
@@ -614,19 +614,23 @@ export function PatientSessionsPanel({
                       value={
                         selected.invoice
                           ? selected.invoice.invoiceNumber ?? "Borrador sin número"
-                          : "Esta sesión no tiene factura vinculada"
+                          : selected.networkShare?.invoicedByOrigin
+                            ? "La emite quien derivó al paciente"
+                            : "Esta sesión no tiene factura vinculada"
                       }
                     />
-                    <Button
-                      size="small"
-                      variant="outline"
-                      disabled={busy}
-                      onPress={() => void invoice()}
-                    >
-                      {selected.invoice
-                        ? isEditableInvoiceDraft(selected.invoice) ? "Vista previa" : "Ver factura"
-                        : "Gestionar factura"}
-                    </Button>
+                    {!selected.networkShare?.invoicedByOrigin && (
+                      <Button
+                        size="small"
+                        variant="outline"
+                        disabled={busy}
+                        onPress={() => void invoice()}
+                      >
+                        {selected.invoice
+                          ? isEditableInvoiceDraft(selected.invoice) ? "Vista previa" : "Ver factura"
+                          : "Gestionar factura"}
+                      </Button>
+                    )}
                     {selected.invoice ? (
                       <>
                         <Field
@@ -717,7 +721,7 @@ export function PatientSessionsPanel({
                       ? "PHONE_CALL"
                       : "IN_PERSON",
                 optionId: selected.privateOptionId,
-                paidOnline: Boolean(selected.paymentBooking),
+                paidOnline: Boolean(selected.paymentBooking || selected.networkShare?.paymentManagedByOrigin),
               }
             : null
         }

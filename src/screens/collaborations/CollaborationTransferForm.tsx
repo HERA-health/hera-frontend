@@ -46,8 +46,8 @@ export function CollaborationTransferForm({ collaborationId, invoiceId, isOrigin
     <Text>{compact
       ? (isOrigin ? 'Registra solo el dinero recibido fuera de HERA.' : 'Registra solo el pago ya realizado fuera de HERA.') + ' Máximo ' + money(availableCents) + '.'
       : 'Pendiente de registrar en esta liquidación: ' + money(availableCents) + '. Los pagos registrados ya están descontados, aunque falte confirmar su recepción.'}</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-      <View style={{ flexGrow: 1, flexBasis: 185 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
+      <View style={{ flexGrow: 1, flexBasis: 185, maxWidth: '100%', minWidth: 0 }}>
         <Field required style={{ minHeight: 54, marginTop: 1 }} editable={!busy} placeholder="Ej. 24,00" label={isOrigin ? 'Importe cobrado (€)' : 'Importe de la transferencia externa (€)'}
           keyboardType="decimal-pad" value={balanceChanged ? '' : amount} onChangeText={value => {
             setExpectedAvailableCents(availableCents);
@@ -55,10 +55,10 @@ export function CollaborationTransferForm({ collaborationId, invoiceId, isOrigin
             setError('');
           }} />
       </View>
-      <View style={{ flexGrow: 1, flexBasis: 265 }}>
+      <View style={{ flexGrow: 1, flexBasis: 265, maxWidth: '100%', minWidth: 0 }}>
         <WorkflowDate label="Fecha de la transferencia" value={day} onChangeText={setDay} disabled={busy} />
       </View>
-      <View style={{ flexGrow: 1, flexBasis: 250 }}>
+      <View style={{ flexGrow: 1, flexBasis: 250, maxWidth: '100%', minWidth: 0 }}>
         <Field required style={{ minHeight: 54, marginTop: 1 }} editable={!busy} placeholder="Ej. Bizum o referencia bancaria" label="Referencia de la transferencia"
           value={reference} onChangeText={setReference} />
       </View>
@@ -66,7 +66,7 @@ export function CollaborationTransferForm({ collaborationId, invoiceId, isOrigin
     {balanceChanged ? <Text error>El saldo ha cambiado. Revisa los pagos registrados y vuelve a indicar el importe solo si es un pago distinto.</Text>
       : error ? <Text error>{error}</Text> : null}
     <View style={workflow.actionEnd}>
-      <Button loading={busy} disabled={busy || balanceChanged || !reference.trim() || !amount} onPress={() => void save()}>{compact ? (isOrigin ? 'Guardar cobro' : 'Guardar pago') : (isOrigin ? 'Registrar cobro recibido' : 'Declarar transferencia realizada')}</Button>
+      <Button glyph="checkmark-circle-outline" loading={busy} disabled={busy || balanceChanged || !reference.trim() || !amount} onPress={() => void save()}>{compact ? (isOrigin ? 'Guardar cobro' : 'Guardar pago') : (isOrigin ? 'Registrar cobro recibido' : 'Declarar transferencia realizada')}</Button>
     </View>
   </>;
 }

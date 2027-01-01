@@ -1,8 +1,9 @@
+import { CollaborationSettings } from './CollaborationSettings';
 import { ParticipantName, ProposalRecipient } from './ProfessionalIdentity';
 import { ResumeAgreement, SuspendAgreementDialog } from './AgreementPause';
 import { ActionsMenu } from '../../components/common/ActionsMenu';
 import { DetailDialog } from '../../components/professional/patient-detail/PatientDetailPrimitives';
-import {fixedLimit} from './agreementShare';
+import {fixedAmount,fixedLimit} from './agreementShare';
 import { HistoricalConditions, VersionDetails } from './VersionDetails';
 import {TermsDirection,TermsModel,TermsSplit,TermsValidity,TermsModalities,TermsSummary,emptyTerms,draftIssue,s as termStyles} from './NetworkTermsEditor';
 import type {AgreementDraft} from '../../services/professionalNetworkService';
@@ -34,24 +35,34 @@ const dateValue = (value: string, end = false) => {
   return parsed.iso;
 };
 function termsFromVersion(initial: service.CollaborationVersion): AgreementDraft {
-    return {...emptyTerms(), share:initial.fixedFeeCents == null ? String(initial.originShareBps/100) : '',
+    return {...emptyTerms(), collector:initial.collector, issuer:initial.issuer, showTotal:initial.showTotal,
+      showSplit:initial.showSplit, showPeers:initial.showPeers, patientRate:initial.patientRateCents ? String(initial.patientRateCents / 100).replace('.',',') : '', share:initial.fixedFeeCents == null && initial.originShareBps != null ? String(initial.originShareBps/100) : '',
       model:initial.fixedFeeCents == null ? 'PERCENT' : 'FIXED',
       fixedFee:initial.fixedFeeCents == null ? '' : String(initial.fixedFeeCents / 100).replace('.', ','),
-      from:getMadridDateKey(new Date(initial.validFrom)),until:initial.validUntil ? getMadridDateKey(new Date(Date.parse(initial.validUntil)-1)) : '',
+      from:initial.status==='ACCEPTED' ? getMadridDateKey() : getMadridDateKey(new Date(initial.validFrom)),until:initial.validUntil ? getMadridDateKey(new Date(Date.parse(initial.validUntil)-1)) : '',
       online:initial.sessionTypes.includes('VIDEO_CALL'),inPerson:initial.sessionTypes.includes('IN_PERSON'),phone:initial.sessionTypes.includes('PHONE_CALL'),
       settlement:initial.settlementMode,duration:initial.validUntil ? 'FIXED' : initial.renewalMonths ? 'RENEW':'OPEN',
       renewalMonths:initial.renewalMonths ?? 12};
 }
 
-const confirmationLabel = 'Actúo como profesional autónomo habilitado y confirmo que el reparto, la vigencia y las demás condiciones coinciden con lo acordado.';
-
-export function CollaborationTermsForm({ allowDirection, reviewing, onReview, initial, savedTerms, busy, onSubmit, onCancel, introduction, draftLink, partnerName, partnerEmail }: { allowDirection?: boolean; reviewing?: boolean; onReview?: (review:boolean) => void; partnerName?:string; partnerEmail?:string; draftLink?: string; savedTerms?: AgreementDraft; introduction?: React.ReactNode; initial?: service.CollaborationVersion; busy: boolean; onSubmit: (terms: service.CollaborationTerms) => Promise<void>; onCancel: (draft: AgreementDraft) => void }) {
+export function CollaborationTermsForm({ steps, history, allowDirection, reviewing, onReview, initial, savedTerms, busy, onSubmit, onCancel, introduction, draftLink, partnerName, partnerEmail }: { steps?:React.ReactNode; history?:service.CollaborationVersion[]; allowDirection?: boolean; reviewing?: boolean; onReview?: (review:boolean) => void; partnerName?:string; partnerEmail?:string; draftLink?: string; savedTerms?: AgreementDraft; introduction?: React.ReactNode; initial?: service.CollaborationVersion; busy: boolean; onSubmit: (terms: service.CollaborationTerms) => Promise<void>; onCancel: (draft: AgreementDraft) => void }) {
   const [d,setDraft] = useState<AgreementDraft>(() => {
     return initial ? {...termsFromVersion(initial), direction: allowDirection ? initial.proposalDirection : undefined} : savedTerms ?? emptyTerms();
   });
   const {share,from,until,online,inPerson,phone,settlement} = d;
+  const priorAt=(iso:string)=>history?.find(v=>v.status==='ACCEPTED' && v.validFrom<=iso && (!v.validUntil || v.validUntil>iso));
+  const previewDate=(date:string,end=false)=>{
+    if(!history || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+    const instant=parseMadridDateTime(date,'00:00');
+    if(!instant) return undefined;
+    try{return priorAt(end ? dateValue(date,true) : instant.iso);}catch{return undefined;}
+  };
+  const previous=previewDate(from);
+  const after=d.duration==='FIXED' ? previewDate(until,true) : undefined;
+  const describe=(v:service.CollaborationVersion)=>v.fixedFeeCents!=null ? fixedAmount(v.fixedFeeCents)+' por atención' :
+    v.originShareBps==null ? 'Reparto privado' : v.originShareBps/100+' % para ti';
   const territory = 'ES';
-  const [attested, setAttested] = useState(false); const [error, setError] = useState('');
+ const [error, setError] = useState('');
   const [configuration, setConfiguration] = useState<Awaited<ReturnType<typeof service.getConfiguration>>>([]);
   const [draftState, setDraftState] = useState<'loading' | 'ready' | 'error'>(draftLink ? 'loading' : 'ready');
   const [draftAttempt, setDraftAttempt] = useState(0);
@@ -74,7 +85,6 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
   const options = configuration.find(entry => entry.territory === territory && (entry.accrualPolicy === 'ATTENDANCE_V2' || entry.accrualPolicy === 'COLLECTION_V1'));
 
   const change = (patch:Partial<AgreementDraft>) => {
-    setAttested(false);
     if (options) setError('');
     setDraft(old=>({...old,...patch}));
   };
@@ -82,7 +92,7 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
   const save = async () => {
     setError('');
     try {
-      if (!options || (!editingTerms && !attested)) throw new Error('Revisa y confirma las condiciones.');
+      if (!options) throw new Error('No se han cargado las opciones de colaboración.');
       const issue = draftIssue(d); if (issue) throw new Error(issue);
       const fixedFeeCents = d.model === 'FIXED' ? toCents(d.fixedFee ?? '') : undefined;
       const originShareBps = fixedFeeCents == null ? toCents(share) : 0;
@@ -101,7 +111,9 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
         accrualPolicy: options.accrualPolicy,
         renewalMonths: d.duration === 'RENEW' ? d.renewalMonths ?? 12 : null,
         territory, originShareBps, validFrom, validUntil, sessionTypes,
-        autonomousAndAuthorized: true, technicalTermsConfirmed: true,
+        collector:d.collector ?? 'RECIPIENT', issuer:d.issuer ?? 'RECIPIENT',
+        showTotal:d.showTotal ?? true, showSplit:d.showSplit ?? true, showPeers:d.showPeers ?? false,
+        ...(d.patientRate?.trim() && {patientRateCents:toCents(d.patientRate)}),
       });
     } catch (err) { setError(err instanceof Error ? err.message : 'Revisa los datos.'); }
   };
@@ -109,6 +121,7 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
   if (draftState === 'error') return <Card><Text error>No se pudo abrir el borrador.</Text><Button onPress={() => setDraftAttempt(n => n + 1)}>Reintentar</Button><Button onPress={() => onCancel(d)}>Volver</Button></Card>;
   const controls = {d,change,disabled:busy};
   const content = <View style={{gap:14}}>
+    {steps}
     {introduction}
     {!reviewing && <>
     {allowDirection && <Card style={termStyles.card}>
@@ -116,15 +129,15 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
       <TermsDirection {...controls}/>
     </Card>}
     <Card style={termStyles.card}><WorkflowHeading icon="swap-horizontal-outline" title="Reparto económico"
-      subtitle="Comprobad que las normas de ambas profesiones permiten el reparto que queréis pactar."/>
+      subtitle="Tú defines el reparto. Es tu responsabilidad comunicárselo a tu colaboradora antes de invitarla. Hera solo lo usa para calcular."/>
       {!allowDirection && <WorkflowHint>Tú derivas pacientes y {partnerName ? <ParticipantName>{partnerName}</ParticipantName> : 'el otro profesional'} los atiende.</WorkflowHint>}
       <TermsModel {...controls}/>
-      <TermsSplit {...controls}/>
+      <TermsSplit partner={partnerName} {...controls}/>
       {options && <View style={termStyles.row}>
         <View style={termStyles.field}>
           <WorkflowHeading title="Base de cálculo"/>
           <WorkflowHint>{options.accrualPolicy === 'ATTENDANCE_V2'
-            ? 'Importe de la sesión atendida tras descuentos y antes de impuestos. En el Directorio se descuenta primero la comisión de HERA.'
+            ? 'Importe de la sesión atendida tras descuentos y antes de impuestos.'
             : 'Solo se tiene en cuenta la base cobrada de las sesiones elegibles.'}</WorkflowHint>
         </View>
         <View style={termStyles.field}>
@@ -136,6 +149,7 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
         </View>
       </View>}
     </Card>
+    <CollaborationSettings {...controls} partner={partnerName} />
     <Card style={termStyles.card}><WorkflowHeading icon="calendar-outline" title="Vigencia"/><TermsValidity {...controls}/></Card>
     <Card style={termStyles.card}><WorkflowHeading icon="videocam-outline" title="Modalidades de consulta"/>
       <TermsModalities {...controls}/>
@@ -151,11 +165,13 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
         <Button disabled={!options || busy} onPress={() => void save()}>Revisar condiciones</Button>
       </View>
     </> : <Card style={termStyles.card}>
-      <WorkflowHeading icon="checkmark-circle-outline" title="Confirmar condiciones" />
-      {d.direction === 'BOTH' && <WorkflowHint>Una confirmación activa los dos sentidos, con liquidaciones independientes.</WorkflowHint>}
+      <WorkflowHeading icon="checkmark-circle-outline" title={initial?.status === 'ACCEPTED' ? 'Actualizar reparto' : 'Enviar invitación'} />
       {reviewing && d.model === 'FIXED' && <WorkflowHint>{fixedLimit}</WorkflowHint>}
-      <WorkflowHint>Cuando ambos confirméis esta versión, podréis adjuntar vuestro propio PDF privado. El archivo es opcional y no modifica los cálculos.</WorkflowHint>
-      <Check checked={attested} disabled={!options || busy} onChange={setAttested} label={confirmationLabel} />
+        {history && <WorkflowNotice>
+          {previous ? 'Antes del cambio se aplica la versión '+previous.number+' · '+describe(previous)+'. ' : ''}
+          {d.duration==='FIXED' ? after ? 'Tras la fecha final volverá la versión '+after.number+' · '+describe(after)+'.' :
+            'Tras la fecha final no quedará un reparto vigente.' : 'La nueva versión continuará hasta que la cambies.'}
+        </WorkflowNotice>}
       {options && error ? <Text error>{error}</Text> : null}
       {draftLink ? <><Button variant="outline" disabled={busy || savingDraft} onPress={async () => {
         setSavingDraft(true); setError(''); setDraftMessage('');
@@ -163,14 +179,14 @@ export function CollaborationTermsForm({ allowDirection, reviewing, onReview, in
         catch { setError('No se pudo guardar el borrador. Reintenta.'); } finally { setSavingDraft(false); }
       }}>Guardar borrador</Button>{draftMessage ? <Text>{draftMessage}</Text> : null}</> : null}
       {partnerEmail && !draftLink && <ProposalRecipient name={partnerName} email={partnerEmail} />}
-      <WorkflowHint>La otra persona podrá confirmar, pedir cambios o rechazar la propuesta.</WorkflowHint>
+      <WorkflowHint>{initial?.status === 'ACCEPTED' ? 'El cambio se aplicará desde la fecha elegida. Avisaremos al colaborador sin pedirle otra aceptación.' : 'El acuerdo es entre vosotros y fuera de Hera. Hera no pide consentimiento de las condiciones ni las garantiza. Comunícaselas a tu colaborador antes de invitarle: al aceptar la invitación, acepta formar parte con esas condiciones.'}</WorkflowHint>
       <View style={workflow.actionEnd}>
-        <Button variant="ghost" disabled={busy || savingDraft} onPress={() => { if (!onReview) return onCancel(d); setAttested(false); setError(''); onReview(false); }}>Volver</Button>
-        <Button loading={busy} disabled={!options || !attested || savingDraft} onPress={() => void save()}>{partnerEmail && !draftLink ? 'Enviar propuesta' : 'Proponer condiciones'}</Button>
+        <Button variant="ghost" disabled={busy || savingDraft} onPress={() => { if (!onReview) return onCancel(d); setError(''); onReview(false); }}>Volver</Button>
+        <Button loading={busy} disabled={!options || savingDraft || busy} onPress={() => void save()}>{initial?.status === 'ACCEPTED' ? 'Guardar reparto' : 'Enviar invitación'}</Button>
       </View>
     </Card>}</View>;
   const summary = <View style={{gap:12}}>{options && <TermsSummary d={d} name={partnerName} email={reviewing ? undefined : partnerEmail} accrualPolicy={options.accrualPolicy}/>}
-      <WorkflowNotice icon="shield-checkmark-outline">El reparto se aplicará cuando ambos confirméis las mismas condiciones y llegue la fecha de inicio.</WorkflowNotice></View>;
+      <WorkflowNotice icon="shield-checkmark-outline">Hera usa estos datos solo para calcular el reparto de cada sesión. El acuerdo es entre vosotros y se hace fuera de Hera.</WorkflowNotice></View>;
   return reviewing ? <WorkflowColumns primaryWeight={0.75}>{summary}{content}</WorkflowColumns>
     : <WorkflowColumns primaryWeight={2.25}>{content}{summary}</WorkflowColumns>;
 }
@@ -181,15 +197,13 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
     source?: service.CollaborationVersion;
     revision: number;
   } | null>(null);
-  const [attested, setAttested] = useState(false);
+
   const [reason, setReason] = useState('');
-  const [changeReason, setChangeReason] = useState('');
-  const [requesting, setRequesting] = useState(false);
   const [cutOff, setCutOff] = useState('');
   const [management, setManagement] = useState<'suspend' | 'terminate' | 'reschedule' | null>(null);
   const [managementError, setManagementError] = useState('');
   useEffect(() => {
-    setAttested(false); setRequesting(false); setChangeReason(''); setReason('');
+    setReason('');
     setEditing(null);
   }, [collaboration.versions[0]?.id, collaboration.changeRequest?.kept, collaboration.terminatedAt]);
   const mutate = async (action: service.AgreementAction) => run(action, key => service.decideCollaboration(collaboration.id, action, key));
@@ -199,12 +213,12 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
   const target = collaboration.versions.find(v => v.status === 'PROPOSED' && !expired(v))
     ?? collaboration.versions.find(v => v.status === 'ACCEPTED' && Date.parse(v.validFrom) <= now && !expired(v));
   const review = collaboration.changeRequest?.versionId === target?.id ? collaboration.changeRequest : null;
-  const waiting = !!review && !review.kept;
+  const waiting = false;
   const scheduled = !!collaboration.terminatedAt && Date.parse(collaboration.terminatedAt) > now;
   const ended = !!collaboration.terminatedAt && !scheduled;
   const canChangeEnd = scheduled && collaboration.terminatedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id);
   const accepted = collaboration.versions.some(v => v.status === 'ACCEPTED');
-  const canSuspend = accepted && !collaboration.suspendedAt && !collaboration.terminatedAt;
+  const canSuspend = isOrigin && accepted && !collaboration.suspendedAt && !collaboration.terminatedAt;
   const openManagement = (action: typeof management) => {
     setReason('');
     setManagementError('');
@@ -235,8 +249,9 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
       allowDirection={!!collaboration.proposalLink}
       partnerName={collaboration.recipient.name}
       initial={editing.source}
+      history={!restart && editing.source?.status==='ACCEPTED' ? collaboration.versions : undefined}
       busy={busy}
-      introduction={restart && <WorkflowHint>Revisa las condiciones y la nueva vigencia. Tu colaborador deberá confirmarlas. Se conservan las liquidaciones anteriores. Los pacientes no se trasladan automáticamente.</WorkflowHint>}
+      introduction={restart && <WorkflowHint>Revisa las condiciones y la nueva vigencia. Tu colaborador recibirá una nueva invitación. Se conservan las liquidaciones anteriores. Los pacientes no se trasladan automáticamente.</WorkflowHint>}
       onCancel={() => setEditing(null)}
       onSubmit={async version => {
         if (restart && collaboration.terminatedAt) {
@@ -254,7 +269,7 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
   const suspending = management === 'suspend' && canSuspend;
   const partner = isOrigin ? collaboration.recipient.name : collaboration.origin.name;
   const actions = !collaboration.proposalLink && !collaboration.terminatedAt && <ActionsMenu context="de la colaboración" items={[
-    ...(canSuspend ? [{label:'Suspender nuevas derivaciones', icon:'pause-circle-outline' as const, disabled:busy, onPress:() => openManagement('suspend')}] : []),
+    ...(canSuspend ? [{label:'Pausar colaboración', icon:'pause-circle-outline' as const, disabled:busy, onPress:() => openManagement('suspend')}] : []),
     {label:'Finalizar colaboración económica', icon:'flag-outline', disabled:busy, destructive:true, onPress:() => openManagement('terminate')},
   ]} />;
   const versions = collaboration.versions;
@@ -269,7 +284,7 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
     if (v.status === 'SUPERSEDED') return 'Propuesta sustituida';
     if (v.status === 'PROPOSED') return expired(v) ? 'Propuesta caducada'
       : v.needsReissue ? 'Requiere actualización' : waiting ? 'Cambios solicitados'
-      : isOrigin ? 'Pendiente de confirmación' : 'Pendiente de tu respuesta';
+      : isOrigin ? 'Invitación enviada' : 'Pendiente de tu respuesta';
     if (ended) return 'Finalizada';
     if (expired(v)) return 'Fuera de vigencia';
     if (Date.parse(v.validFrom) > now) return 'Inicio programado';
@@ -283,10 +298,10 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
   return <>
     {collaboration.terminatedAt && <Card>
       <WorkflowBadge label={scheduled ? 'Finalización programada' : 'Colaboración finalizada'} />
-      <Text>No se admiten nuevas incorporaciones. {scheduled ? 'El reparto terminará el' : 'El reparto terminó el'} {dateTime(collaboration.terminatedAt)}. {collaboration.terminationReason}</Text>
+      <Text>{scheduled ? 'Se admiten citas para sesiones anteriores al cierre. El reparto terminará el' : 'El reparto terminó el'} {dateTime(collaboration.terminatedAt)}. {collaboration.terminationReason}</Text>
       <Text>Las sesiones anteriores al cierre conservan sus condiciones. Puedes seguir revisando facturas y registrando los cobros pendientes.</Text>
       {canChangeEnd && <Button variant="outline" disabled={busy} onPress={() => openManagement('reschedule')}>Cambiar o cancelar finalización</Button>}
-      {ended && collaboration.successorId && onOpen ? <Button onPress={() => onOpen(collaboration.successorId!)}>Abrir nuevo acuerdo</Button> : ended && isOrigin && onOpen ? <Button onPress={() => {
+      {ended && collaboration.successorId && onOpen ? <Button onPress={() => onOpen(collaboration.successorId!)}>Abrir nuevo reparto</Button> : ended && isOrigin && onOpen ? <Button onPress={() => {
         const previous = current ?? versions.find(v => v.status === 'ACCEPTED') ?? versions[0];
         setEditing({kind:'restart', revision:collaboration.revision, source:previous && {
           ...previous, validFrom:new Date().toISOString(), validUntil:new Date(Date.now()+365*86400000).toISOString(),
@@ -294,23 +309,12 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
       }}>Volver a colaborar</Button> : null}
       {scheduled && !canChangeEnd ? <WorkflowHint>La fecha de cierre fue comunicada por tu colaborador. Si necesitáis cambiarla, pídele que la actualice antes de que llegue.</WorkflowHint> : null}
     </Card>}
-    {accepted && collaboration.suspendedAt && !collaboration.terminatedAt && <Card>
-      <WorkflowBadge label="Acuerdo en pausa" tone="pending" />
-      <WorkflowHint>Los casos actuales mantienen sus condiciones. La reactivación requiere la conformidad de ambos profesionales.</WorkflowHint>
-      <ResumeAgreement id={collaboration.id} revision={collaboration.revision} partner={partner} busy={busy} run={run}
-        request={!collaboration.resumeRequestedBy ? null : collaboration.resumeRequestedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id) ? 'SELF' : 'PARTNER'} />
-    </Card>}
-    {target && !collaboration.terminatedAt && (waiting || review?.kept) && <Card>
-      {waiting ? <>
-        <WorkflowHeading title="Modificaciones solicitadas" subtitle={'Versión ' + target.number} />
-        <Text>{review?.reason}</Text>
-        {isOrigin ? <View style={styles.row}>
-          <Button disabled={busy} onPress={() => editVersion(target)}>Revisar condiciones</Button>
-          {!target.needsReissue && <Button variant="outline" disabled={busy} onPress={() => void mutate({ action:'KEEP_TERMS', versionId:target.id, revision:collaboration.revision })}>Mantener condiciones</Button>}
-        </View> : <WorkflowHint><ParticipantName>{partner}</ParticipantName> debe responder. {accepted ? 'Las condiciones vigentes se mantienen.' : 'Aún no se han confirmado las condiciones.'}</WorkflowHint>}
-      </> : <>
-        {review?.kept && <WorkflowHint><ParticipantName>{collaboration.origin.name}</ParticipantName> ha decidido mantener las condiciones de la versión {target.number}.</WorkflowHint>}
-      </>}
+    {collaboration.originSetupPending && <WorkflowNotice>{isOrigin ? 'Configura tu propio reparto, cobro y permisos antes de derivar pacientes en este sentido.' : 'La otra persona todavía tiene que configurar su propio reparto para derivarte pacientes.'}</WorkflowNotice>}
+    {accepted && collaboration.suspendedAt && !collaboration.originSetupPending && !collaboration.terminatedAt && <Card>
+      <WorkflowBadge label="Reparto en pausa" tone="pending" />
+      <WorkflowHint>Las citas se gestionan según la decisión de cada caso. Quien deriva puede reactivar la colaboración.</WorkflowHint>
+      {isOrigin && <ResumeAgreement id={collaboration.id} revision={collaboration.revision} partner={partner} busy={busy} run={run}
+        request={!collaboration.resumeRequestedBy ? null : collaboration.resumeRequestedBy === (isOrigin ? collaboration.origin.id : collaboration.recipient.id) ? 'SELF' : 'PARTNER'} />}
     </Card>}
     {versions[0]?.status === 'REJECTED' && primary !== versions[0] && <WorkflowNotice>
       Última propuesta rechazada. {versions[0].responseReason} Las condiciones vigentes se mantienen.
@@ -323,53 +327,37 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
       return <Card key={version.id}>
         <View style={workflow.footer}>
           <View style={[styles.row, {maxWidth:'100%'}]}>
-            <Text title>{isProposal ? 'Reparto propuesto' : 'Reparto por sesión'}</Text>
+            <Text title>{collaboration.originSetupPending ? 'Reparto pendiente de configurar' : 'Reparto por sesión'}</Text>
             {(!isProposal || !collaboration.proposalLink || version.needsReissue) &&
               <WorkflowBadge label={versionStatus(version)} tone={isProposal ? 'pending' : current === version && !ended && !collaboration.suspendedAt ? 'success' : 'neutral'} />}
           </View>
           {(canPropose || (first && actions)) && <View style={[styles.row, {maxWidth:'100%'}]}>
-            {canPropose && <Button variant="outline" size="small" disabled={busy} onPress={() => editVersion(version)}>
-              {version.needsReissue ? 'Actualizar propuesta' : version.status === 'REJECTED' || expired(version) ? 'Preparar nueva propuesta' : 'Proponer cambios'}
+            {canPropose && <Button glyph="create-outline" variant="secondary" size="small" disabled={busy} onPress={() => editVersion(version)}>
+              {collaboration.originSetupPending ? 'Configurar mi reparto' : version.needsReissue ? 'Actualizar propuesta' : version.status === 'REJECTED' || expired(version) ? 'Preparar nueva propuesta' : 'Modificar reparto'}
             </Button>}
             {first && actions}
           </View>}
         </View>
-        {isProposal && version.needsReissue && <WorkflowNotice>Esta propuesta utilizaba el modelo anterior. {isOrigin ? 'Revisa y envía de nuevo las condiciones para que la otra persona pueda confirmarlas.' : 'Pide al otro profesional que envíe las condiciones actualizadas.'}</WorkflowNotice>}
-        <VersionDetails collaboration={collaboration} version={version} busy={busy} run={run}
-          allowUpload={version.status === 'ACCEPTED' && !ended} />
+        {isProposal && version.needsReissue && <WorkflowNotice>Esta propuesta utilizaba el modelo anterior. {isOrigin ? 'Revisa y envía de nuevo las condiciones para que la otra persona pueda aceptar la invitación.' : 'Pide al otro profesional que envíe las condiciones actualizadas.'}</WorkflowNotice>}
+        {!collaboration.originSetupPending && <VersionDetails collaboration={collaboration} version={version} busy={busy} run={run}
+          allowUpload={version.status === 'ACCEPTED' && !ended} />}
         {version.status === 'ACCEPTED' && <View style={workflow.footer}>
-          <WorkflowHint>Condiciones confirmadas por ambos · Versión {version.number}</WorkflowHint>
-          <WorkflowDisclosure title={version.historical ? 'historial de la versión' : 'confirmaciones'}>
+          <WorkflowHint>Reparto · Versión {version.number}</WorkflowHint>
+          <WorkflowDisclosure title={version.historical ? 'historial de la versión' : 'historial del reparto'}>
             {confirmationTimes(version)}
             <HistoricalConditions version={version}/>
           </WorkflowDisclosure>
         </View>}
-        {!isOrigin && target?.id === version.id && !waiting && !collaboration.terminatedAt && (requesting ? <>
-          <Field label="¿Qué quieres que revise el otro profesional?" multiline maxLength={500} value={changeReason} onChangeText={setChangeReason} editable={!busy} />
-          <WorkflowHint>Solo se comparte con <ParticipantName>{partner}</ParticipantName>. No incluyas datos de pacientes.</WorkflowHint>
+        {!isOrigin && isProposal && !version.needsReissue && !collaboration.terminatedAt && <>
+          <WorkflowNotice>Al aceptar, te incorporas como colaboradora con las condiciones que te ha comunicado {collaboration.origin.name}. Hera no interviene en ese acuerdo.</WorkflowNotice>
           <View style={styles.row}>
-            <Button disabled={busy || !changeReason.trim()} onPress={() => void mutate({action:'REQUEST_CHANGES', versionId:target.id, revision:collaboration.revision, reason:changeReason.trim()})}>Enviar solicitud</Button>
-            <Button variant="ghost" disabled={busy} onPress={() => setRequesting(false)}>Cancelar</Button>
+            <Button loading={busy} disabled={busy} onPress={() => void mutate({
+              action: 'ACCEPT_VERSION', versionId: version.id, joinInvitation:true,
+            })}>Aceptar invitación</Button>
+            <Button variant="outline" disabled={busy} onPress={() => void mutate({
+              action:'REJECT_VERSION', versionId:version.id, reason:'Invitación declinada',
+            })}>Declinar invitación</Button>
           </View>
-        </> : <Button size="small" variant="outline" disabled={busy} onPress={() => {setAttested(false);setRequesting(true);}}>Solicitar modificaciones</Button>)}
-        {!isOrigin && isProposal && !waiting && !requesting && <>
-          {!version.needsReissue && <>
-            {collaboration.proposalLink && <WorkflowHint>Al confirmar, os incorporaréis a «Mi red».</WorkflowHint>}
-            <WorkflowHint>El PDF privado es opcional. Podréis adjuntarlo una vez confirmadas las condiciones.</WorkflowHint>
-            <Check checked={attested} disabled={busy} onChange={setAttested} label={confirmationLabel} />
-            <Button loading={busy} disabled={!attested} onPress={() => void mutate({
-              action: 'ACCEPT_VERSION', versionId: version.id, autonomousAndAuthorized: true, technicalTermsConfirmed: true,
-              ...(version.fixedFeeCents != null && { fixedFeeCents: version.fixedFeeCents }),
-              ...(version.proposalDirection && version.proposalDirection !== 'SEND' && { proposalDirection: version.proposalDirection }),
-            })}>Confirmar condiciones</Button>
-          </>}
-          <WorkflowDisclosure title="opciones de rechazo">
-            <Field label="Motivo del rechazo" value={reason} onChangeText={setReason} multiline maxLength={2000}
-              hint="El otro profesional podrá leerlo. No incluyas datos de pacientes." />
-            <Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'REJECT_VERSION', versionId: version.id, reason })}>
-              Rechazar propuesta
-            </Button>
-          </WorkflowDisclosure>
         </>}
       </Card>;
     })}
@@ -391,7 +379,7 @@ export function CollaborationAgreement({ collaboration, busy, run, onOpen }: { c
       <WorkflowDate label={changingEnd ? 'Nueva fecha de finalización' : 'Fecha de corte futura'} value={cutOff} onChangeText={setCutOff} disabled={busy} />
       <Field required label={changingEnd ? 'Motivo del cambio' : 'Motivo de finalización'} multiline value={reason} onChangeText={setReason} editable={!busy} />
       <WorkflowHint>{changingEnd
-        ? 'La fecha debe seguir siendo futura. Cancelar la finalización permite nuevas incorporaciones mientras el acuerdo esté vigente.'
+        ? 'La fecha debe seguir siendo futura. Cancelar la finalización permite nuevas incorporaciones mientras el reparto esté vigente.'
         : 'Se conservan la atención del paciente y las obligaciones de sesiones elegibles anteriores al corte.'}</WorkflowHint>
       {schedulingEnd && <WorkflowHint>Las sesiones anteriores al cierre conservan sus condiciones. Puedes seguir revisando facturas y registrando los cobros pendientes.</WorkflowHint>}
       {managementError ? <Text error>{managementError}</Text> : null}

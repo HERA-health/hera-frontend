@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { SessionType, BookingQuote } from './sessionsService';
+import type { SessionType, ManagedBookingQuote } from './sessionsService';
 
 export interface PrivateServiceOption {
   serviceName?: string; serviceDescription?: string | null; serviceKey?: string;
@@ -41,5 +41,5 @@ export const loadPrivateCatalog = async (): Promise<PrivateServiceCatalog> =>
   (await api.get<{ data: PrivateServiceCatalog }>('/billing/service-catalog')).data.data;
 export const loadPublicBookingOptions = async (specialistId: string): Promise<PrivateServiceOption[]> =>
   (await api.get<{ data: PrivateServiceOption[] }>(`/sessions/booking-options/${encodeURIComponent(specialistId)}`)).data.data;
-export const getManagedBookingQuote = async (params: { patientPackageId?: string; clientId: string; optionId: string; duration: number; type: SessionType; sessionId?: string }): Promise<BookingQuote> =>
-  (await api.get<{ data: BookingQuote }>('/sessions/professional/booking-quote', { params })).data.data;
+export const getManagedBookingQuote = async (params: { patientPackageId?: string; clientId: string; optionId: string; duration: number; type: SessionType; sessionId?: string }): Promise<ManagedBookingQuote> =>
+  (await api.get<{ data: ManagedBookingQuote }>('/sessions/professional/booking-quote', { params })).data.data;

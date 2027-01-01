@@ -1,4 +1,4 @@
-import type { ExternalCalendarEvent } from '../../../../services/externalCalendarContracts';
+import type { ExternalCalendarEvent } from './ExternalCalendarEvent';
 import { ExternalEventCard, externalEventIntersectsDay } from './ExternalCalendarEvent';
 import { useAgendaScrollPosition } from './useAgendaScrollPosition';
 import type { AgendaScrollPosition } from './ProfessionalAgendaTimeGrid';

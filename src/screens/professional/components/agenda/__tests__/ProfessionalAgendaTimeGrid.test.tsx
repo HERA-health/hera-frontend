@@ -11,6 +11,20 @@ import type { ProfessionalSession } from '../../../../../constants/types';
 const item: ProfessionalSession = { id: 'midnight', clientId: 'synthetic', clientName: 'Paciente sintético', clientInitial: 'P', status: 'scheduled', type: 'video', provenance: 'OWN', date: new Date('2026-10-13T21:45Z'), duration: 60 };
 const external: ExternalCalendarEvent = { id: 'external', kind: 'GOOGLE', title: 'Compromiso externo', calendarName: 'Personal', startsAt: '2026-10-13T21:30:00Z', endsAt: '2026-10-13T22:30:00Z', busy: true, allDay: false };
 
+it('keeps derived care read-only without a conflict or Google action, including revocation while open',()=>{
+  const open=jest.fn();
+  const appointment={...external,title:'Paciente · Belén',busy:false as const,kind:'REFERRAL' as const,allDay:false as const};
+  const grid=(visible:boolean)=><ProfessionalAgendaTimeGrid days={[calendarDate('2026-10-13')]} sessions={[item]}
+    externalEvents={visible?[appointment]:[]} currentTime={new Date('2026-10-13T09:00Z')} scrollPosition={{current:0}} scrollRequest={0} onOpenSession={open}/>;
+  const screen=render(grid(true));
+  expect(screen.queryByLabelText(/Coincide con otro compromiso/)).toBeNull();
+  fireEvent.press(screen.getByRole('button',{name:/Belén.*Solo lectura/}));
+  expect(screen.getByText(/Tu horario sigue disponible/)).toBeTruthy();
+  expect(screen.queryByText('Abrir Google Calendar')).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  screen.rerender(grid(false));
+  expect(screen.queryByText(/Belén/)).toBeNull();
+});
 it('external blocks open read-only details without invoking session actions and mark overlaps', () => {
   const open = jest.fn();
   const screen = render(<ProfessionalAgendaTimeGrid days={[calendarDate('2026-10-13')]} sessions={[item]} externalEvents={[external]} currentTime={new Date('2026-10-13T09:00Z')} scrollPosition={{ current: 0 }} scrollRequest={0} onOpenSession={open} />);
@@ -98,6 +112,20 @@ it('uses the explicit next appointment instead of the current hour, once per req
   screen.rerender(<ProfessionalAgendaTimeGrid {...props} currentTime={new Date('2026-10-13T09:01Z')} />);
   act(() => jest.runOnlyPendingTimers());
   expect(scrollTo).toHaveBeenCalledTimes(1);
+});
+
+it('positions a created appointment even after a late scroll event from the previous day', () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+  const props = {
+    days: [calendarDate('2026-10-14')], currentTime: new Date('2026-10-13T14:00Z'),
+    scrollPosition: { current: null as number | null }, scrollRequest: 2, onOpenSession: jest.fn(),
+    scrollTarget: new Date('2026-10-14T09:00Z'),
+  };
+  const screen = render(<ProfessionalAgendaTimeGrid {...props} sessions={[]} dataReady={false} />);
+  fireEvent.scroll(screen.UNSAFE_getByType(ScrollView), { nativeEvent: { contentOffset: { y: 900 } } });
+  screen.rerender(<ProfessionalAgendaTimeGrid {...props} sessions={[{ ...item, date: props.scrollTarget }]} dataReady />);
+  act(() => jest.runOnlyPendingTimers());
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 10 * 48, animated: false });
 });
 
 it.each([45, 60])('shows pending status on a %i minute card', (duration) => {

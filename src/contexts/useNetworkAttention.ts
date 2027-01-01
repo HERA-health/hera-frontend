@@ -37,5 +37,6 @@ export function useNetworkAttention(userId?: string) {
     // Persist only the latest timestamp. Tasks remain visible until resolved.
     void AsyncStorage.setItem(key, date).catch(() => { /* Session-only read state. */ });
   }, [key]);
-  return { items, failed:result.owner === userId && result.failed, refresh, seen, markSeen };
+  const current = !!userId && result.owner === userId;
+  return { items, ready: current && !result.failed, failed: current && result.failed, refresh, seen, markSeen };
 }

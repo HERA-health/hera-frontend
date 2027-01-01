@@ -1,3 +1,4 @@
+import { networkNoticeTarget, networkNoticeTitle } from '../../services/networkAttention';
 import { navigateProfessionalSection } from '../../navigation/professionalNavigation';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -134,7 +135,7 @@ export function ProfessionalTopBar({
     + actionableProfileItems.length
     + unreadSupport
     + sentLegalNotices.length;
-  const attentionSourcesReady = !network?.failed && homeStatus === 'ready'
+  const attentionSourcesReady = network?.ready !== false && !network?.failed && homeStatus === 'ready'
     && supportStatus === 'ready'
     && profileStatus === 'ready'
     && snapshot !== null;
@@ -355,18 +356,15 @@ export function ProfessionalTopBar({
                   <MenuRow icon="chatbubble-ellipses-outline" title={unreadSupport === 1 ? '1 respuesta nueva de soporte' : `${unreadSupport} respuestas nuevas de soporte`} onPress={() => { trackAttentionAction('support'); navigateProfessionalSection(navigation, 'ProfessionalHelp', { section: 'help' }); closeAfterNavigation(); }} />
                 ) : null}
                 {networkItems.map(item => {
-                  const referral = item.kind === 'REFERRAL';
-                  const title = {
-                    REFERRAL:'Nueva derivación', AGREEMENT:'Acuerdo pendiente de aceptación',
-                    CHANGES:'Modificaciones solicitadas', RESUME:'Solicitud de reactivación',
-                  }[item.kind];
-                  return <MenuRow key={item.kind + item.id}
+                  const target = networkNoticeTarget(item);
+                  const referral = target.route === 'Referrals';
+                  return <MenuRow key={item.kind + item.id + (item.versionId ?? '')}
                     icon={referral ? 'swap-horizontal-outline' : 'people-outline'}
-                    title={title}
+                    title={networkNoticeTitle(item)}
                     subtitle={(item.professional || (referral ? 'Derivaciones' : 'Colaboradores')) + ' · ' + new Date(item.date).toLocaleString('es-ES', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}
                     onPress={() => {
-                      if (referral) navigation.navigate('Referrals', {id:item.id});
-                      else navigation.navigate('Collaborations', {id:item.id});
+                      if (target.route === 'Referrals') navigation.navigate('Referrals', target.params);
+                      else navigation.navigate('Collaborations', target.params);
                       closeAfterNavigation();
                     }} />;
                 })}

@@ -1,4 +1,4 @@
-import type { ExternalCalendarEvent } from '../../../../services/externalCalendarContracts';
+import type { ExternalCalendarEvent } from './ExternalCalendarEvent';
 import { ExternalEventCard, externalEventIntersectsDay } from './ExternalCalendarEvent';
 import { useAgendaScrollPosition } from './useAgendaScrollPosition';
 import type { AgendaScrollPosition } from './ProfessionalAgendaTimeGrid';
@@ -139,7 +139,7 @@ export function ProfessionalAgendaMonthView({
                           {day.getUTCDate()}
                         </Text>
                       </View>
-                      {daySessions.length ? <Text style={styles.mobileCount}>{daySessions.length}</Text> : null}{dayExternal.length > 0 && <Ionicons name="logo-google" size={10} color={theme.textSecondary} />}
+                      {daySessions.length ? <Text style={styles.mobileCount}>{daySessions.length}</Text> : null}{dayExternal.length > 0 && <Ionicons name={dayExternal.some(e=>e.kind==='REFERRAL')?'people-outline':'logo-google'} size={10} color={theme.textSecondary} />}
                     </View>
                   ) : (
                     <AnimatedPressable
@@ -191,7 +191,7 @@ export function ProfessionalAgendaMonthView({
                       })}
                       {dayExternal.length > 0 && <View>
                         <ExternalEventCard compact event={dayExternal[0]} />
-                        {dayExternal.length > 1 && <AnimatedPressable onPress={() => onSelectDate(day)} hoverLift={false} accessibilityRole="button" accessibilityLabel={dayExternal.length + ' eventos de Google'}><Text style={styles.moreText}>+{dayExternal.length - 1} de Google</Text></AnimatedPressable>}
+                        {dayExternal.length > 1 && <AnimatedPressable onPress={() => onSelectDate(day)} hoverLift={false} accessibilityRole="button" accessibilityLabel={dayExternal.length + ' eventos'}><Text style={styles.moreText}>+{dayExternal.length - 1} más</Text></AnimatedPressable>}
                       </View>}
                       {hiddenCount > 0 ? (
                         <AnimatedPressable
@@ -217,7 +217,7 @@ export function ProfessionalAgendaMonthView({
                   hoverLift={false}
                   pressScale={0.995}
                   style={cellStyle}
-                  accessibilityLabel={`${formatMadridInstant(day, { day: 'numeric', month: 'long' })}, ${daySessions.length} citas, ${dayExternal.length} eventos de Google`}
+                  accessibilityLabel={`${formatMadridInstant(day, { day: 'numeric', month: 'long' })}, ${daySessions.length} citas, ${dayExternal.length} eventos`}
                 >
                   {cellContent}
                 </AnimatedPressable>

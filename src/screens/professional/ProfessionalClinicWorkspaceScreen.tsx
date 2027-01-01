@@ -19,6 +19,7 @@ import type { RootStackParamList } from '../../constants/types';
 import type { Theme } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProfessionalClinicWorkspace } from '../../contexts/ProfessionalClinicWorkspaceContext';
+import { clearPendingClinicIntent } from '../../services/pendingReferralIntent';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
   actOnClinicSession,
@@ -569,8 +570,10 @@ export function ProfessionalClinicWorkspaceScreen({ navigation, route }: Props):
   const { width } = useWindowDimensions();
   const { theme } = useTheme();
   const workspace = useProfessionalClinicWorkspace();
-  const requestedClinicId = route.params?.clinicId;
-  const section = route.params?.section ?? 'home';
+  useEffect(() => { void clearPendingClinicIntent(); }, []);
+  const shortSection = !route.params?.section && sections.find(item=>item.id === route.params?.clinicId)?.id;
+  const requestedClinicId = shortSection ? undefined : route.params?.clinicId;
+  const section = route.params?.section ?? (shortSection || 'home');
   const focusId = route.params?.focusId;
   const stylesForTheme = useMemo(() => createStyles(theme, width < 768), [theme, width]);
 
@@ -597,6 +600,7 @@ export function ProfessionalClinicWorkspaceScreen({ navigation, route }: Props):
   if (requestedClinicId && !workspace.contexts.some((item) => item.clinic.id === requestedClinicId)) {
     return (
       <View style={[stylesForTheme.accessScreen, { backgroundColor: theme.bg }]}>
+        <Button variant="outline" onPress={()=>navigation.navigate('Collaborations')}>Mi red de colaboradores</Button>
         <Ionicons name="lock-closed-outline" size={32} color={theme.textMuted} />
         <Text style={[stylesForTheme.accessTitle, { color: theme.textPrimary, fontFamily: theme.fontHeading }]}>Ya no tienes acceso a esta clínica</Text>
         <Text style={[stylesForTheme.accessText, { color: theme.textSecondary, fontFamily: theme.fontSans }]}>El enlace no ha cambiado tu clínica seleccionada.</Text>
@@ -656,6 +660,7 @@ export function ProfessionalClinicWorkspaceScreen({ navigation, route }: Props):
             presentation="portal"
           /> : null}
           {context.capabilities.administration.canOpenAdminWorkspace ? <Button size="small" variant="outline" onPress={() => navigation.navigate('ClinicDashboard')}>Administrar esta clínica</Button> : null}
+          <Button size="small" variant="ghost" onPress={() => navigation.navigate('Collaborations')}>Colaboradores</Button>
           <Button size="small" variant="ghost" onPress={() => navigateProfessionalSection(navigation, 'ProfessionalHome')}>Consulta privada</Button>
         </View>
       </View>

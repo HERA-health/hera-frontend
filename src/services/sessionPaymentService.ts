@@ -73,6 +73,7 @@ export interface SessionPayment {
   issues: { kind: string; errorCode: string | null }[];
   issueCode: string | null;
   dispute: { status: string; deadline: string | null } | null;
+  canManagePayment?: boolean;
   canCancel: boolean;
   canRefund: boolean;
   canAccept: boolean;

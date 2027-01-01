@@ -2,7 +2,7 @@ import { fixedAmount } from './agreementShare';
 import { ReferralPagination } from '../referrals/ReferralControls';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { WorkflowButton as Button, WorkflowHeader, WorkflowDetailHeader, WorkflowHeading, WorkflowColumns, WorkflowEmpty, WorkflowBadge, WorkflowHint, workflow } from '../referrals/WorkflowUI';
+import { WorkflowButton as Button, WorkflowHeader, WorkflowDetailHeader, WorkflowHeading, WorkflowFigures, WorkflowNotice, WorkflowEmpty, WorkflowBadge, WorkflowHint, workflow } from '../referrals/WorkflowUI';
 import { getErrorMessage } from '../../constants/errors';
 import * as service from '../../services/collaborationService';
 import { openPrivateDocument } from '../../utils/openPrivateDocument';
@@ -23,7 +23,10 @@ const transferBlockMessage = {
 function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBilling }: { onBilling?: (month: string, periodId: string) => void; collaboration: service.Collaboration; id: string; busy: boolean; run: CollaborationRun; onBack: () => void; onSelect: (id: string) => void }) {
   const [detail, setDetail] = useState<service.CollaborationPeriodDetail | null>(null); const [page, setPage] = useState(0); const [error, setError] = useState(''); const [loading, setLoading] = useState(true); const [reason, setReason] = useState(''); const [uploading, setUploading] = useState(false); const [issuing, setIssuing] = useState(false);
   const [invoiceDetail, setInvoiceDetail] = useState<(service.CollaborationInvoice & { fiscal: service.CollaborationFiscalMetadata }) | null>(null);
-  const generation = useRef(0); const isOrigin = collaboration.role === 'ORIGIN';
+  const generation = useRef(0); const originPays=!!detail?.groupKey?.startsWith('A:');
+  const isOrigin = (collaboration.role === 'ORIGIN') !== originPays;
+  const payee = originPays ? collaboration.recipient : collaboration.origin;
+  const payer = originPays ? collaboration.origin : collaboration.recipient;
   const load = useCallback(async () => { const current = ++generation.current; setLoading(true); setError(''); try { const data = await service.getPeriod(collaboration.id, id, page); if (current === generation.current) setDetail(data); } catch (err) { if (current === generation.current) setError(getErrorMessage(err, 'No se pudo consultar la liquidación.')); } finally { if (current === generation.current) setLoading(false); } }, [collaboration.id, id, page]);
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
   const mutate = async (action: service.FinanceAction) => {
@@ -46,10 +49,39 @@ function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBillin
       title={detail ? 'Liquidación · ' + formatMadridDateKey(detail.month + '-01', { month: 'long', year: 'numeric' }) : 'Liquidación'}
       refresh={{ onPress: () => void load(), loading, disabled: busy, label: 'Actualizar liquidación' }} />
     {error ? <Text error>{error}</Text> : null}
-    {detail ? <><Card><WorkflowBadge label={periodLabel[detail.status]} />{detail.sessions !== undefined ? <Text>{detail.sessions} {detail.sessions === 1 ? 'sesión' : 'sesiones'} · {collaboration.origin.name} y {collaboration.recipient.name}{detail.recognizedBaseCents != null ? ' · Base repartida '+money(detail.recognizedBaseCents)+' · Por atención '+money(detail.recipientCents??0) : ''}</Text> : null}<Text>Importe de la colaboración para {collaboration.origin.name}: {money(detail.amountCents)}</Text>{onBilling ? <Button variant="outline" onPress={() => onBilling(detail.month, detail.id)}>Ver en Facturación</Button> : null}<WorkflowHint>{nextStep}</WorkflowHint><Text>{detail.groupKey && detail.groupKey !== 'MONTHLY' ? 'Liquidación por sesión.' : 'Periodo mensual de Madrid.'} Los ajustes de un periodo cerrado se registran en el siguiente periodo abierto.</Text><Button variant="outline" disabled={busy || loading || !!error} onPress={() => void run({ action: 'DOWNLOAD_SETTLEMENT', periodId: id }, async () => openPrivateDocument(await service.downloadSettlement(collaboration.id, id), `settlement-${id}`, `liquidacion-${detail.month}.pdf`, 'application/pdf'))}>Descargar liquidación PDF</Button><WorkflowHint>Resumen generado por HERA con todos los movimientos. No sustituye la factura de {collaboration.origin.name} a {collaboration.recipient.name}.{detail.status !== 'CLOSED' ? ' Se descargará como documento provisional.' : ''}</WorkflowHint>{detail.discrepancy ? <Text>Discrepancia: {detail.discrepancy}</Text> : null}
+    {detail ? <><Card>
+      <View style={workflow.footer}>
+        <WorkflowHeading icon="wallet-outline" title={money(detail.amountCents)} subtitle={payer.name + ' paga a ' + payee.name} />
+        <WorkflowBadge label={periodLabel[detail.status]} tone={detail.status === 'CLOSED' ? 'success' : 'pending'} />
+      </View>
+      {detail.sessions !== undefined && <WorkflowFigures items={[
+        { label: 'Sesiones', value: String(detail.sessions) },
+        ...(detail.recognizedBaseCents != null ? [
+          { label: 'Base repartida', value: money(detail.recognizedBaseCents) },
+          { label: 'Por atención', value: money(detail.recipientCents ?? 0) },
+        ] : []),
+      ]} />}
+      <WorkflowNotice>{nextStep}</WorkflowNotice>
+      <WorkflowHint>{detail.groupKey && !detail.groupKey.endsWith('MONTHLY') ? 'Liquidación por sesión.' : 'Periodo mensual de Madrid.'} Los ajustes de un periodo cerrado se registran en el siguiente periodo abierto.</WorkflowHint>
+      <View style={workflow.actions}>
+        {onBilling && <Button glyph="receipt-outline" variant="secondary" onPress={() => onBilling(detail.month, detail.id)}>Ver en Facturación</Button>}
+        <Button glyph="download-outline" variant="outline" disabled={busy || loading || !!error}
+          onPress={() => void run({ action: 'DOWNLOAD_SETTLEMENT', periodId: id }, async () =>
+            openPrivateDocument(await service.downloadSettlement(collaboration.id, id), `settlement-${id}`, `liquidacion-${detail.month}.pdf`, 'application/pdf'))}>
+          Descargar liquidación PDF
+        </Button>
+      </View>
+      <WorkflowHint>Resumen generado por HERA con todos los movimientos. No sustituye la factura de {payee.name} a {payer.name}.{detail.status !== 'CLOSED' ? ' Se descargará como documento provisional.' : ''}</WorkflowHint>
+      {detail.discrepancy && <WorkflowNotice icon="alert-circle-outline">Discrepancia: {detail.discrepancy}</WorkflowNotice>}
       {detail.transferBalance ? <>
-        <WorkflowColumns><Card><WorkflowHeading title={money(detail.transferBalance.balanceCents)} subtitle="Saldo pendiente en el acuerdo" /><WorkflowHint>Recepción confirmada: {money(detail.transferBalance.confirmedReceivedCents)}.</WorkflowHint></Card><Card><WorkflowHeading title={money(detail.transferBalance.pendingDeclaredCents)} subtitle="Pagos pendientes de confirmar" /><WorkflowHint>Son pagos registrados por el profesional que paga, pendientes de confirmación por quien los recibe.</WorkflowHint></Card></WorkflowColumns>
-        <Text>Importe que puedes registrar como nuevo pago o cobro: {money(detail.transferBalance.availableToDeclareCents)}.</Text>
+        <WorkflowHeading title="Pagos de facturas aceptadas" icon="swap-horizontal-outline" />
+        <WorkflowFigures items={[
+          {label:'Disponible para transferir', value: money(detail.transferBalance.balanceCents)},
+          {label:'Recepción confirmada', value: money(detail.transferBalance.confirmedReceivedCents)},
+          {label:'Pendiente de confirmación', value: money(detail.transferBalance.pendingDeclaredCents)},
+          {label:'Puedes registrar', value: money(detail.transferBalance.availableToDeclareCents)},
+        ]} />
+        <WorkflowHint>Los pagos registrados por quien paga quedan pendientes hasta que quien los recibe confirme la recepción.</WorkflowHint>
         {detail.transferBalance.blockedReason ? <Card>
           <Text title>Revisa los ajustes antes de registrar otro pago</Text>
           <Text>{transferBlockMessage[detail.transferBalance.blockedReason]}</Text>
@@ -59,12 +91,44 @@ function PeriodDetail({ collaboration, id, busy, run, onBack, onSelect, onBillin
         {detail.transferBalance.balanceCents < 0 ? <Text>El importe recibido de más se tendrá en cuenta en los próximos pagos.</Text> : null}
       </> : null}
       {detail.amountCents < 0 ? <Text>Este ajuste se descontará de las próximas liquidaciones.</Text> : null}
-      {!isOrigin && ['OPEN', 'DISPUTED'].includes(detail.status) ? <Button loading={busy} onPress={() => void mutate({ action: 'SUBMIT_PERIOD', periodId: id, revision: detail.revision })}>Presentar {money(detail.amountCents)} a {collaboration.origin.name}</Button> : null}
+      {!isOrigin && ['OPEN', 'DISPUTED'].includes(detail.status) ? <Button loading={busy} onPress={() => void mutate({ action: 'SUBMIT_PERIOD', periodId: id, revision: detail.revision })}>Presentar {money(detail.amountCents)} a {payee.name}</Button> : null}
       {isOrigin && detail.status === 'SUBMITTED' ? <><Button loading={busy} onPress={() => void mutate({ action: 'ACCEPT_PERIOD', periodId: id, revision: detail.revision, amountCents: detail.amountCents })}>Aceptar y cerrar {money(detail.amountCents)}</Button><Field label="Motivo de discrepancia con la liquidación" multiline value={reason} onChangeText={setReason} /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'DISPUTE_PERIOD', periodId: id, revision: detail.revision, reason })}>Señalar discrepancia</Button></> : null}
       {isOrigin && detail.status === 'CLOSED' && ((detail.documentable?.baseCents ?? 0) > 0 || detail.invoices.some(invoice => invoice.status === 'ACCEPTED')) ? <><Text>Importe a facturar antes de impuestos: {money(detail.documentable!.baseCents)} · Compensación aplicada: {money(detail.documentable!.offsetCents)}.</Text><View style={workflow.actions}>{!detail.invoices.length ? <Button onPress={() => setIssuing(true)}>Emitir factura en HERA</Button> : null}<Button variant="outline" onPress={() => setUploading(true)}>Adjuntar factura externa o nueva versión</Button></View></> : null}
-    </Card>{detail.entries.map(entry => <Card key={entry.id}><Text>{dateTime(entry.createdAt)} · {money(entry.originAmountCents)} para {collaboration.origin.name}{entry.recipientAmountCents != null ? ' · '+money(entry.recipientAmountCents)+' para '+collaboration.recipient.name : ''}</Text>{entry.serviceBaseCents != null ? <Text>Base del servicio · {money(entry.serviceBaseCents)}{entry.recipientAmountCents != null ? ' · Reparto del movimiento · ' + money(entry.originAmountCents + entry.recipientAmountCents) : ''}</Text> : null}<Text>Referencia {entry.snapshot.attribution.referralId.slice(-8)} · Sesión {entry.snapshot.sessionId.slice(-8)}</Text><Text>{entry.movement ? `${entry.movement.kind === 'REFUND' ? 'Devolución' : entry.movement.kind === 'COLLECTION' ? 'Cobro' : 'Corrección'} · ${entry.movement.reference}` : entry.reason === 'HERA_COMMISSION' ? 'Reparto tras aplicar la comisión de HERA' : 'Actualización de asistencia o condiciones de la sesión'} · {entry.snapshot.version?.fixedFeeCents == null ? entry.snapshot.originShareBps / 100 + '%' : 'Fijo por atención hasta ' + fixedAmount(entry.snapshot.version.fixedFeeCents)}</Text></Card>)}
+    </Card>
+    {detail.entries.length > 0 && <WorkflowHeading title="Movimientos de la liquidación" icon="list-outline" />}
+    {detail.entries.map(entry => (
+      <Card key={entry.id}>
+        <View style={workflow.footer}>
+          <WorkflowHeading title={'Referencia ' + entry.snapshot.attribution.referralId.slice(-8)}
+            subtitle={dateTime(entry.createdAt) + (entry.splitHidden ? '' : ' · Sesión ' + entry.snapshot.sessionId.slice(-8))} />
+          {!entry.splitHidden && <WorkflowBadge label={entry.snapshot.version?.fixedFeeCents == null
+            ? entry.snapshot.originShareBps / 100 + ' % por derivar' : 'Fijo por atención hasta ' + fixedAmount(entry.snapshot.version.fixedFeeCents)} />}
+        </View>
+        {entry.splitHidden ? <Text>Por atención {money(entry.recipientAmountCents ?? 0)}</Text> : <>
+          <WorkflowFigures items={[
+            {label: 'Por derivar', detail: collaboration.origin.name, value: money(entry.originAmountCents)},
+            ...(entry.recipientAmountCents != null ? [{label: 'Por atención', detail: collaboration.recipient.name, value: money(entry.recipientAmountCents)}] : []),
+          ]} />
+          {entry.serviceBaseCents != null && <WorkflowHint>Base del servicio · {money(entry.serviceBaseCents)}
+            {entry.recipientAmountCents != null && ' · Reparto del movimiento · ' + money(entry.originAmountCents + entry.recipientAmountCents)}
+          </WorkflowHint>}
+          <Text>{entry.movement ? `${entry.movement.kind === 'REFUND' ? 'Devolución' : entry.movement.kind === 'COLLECTION' ? 'Cobro' : 'Corrección'} · ${entry.movement.reference}`
+            : entry.reason === 'HERA_COMMISSION' ? 'Reparto tras aplicar la comisión de HERA' : 'Actualización de asistencia o condiciones de la sesión'}</Text>
+        </>}
+      </Card>
+    ))}
     {page > 0 || detail.hasMore ? <ReferralPagination page={page} hasMore={detail.hasMore} loading={loading || busy} onChange={setPage} /> : null}
-    {detail.invoices.map((invoice, index) => <Card key={invoice.id}><WorkflowHeading icon="document-text-outline" title="Documento fiscal" /><WorkflowBadge label={invoiceLabel[invoice.status]} /><Text title>Factura {invoice.invoiceNumber} · versión {invoice.number}</Text>{invoice.id === latestAccepted?.id ? <WorkflowBadge label={detail.invoices.flatMap(item => item.transfers).filter(transfer => transfer.status === 'CONFIRMED').reduce((total, transfer) => total + transfer.amountCents, 0) >= invoice.payableCents ? 'Pagada' : detail.invoices.some(item => item.transfers.some(transfer => transfer.status === 'CONFIRMED')) ? 'Cobro parcial' : 'Pendiente de pago'} /> : null}<Text>{invoiceLabel[invoice.status]} · Base {money(invoice.baseCents)} + impuestos {money(invoice.taxCents)} − retención {money(invoice.withholdingCents)}. Total del documento: {money(invoice.payableCents)}.</Text>{invoice.responseReason ? <Text>{invoice.responseReason}</Text> : null}
+    {detail.invoices.map((invoice, index) => <Card key={invoice.id}>
+      <WorkflowHeading icon="document-text-outline" title={'Factura ' + invoice.invoiceNumber} subtitle={'Documento fiscal · Versión ' + invoice.number} />
+      <View style={workflow.actions}>
+        <WorkflowBadge label={invoiceLabel[invoice.status]} tone={invoice.status==='ACCEPTED' ? 'success' : 'pending'} />
+        {invoice.id === latestAccepted?.id ? <WorkflowBadge label={detail.invoices.flatMap(item => item.transfers).filter(transfer => transfer.status === 'CONFIRMED').reduce((total, transfer) => total + transfer.amountCents, 0) >= invoice.payableCents ? 'Pagada' : detail.invoices.some(item => item.transfers.some(transfer => transfer.status === 'CONFIRMED')) ? 'Cobro parcial' : 'Pendiente de pago'} /> : null}
+      </View>
+      <WorkflowFigures items={[
+        {label:'Base',value:money(invoice.baseCents)}, {label:'Impuestos',value:money(invoice.taxCents)},
+        {label:'Retención',value:money(invoice.withholdingCents)}, {label:'Total del documento',value:money(invoice.payableCents)},
+      ]} />
+      {invoice.responseReason && <Text>{invoice.responseReason}</Text>}
       {isOrigin && invoice.generatedInHera && ['FAILED', 'UPLOADING'].includes(invoice.status) ? <Button disabled={busy} onPress={() => void run({ action: 'RETRY_ISSUED_INVOICE', invoiceId: invoice.id }, async () => { await service.retryIssuedInvoice(collaboration.id, invoice.id); await load(); })}>Reintentar generación del PDF</Button> : null}<View style={styles.row}><Button variant="outline" disabled={busy} onPress={() => void run({ action: 'VIEW_FISCAL', invoiceId: invoice.id }, async () => setInvoiceDetail(await service.getInvoice(collaboration.id, invoice.id)))}>Revisar datos fiscales</Button>{['READY', 'ACCEPTED', 'CORRECTION_REQUESTED'].includes(invoice.status) ? <Button variant="outline" disabled={busy} onPress={() => void run({ action: 'DOWNLOAD_INVOICE', invoiceId: invoice.id }, async () => openPrivateDocument(await service.downloadInvoice(collaboration.id, invoice.id), invoice.id, invoice.fileName, 'application/pdf'))}>Descargar PDF privado</Button> : null}</View>
       {invoiceDetail?.id === invoice.id ? <><Text>Emisor: {invoiceDetail.fiscal.issuerName} · {invoiceDetail.fiscal.issuerTaxId} · {invoiceDetail.fiscal.issuerAddress}</Text><Text>Destinatario: {invoiceDetail.fiscal.recipientName} · {invoiceDetail.fiscal.recipientTaxId} · {invoiceDetail.fiscal.recipientAddress}</Text><Text>{invoiceDetail.fiscal.concept}</Text><Text>{invoiceDetail.fiscal.taxDescription} · {invoiceDetail.fiscal.withholdingDescription}</Text></> : null}
       {!isOrigin && index === 0 && invoice.status === 'READY' ? <><Button loading={busy} onPress={() => void mutate({ action: 'ACCEPT_INVOICE', invoiceId: invoice.id })}>Aceptar este documento fiscal</Button><Field label="Motivo para pedir corrección" multiline value={reason} onChangeText={setReason} /><Button variant="outline" disabled={busy || !reason.trim()} onPress={() => void mutate({ action: 'CORRECT_INVOICE', invoiceId: invoice.id, reason })}>Pedir documento corregido</Button></> : null}
@@ -81,5 +145,5 @@ export function CollaborationPeriods({ collaboration, busy, run, initialPeriod, 
   const load = useCallback(async () => { if (selected) return; const current = ++generation.current; setLoading(true); setError(''); try { const rows = await service.listPeriods(collaboration.id, page); if (generation.current === current) setData(rows); } catch (err) { if (generation.current === current) setError(getErrorMessage(err, 'No se pudieron cargar las liquidaciones.')); } finally { if (generation.current === current) setLoading(false); } }, [collaboration.id, page, selected]);
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
   if (selected) return <PeriodDetail onBilling={onBilling} key={selected} collaboration={collaboration} id={selected} busy={busy} run={run} onBack={() => setSelected('')} onSelect={setSelected} />;
-  return <><WorkflowHeader title="Liquidaciones" subtitle="Consulta cuánto corresponde a cada período, revisa las facturas y registra los pagos y cobros." />{loading ? <ActivityIndicator accessibilityLabel="Cargando liquidaciones" /> : null}{error ? <><Text error>{error}</Text><Button onPress={() => void load()}>Reintentar</Button></> : null}{!loading && !error && !data.items.length ? <WorkflowEmpty icon="wallet-outline" title="Aún no hay liquidaciones" description="Las sesiones que generen reparto aparecerán con la periodicidad que acordasteis." /> : null}{data.items.map(period => <Card key={period.id}><View style={workflow.footer}><View style={{gap:6,flex:1,minWidth:160}}><WorkflowHeading icon="calendar-outline" title={formatMadridDateKey(period.month + '-01',{month:'long',year:'numeric'})} /><WorkflowHint>{period.groupKey && period.groupKey !== 'MONTHLY' ? 'Por sesión' : 'Mensual'} · Versión {period.revision}</WorkflowHint></View><Text title>{money(period.amountCents)}</Text><WorkflowBadge label={periodLabel[period.status]} tone={period.status === 'CLOSED' ? 'success' : 'pending'} /><Button size="small" variant="outline" onPress={() => setSelected(period.id)}>Revisar liquidación y documentos</Button></View></Card>)}{!error && (data.items.length > 0 || page > 0) ? <ReferralPagination page={page} hasMore={data.hasMore} loading={loading || busy} onChange={setPage} /> : null}</>;
+  return <><WorkflowHeader title="Liquidaciones" subtitle="Consulta cuánto corresponde a cada período, revisa las facturas y registra los pagos y cobros." />{loading ? <ActivityIndicator accessibilityLabel="Cargando liquidaciones" /> : null}{error ? <><Text error>{error}</Text><Button onPress={() => void load()}>Reintentar</Button></> : null}{!loading && !error && !data.items.length ? <WorkflowEmpty icon="wallet-outline" title="Aún no hay liquidaciones" description="Las sesiones que generen reparto aparecerán con la periodicidad que acordasteis." /> : null}{data.items.map(period => <Card key={period.id}><View style={workflow.footer}><View style={{gap:6,flex:1,minWidth:160}}><WorkflowHeading icon="calendar-outline" title={formatMadridDateKey(period.month + '-01',{month:'long',year:'numeric'})} /><WorkflowHint>{period.groupKey && !period.groupKey.endsWith('MONTHLY') ? 'Por sesión' : 'Mensual'} · Versión {period.revision}</WorkflowHint></View><Text title>{money(period.amountCents)}</Text><WorkflowBadge label={periodLabel[period.status]} tone={period.status === 'CLOSED' ? 'success' : 'pending'} /><Button size="small" variant="secondary" glyph="documents-outline" onPress={() => setSelected(period.id)}>Revisar liquidación y documentos</Button></View></Card>)}{!error && (data.hasMore || page > 0) ? <ReferralPagination page={page} hasMore={data.hasMore} loading={loading || busy} onChange={setPage} /> : null}</>;
 }
